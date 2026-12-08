@@ -11,9 +11,9 @@
   </script>
   <meta name="text-scale" content="scale">
   <title>BrownBlaster — Stereo Brown Noise &amp; 12-Band EQ for iPhone and iPad</title>
-  <meta name="description" content="Real-time stereo brown noise synthesizer for iPhone and iPad with a 12-band parametric EQ (32 Hz–2 kHz), sleep timer, and AirPlay routing.">
-  <meta property="og:title" content="BrownBlaster — Stereo Brown Noise for iPhone and iPad">
-  <meta property="og:description" content="Real-time stereo brown noise synthesizer for iPhone and iPad with a 12-band parametric EQ (32 Hz–2 kHz), sleep timer, and AirPlay routing.">
+  <meta name="description" content="Brown noise generator for iPhone and iPad with a 12-band parametric EQ (32 Hz–2 kHz), sleep timer, and AirPlay routing.">
+  <meta property="og:title" content="BrownBlaster — Brown Noise Generator for iPhone and iPad">
+  <meta property="og:description" content="Brown noise generator for iPhone and iPad with a 12-band parametric EQ (32 Hz–2 kHz), sleep timer, and AirPlay routing.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://brownblaster.app/">
   <meta property="og:image" content="https://brownblaster.app/assets/brownblaster-screenshot.png">
@@ -329,15 +329,6 @@
       line-height: 1.15;
     }
 
-    .badge-pill {
-      font-size: 0.76rem;
-      font-weight: 600;
-      padding: 0.16rem 0.58rem;
-      border-radius: 999px;
-      background: var(--accent-soft);
-      color: var(--accent);
-    }
-
     .screenshot-frame {
       margin: 0 auto 1.35rem;
       max-width: 44rem;
@@ -434,42 +425,6 @@
 
     .other-platforms a {
       font-weight: 500;
-    }
-
-    hr.divider {
-      border: 0;
-      border-top: 1px solid var(--border);
-      margin: 2.1rem 0;
-    }
-
-    /* Feature grid */
-    .preset-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
-      gap: 0.75rem;
-      margin: 0;
-      list-style: none;
-      padding: 0;
-    }
-
-    .preset-grid li {
-      margin: 0;
-      padding: 0.8rem 0.95rem;
-      border-radius: 0.6rem;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      font-size: 0.9rem;
-    }
-
-    .preset-grid strong {
-      display: block;
-      color: var(--text);
-      margin-bottom: 0.2rem;
-    }
-
-    .preset-grid span {
-      color: var(--muted);
-      font-size: 0.85rem;
     }
 
     footer {
@@ -603,26 +558,25 @@
         <img class="app-icon-mark show-when-light" src="assets/apple-touch-icon.png" alt="" width="180" height="180">
         <img class="app-icon-mark show-when-dark" src="assets/apple-touch-icon-dark.png" alt="" width="180" height="180" fetchpriority="low">
         <h1>BrownBlaster</h1>
-        <span class="badge-pill">TestFlight Beta</span>
       </div>
 
       <div class="screenshot-frame">
         <img class="show-when-light"
-             src="assets/brownblaster-screenshot.png"
-             alt="BrownBlaster light hardware console with 12-band EQ from 32 Hz to 2 kHz, rotary volume dial, 45-minute LCD sleep timer, power switch, and Phone, Bluetooth, and AirPlay output indicators"
+             src="assets/brownblaster-screenshot-dark.png"
+             alt="BrownBlaster dark hardware console with 12-band EQ from 32 Hz to 2 kHz, rotary volume dial, backlit 45-minute LCD sleep timer, power switch, and Phone, Bluetooth, and AirPlay output indicators"
              width="1704"
              height="786"
              fetchpriority="high">
         <img class="show-when-dark"
-             src="assets/brownblaster-screenshot-dark.png"
-             alt="BrownBlaster dark hardware console with 12-band EQ from 32 Hz to 2 kHz, rotary volume dial, backlit 45-minute LCD sleep timer, power switch, and Phone, Bluetooth, and AirPlay output indicators"
+             src="assets/brownblaster-screenshot.png"
+             alt="BrownBlaster light hardware console with 12-band EQ from 32 Hz to 2 kHz, rotary volume dial, 45-minute LCD sleep timer, power switch, and Phone, Bluetooth, and AirPlay output indicators"
              width="1704"
              height="786"
              fetchpriority="low">
       </div>
 
       <p class="tagline">
-        Real-time stereo brown noise synthesizer for <strong>iPhone</strong> and <strong>iPad</strong> with a 12-band parametric EQ (<code>32 Hz–2 kHz</code>), sleep timer, and <strong>AirPlay</strong> routing.
+        Brown noise generator for <strong>iPhone</strong> and <strong>iPad</strong> with a 12-band parametric EQ (<code>32 Hz–2 kHz</code>), sleep timer, and <strong>AirPlay</strong> routing.
       </p>
 
       <div class="install-box">
@@ -647,29 +601,6 @@
         </div>
       </div>
     </header>
-
-    <hr class="divider">
-
-    <section aria-label="Key capabilities">
-      <ul class="preset-grid">
-        <li>
-          <strong>48 kHz Stereo Synthesis</strong>
-          <span>Generates independent left and right brown noise streams in real time with no looped audio files or seams.</span>
-        </li>
-        <li>
-          <strong>12-Band Parametric EQ</strong>
-          <span>Dial in low-end rumble and high-frequency roll-off from <code>32 Hz</code> to <code>2 kHz</code> (<code>&plusmn;12 dB</code>) with haptic center detents.</span>
-        </li>
-        <li>
-          <strong>Universal iPhone &amp; iPadOS</strong>
-          <span>Reflows cleanly across iPhone landscape, iPad portrait and landscape, Split View, Slide Over, and Stage Manager windows.</span>
-        </li>
-        <li>
-          <strong>Sleep Timer &amp; Dark Mode</strong>
-          <span>15–60 minute fade-out presets, Lock Screen &amp; AirPods controls, AirPlay routing, and system-adaptive dark mode with toggle.</span>
-        </li>
-      </ul>
-    </section>
 
     <footer>
       <span>BrownBlaster &mdash; Open-source stereo brown noise for iPhone &amp; iPad</span>
