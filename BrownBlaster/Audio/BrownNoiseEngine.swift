@@ -2,8 +2,13 @@ import AVFAudio
 import Foundation
 import MediaPlayer
 import Observation
+import os
 
-private struct BrownDSPState {
+private let audioLog = Logger(subsystem: "com.cwmoriarty.brownblaster", category: "audio")
+
+// The render callback runs on Core Audio's real-time thread, so the DSP types
+// must not inherit the module's default MainActor isolation.
+nonisolated private struct BrownDSPState {
     var lastL: Float = 0
     var lastR: Float = 0
     var seedL: UInt64 = 0x9E37_79B9_7F4A_7C15
@@ -19,7 +24,7 @@ private struct BrownDSPState {
     }
 }
 
-private final class DSPStorage: @unchecked Sendable {
+nonisolated private final class DSPStorage: @unchecked Sendable {
     let pointer: UnsafeMutablePointer<BrownDSPState>
 
     init() {
@@ -192,6 +197,7 @@ final class BrownNoiseEngine {
             updateNowPlayingInfo()
             rampFade(to: 1.0, duration: 0.15, pauseOnZero: false)
         } catch {
+            audioLog.error("Playback start failed: \(error.localizedDescription, privacy: .public)")
             isPlaying = false
             updateNowPlayingInfo()
         }
@@ -284,11 +290,9 @@ final class BrownNoiseEngine {
     private func ensureGraphConnected() {
         audioEngine.connect(sourceNode, to: eqNode, format: renderFormat)
         audioEngine.connect(eqNode, to: audioEngine.mainMixerNode, format: renderFormat)
-        let outputFormat = audioEngine.outputNode.inputFormat(forBus: 0)
-        if outputFormat.channelCount > 0 && outputFormat.sampleRate > 0 {
-            audioEngine.connect(audioEngine.mainMixerNode, to: audioEngine.outputNode, format: nil)
-        }
+        audioEngine.connect(audioEngine.mainMixerNode, to: audioEngine.outputNode, format: nil)
         applyMixerVolume()
+        audioEngine.prepare()
     }
 
     private func syncEQBands() {
@@ -309,11 +313,10 @@ final class BrownNoiseEngine {
 
     private func configureAudioSession() throws {
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(
-            .playback,
-            mode: .default,
-            options: [.allowAirPlay, .allowBluetoothA2DP]
-        )
+        // .playback already routes to the speaker, Bluetooth A2DP, and AirPlay.
+        // Passing .allowAirPlay or .allowBluetoothA2DP here is only valid for
+        // .playAndRecord and makes setCategory throw, which left playback silent.
+        try session.setCategory(.playback, mode: .default, options: [])
         try session.setActive(true)
     }
 
