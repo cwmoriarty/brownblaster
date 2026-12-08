@@ -2,18 +2,42 @@ import SwiftUI
 import UIKit
 
 enum BraunPalette {
-    static let chassis = Color(hex: 0xEDEAE2)
-    static let panel = Color(hex: 0xF5F2EB)
-    static let border = Color(hex: 0xD4D0C7)
-    static let charcoal = Color(hex: 0x2A2A2A)
-    static let mutedLabel = Color(hex: 0x5A5751)
-    static let orange = Color(hex: 0xE8541E)
-    static let lcdInset = Color(hex: 0xCFD3C9)
-    static let amberLED = Color(hex: 0xF5A623)
+    static let chassis = Color.dynamic(light: 0xEDEAE2, dark: 0x141517)
+    static let panel = Color.dynamic(light: 0xF5F2EB, dark: 0x1D1F23)
+    static let panelHighlight = Color.dynamic(light: 0xFFFFFF, lightAlpha: 0.75, dark: 0xFFFFFF, darkAlpha: 0.06)
+    static let border = Color.dynamic(light: 0xD4D0C7, dark: 0x2E3137)
+    static let charcoal = Color.dynamic(light: 0x2A2A2A, dark: 0xECE9E2)
+    static let mutedLabel = Color.dynamic(light: 0x5A5751, dark: 0x9B978F)
+    static let orange = Color.dynamic(light: 0xE8541E, dark: 0xF05D26)
+    static let lcdInset = Color.dynamic(light: 0xCFD3C9, dark: 0x17201B)
+    static let lcdBorder = Color.dynamic(light: 0xBEB9AE, dark: 0x2A352F)
+    static let amberLED = Color.dynamic(light: 0xF5A623, dark: 0xF7AD2B)
+    static let inactiveLED = Color.dynamic(light: 0xBEB9AE, dark: 0x2F3339)
 
-    static let thumbTop = Color(hex: 0x3C3C3C)
-    static let thumbBottom = Color(hex: 0x232323)
-    static let wellShadow = Color(hex: 0xBEB9AE)
+    static let trackSlot = Color.dynamic(light: 0x2A2A2A, dark: 0x0B0C0E)
+    static let grilleHole = Color.dynamic(light: 0x2A2A2A, lightAlpha: 0.88, dark: 0x090A0C, darkAlpha: 0.94)
+    static let grilleHighlight = Color.dynamic(light: 0xFFFFFF, lightAlpha: 0.65, dark: 0xFFFFFF, darkAlpha: 0.08)
+
+    static let thumbTop = Color.dynamic(light: 0x3C3C3C, dark: 0x454950)
+    static let thumbMid = Color.dynamic(light: 0x2A2A2A, dark: 0x2E3137)
+    static let thumbBottom = Color.dynamic(light: 0x232323, dark: 0x1C1E22)
+    static let wellShadow = Color.dynamic(light: 0xBEB9AE, dark: 0x101114)
+
+    static func activeInk(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: 0xECE9E2) : Color(hex: 0x2A2A2A)
+    }
+
+    static func mutedInk(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: 0x9B978F) : Color(hex: 0x5A5751)
+    }
+
+    static func grilleHole(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: 0x090A0C, opacity: 0.94) : Color(hex: 0x2A2A2A, opacity: 0.88)
+    }
+
+    static func grilleHighlight(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(hex: 0xFFFFFF, opacity: 0.08) : Color(hex: 0xFFFFFF, opacity: 0.65)
+    }
 }
 
 extension Color {
@@ -22,6 +46,26 @@ extension Color {
         let g = Double((hex >> 8) & 0xFF) / 255.0
         let b = Double(hex & 0xFF) / 255.0
         self.init(.sRGB, red: r, green: g, blue: b, opacity: opacity)
+    }
+
+    static func dynamic(
+        light: UInt32,
+        lightAlpha: CGFloat = 1.0,
+        dark: UInt32,
+        darkAlpha: CGFloat = 1.0
+    ) -> Color {
+        Color(
+            uiColor: UIColor { traits in
+                let hex = traits.userInterfaceStyle == .dark ? dark : light
+                let alpha = traits.userInterfaceStyle == .dark ? darkAlpha : lightAlpha
+                return UIColor(
+                    red: CGFloat((hex >> 16) & 0xFF) / 255.0,
+                    green: CGFloat((hex >> 8) & 0xFF) / 255.0,
+                    blue: CGFloat(hex & 0xFF) / 255.0,
+                    alpha: alpha
+                )
+            }
+        )
     }
 }
 
@@ -34,7 +78,7 @@ struct BraunPanel<Content: View>: View {
             .background(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .fill(BraunPalette.panel)
-                    .shadow(color: Color.white.opacity(0.75), radius: 0.5, x: 0, y: 1)
+                    .shadow(color: BraunPalette.panelHighlight, radius: 0.5, x: 0, y: 1)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -43,21 +87,71 @@ struct BraunPanel<Content: View>: View {
     }
 }
 
+struct BraunThemeToggleButton: View {
+    @Binding var mode: AppThemeMode
+    var scale: CGFloat = 1.0
+
+    @State private var feedback = UIImpactFeedbackGenerator(style: .light)
+
+    var body: some View {
+        Button {
+            feedback.impactOccurred(intensity: 0.55)
+            mode = mode.next
+        } label: {
+            HStack(spacing: 5 * scale) {
+                Image(systemName: mode.symbolName)
+                    .font(.system(size: 10.5 * scale, weight: .semibold))
+                    .foregroundStyle(mode == .system ? BraunPalette.mutedLabel : BraunPalette.orange)
+
+                Text(mode.label)
+                    .font(.system(size: 9.5 * scale, weight: .semibold, design: .monospaced))
+                    .tracking(0.5)
+                    .foregroundStyle(BraunPalette.charcoal)
+            }
+            .padding(.horizontal, 9 * scale)
+            .frame(height: 28 * scale)
+            .background(
+                RoundedRectangle(cornerRadius: 6 * scale, style: .continuous)
+                    .fill(BraunPalette.panel)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6 * scale, style: .continuous)
+                    .strokeBorder(BraunPalette.border, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Appearance")
+        .accessibilityValue(accessibilityModeDescription)
+        .accessibilityHint("Cycles between System, Dark, and Light appearance")
+    }
+
+    private var accessibilityModeDescription: String {
+        switch mode {
+        case .system: return "System default"
+        case .light: return "Light"
+        case .dark: return "Dark"
+        }
+    }
+}
+
 struct BraunFaderView: View {
     @Binding var gain: Float
     let label: String
     var range: ClosedRange<Float> = -12...12
+    var scale: CGFloat = 1.0
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var feedback = UIImpactFeedbackGenerator(style: .light)
     @State private var wasInZeroDetent = false
 
     var body: some View {
-        VStack(spacing: 5) {
+        VStack(spacing: 5 * scale) {
             GeometryReader { geo in
                 let height = geo.size.height
                 let width = geo.size.width
-                let thumbHeight = min(26, max(18, height * 0.14))
-                let thumbWidth = min(24, max(16, width * 0.74))
+                let thumbHeight = min(38, max(18, height * 0.125))
+                let thumbWidth = min(36, max(15, width * 0.72))
+                let trackWidth = min(7.5, max(4.5, width * 0.16))
                 let travel = max(1, height - thumbHeight)
                 let normalized = CGFloat((gain - range.lowerBound) / (range.upperBound - range.lowerBound))
                     .clamped(to: 0...1)
@@ -69,14 +163,16 @@ struct BraunFaderView: View {
                         let topY = thumbHeight * 0.5
                         let usable = max(1, size.height - thumbHeight)
                         let centerX = size.width * 0.5
-                        let halfSpan = min(11, size.width * 0.42)
+                        let halfSpan = min(16, size.width * 0.42)
+                        let inner = trackWidth * 0.5 + 2.2
+
+                        guard halfSpan > inner + 1.5 else { return }
 
                         for idx in 0..<tickCount {
                             let fraction = CGFloat(idx) / CGFloat(tickCount - 1)
                             let y = topY + fraction * usable
                             let isCenter = idx == tickCount / 2
-                            let outer = isCenter ? halfSpan : halfSpan * 0.78
-                            let inner: CGFloat = 4.5
+                            let outer = isCenter ? halfSpan : max(inner + 1.5, halfSpan * 0.78)
 
                             var leftTick = Path()
                             leftTick.move(to: CGPoint(x: centerX - outer, y: y))
@@ -87,51 +183,51 @@ struct BraunFaderView: View {
                             rightTick.addLine(to: CGPoint(x: centerX + outer, y: y))
 
                             let style = StrokeStyle(
-                                lineWidth: isCenter ? 1.3 : 0.9,
+                                lineWidth: isCenter ? 1.3 * scale : 0.9 * scale,
                                 lineCap: .butt,
                                 dash: isCenter ? [] : [1.8, 1.4]
                             )
                             let color = isCenter
-                                ? BraunPalette.charcoal.opacity(0.75)
-                                : BraunPalette.mutedLabel.opacity(0.5)
+                                ? BraunPalette.activeInk(for: colorScheme).opacity(0.78)
+                                : BraunPalette.mutedInk(for: colorScheme).opacity(0.5)
                             context.stroke(leftTick, with: .color(color), style: style)
                             context.stroke(rightTick, with: .color(color), style: style)
                         }
                     }
 
                     Capsule()
-                        .fill(BraunPalette.charcoal)
-                        .frame(width: 5, height: max(12, height - thumbHeight * 0.5))
+                        .fill(BraunPalette.trackSlot)
+                        .frame(width: trackWidth, height: max(12, height - thumbHeight * 0.5))
                         .overlay(
                             Capsule()
                                 .strokeBorder(BraunPalette.border.opacity(0.65), lineWidth: 0.75)
                         )
 
                     ZStack {
-                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        RoundedRectangle(cornerRadius: 4 * scale, style: .continuous)
                             .fill(
                                 LinearGradient(
-                                    colors: [BraunPalette.thumbTop, BraunPalette.charcoal, BraunPalette.thumbBottom],
+                                    colors: [BraunPalette.thumbTop, BraunPalette.thumbMid, BraunPalette.thumbBottom],
                                     startPoint: .top,
                                     endPoint: .bottom
                                 )
                             )
                             .overlay(
-                                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                RoundedRectangle(cornerRadius: 4 * scale, style: .continuous)
                                     .strokeBorder(Color.black.opacity(0.55), lineWidth: 0.8)
                             )
                             .overlay(alignment: .top) {
-                                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                    .fill(Color.white.opacity(0.18))
+                                RoundedRectangle(cornerRadius: 3 * scale, style: .continuous)
+                                    .fill(Color.white.opacity(0.20))
                                     .frame(height: 1)
                                     .padding(.horizontal, 2)
                                     .padding(.top, 1)
                             }
-                            .shadow(color: Color.black.opacity(0.26), radius: 2, x: 0, y: 1.5)
+                            .shadow(color: Color.black.opacity(0.32), radius: 2.5, x: 0, y: 1.5)
 
                         Rectangle()
                             .fill(BraunPalette.orange)
-                            .frame(width: thumbWidth - 4, height: 2)
+                            .frame(width: max(6, thumbWidth - 4), height: max(2, 2 * scale))
                     }
                     .frame(width: thumbWidth, height: thumbHeight)
                     .position(x: width * 0.5, y: thumbCenterY)
@@ -161,11 +257,11 @@ struct BraunFaderView: View {
             }
 
             Text(label)
-                .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                .font(.system(size: 9.5 * scale, weight: .semibold, design: .rounded))
                 .foregroundStyle(BraunPalette.mutedLabel)
                 .monospacedDigit()
                 .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .minimumScaleFactor(0.7)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(label) Hz EQ band")
@@ -186,6 +282,7 @@ struct BraunFaderView: View {
 struct BraunRotaryKnob: View {
     @Binding var volume: Float
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var dragStartVolume: Float?
     @State private var useCircularMode: Bool?
     @State private var lastTickStep: Int = -1
@@ -206,6 +303,7 @@ struct BraunRotaryKnob: View {
                     let innerMajorR = side * 0.395
                     let totalTicks = 20
                     let activeThreshold = Int((volume.clamped(to: 0...1) * Float(totalTicks)).rounded())
+                    let tickScale = max(1.0, side / 120.0)
 
                     for step in 0...totalTicks {
                         let deg = -135.0 + (Double(step) / Double(totalTicks)) * 270.0
@@ -221,24 +319,27 @@ struct BraunRotaryKnob: View {
 
                         let isActive = step <= activeThreshold
                         let color = isActive
-                            ? BraunPalette.charcoal
-                            : BraunPalette.mutedLabel.opacity(0.42)
+                            ? BraunPalette.activeInk(for: colorScheme)
+                            : BraunPalette.mutedInk(for: colorScheme).opacity(0.42)
                         context.stroke(
                             path,
                             with: .color(color),
-                            style: StrokeStyle(lineWidth: isMajor ? 1.6 : 1.0, lineCap: .round)
+                            style: StrokeStyle(
+                                lineWidth: (isMajor ? 1.6 : 1.0) * tickScale,
+                                lineCap: .round
+                            )
                         )
                     }
                 }
 
                 Circle()
-                    .fill(BraunPalette.wellShadow.opacity(0.55))
-                    .frame(width: dialDiameter + 5, height: dialDiameter + 5)
+                    .fill(BraunPalette.wellShadow.opacity(0.75))
+                    .frame(width: dialDiameter + 6, height: dialDiameter + 6)
 
                 Circle()
                     .fill(
                         LinearGradient(
-                            colors: [BraunPalette.thumbTop, BraunPalette.charcoal, BraunPalette.thumbBottom],
+                            colors: [BraunPalette.thumbTop, BraunPalette.thumbMid, BraunPalette.thumbBottom],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
@@ -246,13 +347,13 @@ struct BraunRotaryKnob: View {
                     .frame(width: dialDiameter, height: dialDiameter)
                     .overlay(
                         Circle()
-                            .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                            .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
                     )
-                    .shadow(color: Color.black.opacity(0.28), radius: 3, x: 0, y: 2)
+                    .shadow(color: Color.black.opacity(0.35), radius: 4, x: 0, y: 2)
 
                 Capsule()
                     .fill(BraunPalette.orange)
-                    .frame(width: 2.6, height: dialDiameter * 0.28)
+                    .frame(width: max(2.6, dialDiameter * 0.036), height: dialDiameter * 0.28)
                     .offset(y: -dialDiameter * 0.26)
                     .rotationEffect(.degrees(angleDegrees))
             }
@@ -286,7 +387,8 @@ struct BraunRotaryKnob: View {
                             }
                         } else {
                             let start = dragStartVolume ?? volume
-                            let delta = Float((-value.translation.height + value.translation.width * 0.35) / 115.0)
+                            let sensitivity = max(115.0, side * 0.9)
+                            let delta = Float((-value.translation.height + value.translation.width * 0.35) / sensitivity)
                             updated = (start + delta).clamped(to: 0...1)
                         }
 
@@ -320,6 +422,8 @@ struct BraunRotaryKnob: View {
 }
 
 struct BraunSpeakerGrille: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         Canvas { context, size in
             let dotDiameter: CGFloat = 3.0
@@ -332,6 +436,8 @@ struct BraunSpeakerGrille: View {
             let gridHeight = CGFloat(rows - 1) * spacingY + dotDiameter
             let originX = (size.width - gridWidth) * 0.5
             let originY = (size.height - gridHeight) * 0.5
+            let hiColor = BraunPalette.grilleHighlight(for: colorScheme)
+            let holeColor = BraunPalette.grilleHole(for: colorScheme)
 
             for row in 0..<rows {
                 for col in 0..<cols {
@@ -339,8 +445,8 @@ struct BraunSpeakerGrille: View {
                     let y = originY + CGFloat(row) * spacingY
                     let highlightRect = CGRect(x: x, y: y + 0.6, width: dotDiameter, height: dotDiameter)
                     let holeRect = CGRect(x: x, y: y, width: dotDiameter, height: dotDiameter)
-                    context.fill(Path(ellipseIn: highlightRect), with: .color(Color.white.opacity(0.65)))
-                    context.fill(Path(ellipseIn: holeRect), with: .color(BraunPalette.charcoal.opacity(0.88)))
+                    context.fill(Path(ellipseIn: highlightRect), with: .color(hiColor))
+                    context.fill(Path(ellipseIn: holeRect), with: .color(holeColor))
                 }
             }
         }
@@ -359,22 +465,27 @@ struct BraunSpeakerGrille: View {
 
 struct BraunPowerButton: View {
     let isPlaying: Bool
+    var scale: CGFloat = 1.0
     let action: () -> Void
 
     @State private var feedback = UIImpactFeedbackGenerator(style: .medium)
 
     var body: some View {
-        VStack(spacing: 6) {
+        let outerSize = 40.0 * scale
+        let innerSize = 32.0 * scale
+        let ledSize = 7.0 * scale
+
+        VStack(spacing: 6 * scale) {
             Circle()
-                .fill(isPlaying ? BraunPalette.amberLED : BraunPalette.charcoal.opacity(0.35))
-                .frame(width: 7, height: 7)
+                .fill(isPlaying ? BraunPalette.amberLED : BraunPalette.inactiveLED)
+                .frame(width: ledSize, height: ledSize)
                 .overlay(
                     Circle()
                         .strokeBorder(Color.black.opacity(0.28), lineWidth: 0.7)
                 )
                 .shadow(
                     color: isPlaying ? BraunPalette.amberLED.opacity(0.9) : .clear,
-                    radius: isPlaying ? 5 : 0
+                    radius: isPlaying ? 5 * scale : 0
                 )
 
             Button {
@@ -384,7 +495,7 @@ struct BraunPowerButton: View {
                 ZStack {
                     Circle()
                         .fill(BraunPalette.wellShadow)
-                        .frame(width: 40, height: 40)
+                        .frame(width: outerSize, height: outerSize)
                         .overlay(
                             Circle()
                                 .strokeBorder(BraunPalette.border, lineWidth: 1)
@@ -401,14 +512,14 @@ struct BraunPowerButton: View {
                                 endPoint: .bottom
                             )
                         )
-                        .frame(width: 32, height: 32)
+                        .frame(width: innerSize, height: innerSize)
                         .overlay(
                             Circle()
-                                .strokeBorder(Color.white.opacity(isPlaying ? 0.12 : 0.28), lineWidth: 1)
+                                .strokeBorder(Color.white.opacity(isPlaying ? 0.14 : 0.28), lineWidth: 1)
                         )
                         .shadow(
-                            color: Color.black.opacity(isPlaying ? 0.15 : 0.28),
-                            radius: isPlaying ? 1 : 2,
+                            color: Color.black.opacity(isPlaying ? 0.18 : 0.30),
+                            radius: isPlaying ? 1 : 2.5,
                             x: 0,
                             y: isPlaying ? 0.5 : 1.5
                         )

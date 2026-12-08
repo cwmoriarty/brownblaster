@@ -1,6 +1,46 @@
 import SwiftUI
 import UIKit
 
+enum AppThemeMode: String, CaseIterable, Identifiable {
+    case system
+    case light
+    case dark
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .system: return "AUTO"
+        case .light: return "LIGHT"
+        case .dark: return "DARK"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .system: return "circle.lefthalf.filled"
+        case .light: return "sun.max.fill"
+        case .dark: return "moon.fill"
+        }
+    }
+
+    var preferredColorScheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+
+    var next: AppThemeMode {
+        switch self {
+        case .system: return .dark
+        case .dark: return .light
+        case .light: return .system
+        }
+    }
+}
+
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(
         _ application: UIApplication,
@@ -14,7 +54,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _ application: UIApplication,
         supportedInterfaceOrientationsFor window: UIWindow?
     ) -> UIInterfaceOrientationMask {
-        [.landscapeLeft, .landscapeRight]
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            return .all
+        }
+        return [.landscapeLeft, .landscapeRight]
     }
 }
 
@@ -23,12 +66,24 @@ struct BrownBlasterApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var engine = BrownNoiseEngine()
     @State private var router = AudioOutputRouter()
+    @AppStorage("brownblaster.theme") private var themeModeRaw: String = AppThemeMode.system.rawValue
+
+    private var themeModeBinding: Binding<AppThemeMode> {
+        Binding(
+            get: { AppThemeMode(rawValue: themeModeRaw) ?? .system },
+            set: { themeModeRaw = $0.rawValue }
+        )
+    }
 
     var body: some Scene {
         WindowGroup {
-            ContentView(engine: engine, router: router)
-                .statusBarHidden(true)
-                .preferredColorScheme(.light)
+            ContentView(
+                engine: engine,
+                router: router,
+                themeMode: themeModeBinding
+            )
+            .statusBarHidden(UIDevice.current.userInterfaceIdiom == .phone)
+            .preferredColorScheme(themeModeBinding.wrappedValue.preferredColorScheme)
         }
     }
 }

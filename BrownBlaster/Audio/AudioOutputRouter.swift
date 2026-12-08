@@ -15,7 +15,8 @@ enum OutputRouteKind: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .phone: return "Phone"
+        case .phone:
+            return UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "Phone"
         case .bluetooth: return "Bluetooth"
         case .airPlay: return "AirPlay"
         case .cast: return "Cast"
@@ -24,7 +25,8 @@ enum OutputRouteKind: String, CaseIterable, Identifiable {
 
     var symbolName: String {
         switch self {
-        case .phone: return "iphone"
+        case .phone:
+            return UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
         case .bluetooth: return "headphones"
         case .airPlay: return "airplayaudio"
         case .cast: return "tv.badge.wifi"
@@ -78,7 +80,7 @@ private final class RouteObserverBag {
 @MainActor
 final class AudioOutputRouter {
     private(set) var activeRoute: OutputRouteKind = .phone
-    private(set) var activeDeviceName: String = "iPhone"
+    private(set) var activeDeviceName: String = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
     let castProvider: any CastDeviceProviding
 
     var availableRoutes: [OutputRouteKind] {
@@ -103,7 +105,7 @@ final class AudioOutputRouter {
         let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
         guard let primary = outputs.first else {
             activeRoute = .phone
-            activeDeviceName = "iPhone"
+            activeDeviceName = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
             return
         }
 
@@ -142,7 +144,11 @@ final class AudioOutputRouter {
 }
 
 struct SystemRoutePickerButton: UIViewRepresentable {
-    var tintColor: UIColor = UIColor(red: 0x2A / 255.0, green: 0x2A / 255.0, blue: 0x2A / 255.0, alpha: 1.0)
+    var tintColor: UIColor = UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0xEC / 255.0, green: 0xE9 / 255.0, blue: 0xE2 / 255.0, alpha: 1.0)
+            : UIColor(red: 0x2A / 255.0, green: 0x2A / 255.0, blue: 0x2A / 255.0, alpha: 1.0)
+    }
     var activeTintColor: UIColor = UIColor(red: 0xE8 / 255.0, green: 0x54 / 255.0, blue: 0x1E / 255.0, alpha: 1.0)
 
     func makeUIView(context: Context) -> AVRoutePickerView {
