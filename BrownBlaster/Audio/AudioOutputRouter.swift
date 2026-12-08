@@ -47,9 +47,11 @@ protocol CastDeviceProviding: AnyObject {
     var connectedDeviceName: String? { get }
     var discoveredDevices: [CastDevice] { get }
     var statusMessage: String { get }
+    var onConnectionChanged: (@MainActor (Bool) -> Void)? { get set }
     func startDiscovery()
     func connect(to device: CastDevice)
     func disconnect()
+    func sendCastState(isPlaying: Bool, volume: Float, bandGains: [Float], remainingSeconds: Int)
 }
 
 @Observable
@@ -59,11 +61,13 @@ final class StubCastProvider: CastDeviceProviding {
     let isConnected: Bool = false
     let connectedDeviceName: String? = nil
     let discoveredDevices: [CastDevice] = []
-    let statusMessage: String = "Install GoogleCast SDK in v1.1"
+    let statusMessage: String = "Google Cast unavailable"
+    var onConnectionChanged: (@MainActor (Bool) -> Void)?
 
     func startDiscovery() {}
     func connect(to device: CastDevice) {}
     func disconnect() {}
+    func sendCastState(isPlaying: Bool, volume: Float, bandGains: [Float], remainingSeconds: Int) {}
 }
 
 private final class RouteObserverBag {
@@ -90,7 +94,7 @@ final class AudioOutputRouter {
     private let observerBag = RouteObserverBag()
 
     init(castProvider: (any CastDeviceProviding)? = nil) {
-        self.castProvider = castProvider ?? StubCastProvider()
+        self.castProvider = castProvider ?? GoogleCastProvider()
         refreshRoute()
         registerNotifications()
     }

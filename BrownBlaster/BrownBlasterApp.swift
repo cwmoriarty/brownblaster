@@ -82,8 +82,26 @@ struct BrownBlasterApp: App {
                 router: router,
                 themeMode: themeModeBinding
             )
+            .onAppear {
+                bindCastBridge()
+            }
             .statusBarHidden(UIDevice.current.userInterfaceIdiom == .phone)
             .preferredColorScheme(themeModeBinding.wrappedValue.preferredColorScheme)
+        }
+    }
+
+    private func bindCastBridge() {
+        engine.onStateChanged = { [router] isPlaying, volume, bandGains, remainingSeconds in
+            router.castProvider.sendCastState(
+                isPlaying: isPlaying,
+                volume: volume,
+                bandGains: bandGains,
+                remainingSeconds: remainingSeconds
+            )
+        }
+        router.castProvider.onConnectionChanged = { [engine, router] connected in
+            engine.isCastingExternally = connected
+            router.refreshRoute()
         }
     }
 }

@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>BrownBlaster Cast Receiver</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --chassis: #141517;
+      --panel: #1d1f23;
+      --border: #2e3137;
+      --ink: #ece9e2;
+      --muted: #9b978f;
+      --orange: #f05d26;
+      --amber: #f7ad2b;
+      --lcd: #17201b;
+      --lcd-border: #2a352f;
+      --slot: #0b0c0e;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: var(--chassis);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      padding: clamp(1.25rem, 4vw, 3.5rem);
+    }
+
+    .console {
+      width: min(64rem, 100%);
+      display: grid;
+      gap: 1rem;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .led {
+      width: 0.72rem;
+      height: 0.72rem;
+      border-radius: 999px;
+      background: #2f3339;
+      border: 1px solid rgba(0, 0, 0, 0.4);
+      transition: background-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .led.active {
+      background: var(--amber);
+      box-shadow: 0 0 14px rgba(247, 173, 43, 0.85);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.4rem, 1.1rem + 1.2vw, 2rem);
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+
+    .status-pill {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.82rem;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      padding: 0.42rem 0.8rem;
+      border-radius: 0.5rem;
+    }
+
+    .deck {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(15rem, 1fr);
+      gap: 1rem;
+    }
+
+    @media (max-width: 44rem) {
+      .deck {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 0.85rem;
+      padding: 1.1rem 1.25rem;
+    }
+
+    .label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 0.9rem;
+      font-size: 0.75rem;
+      font-weight: 650;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .eq-grid {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 0.45rem;
+      height: 14rem;
+      align-items: end;
+    }
+
+    .band {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .track {
+      position: relative;
+      flex: 1;
+      width: 0.5rem;
+      border-radius: 999px;
+      background: var(--slot);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .zero-line {
+      position: absolute;
+      left: -0.45rem;
+      right: -0.45rem;
+      top: 50%;
+      height: 1px;
+      background: rgba(236, 233, 226, 0.22);
+    }
+
+    .thumb {
+      position: absolute;
+      left: 50%;
+      width: 1.45rem;
+      height: 1.15rem;
+      transform: translate(-50%, -50%);
+      border-radius: 0.25rem;
+      background: linear-gradient(180deg, #454950, #2e3137, #1c1e22);
+      border: 1px solid rgba(0, 0, 0, 0.65);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+      display: grid;
+      place-items: center;
+      transition: top 0.08s linear;
+    }
+
+    .thumb::after {
+      content: "";
+      width: 1rem;
+      height: 2px;
+      background: var(--orange);
+    }
+
+    .hz {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+
+    .side-stack {
+      display: grid;
+      gap: 1rem;
+      align-content: stretch;
+    }
+
+    .readout {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: clamp(1.8rem, 1.4rem + 1.2vw, 2.5rem);
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.04em;
+    }
+
+    .lcd {
+      background: var(--lcd);
+      border: 1px solid var(--lcd-border);
+      border-radius: 0.6rem;
+      padding: 0.9rem 1rem;
+      text-align: center;
+    }
+
+    .volume-bar {
+      margin-top: 0.75rem;
+      height: 0.45rem;
+      border-radius: 999px;
+      background: var(--slot);
+      overflow: hidden;
+    }
+
+    .volume-fill {
+      height: 100%;
+      width: 72%;
+      background: var(--orange);
+      border-radius: 999px;
+      transition: width 0.08s linear;
+    }
+
+    .preview-btn {
+      margin-top: 0.85rem;
+      width: 100%;
+      padding: 0.6rem 0.9rem;
+      border-radius: 0.5rem;
+      border: 1px solid var(--border);
+      background: #23262b;
+      color: var(--ink);
+      font: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .preview-btn:hover {
+      border-color: var(--orange);
+    }
+
+    .preview-btn[hidden] {
+      display: none;
+    }
+  </style>
+  <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+</head>
+<body>
+  <main class="console">
+    <header class="header">
+      <div class="brand">
+        <span id="power-led" class="led" aria-hidden="true"></span>
+        <h1>BrownBlaster</h1>
+      </div>
+      <div id="cast-status" class="status-pill">READY TO CAST</div>
+    </header>
+
+    <section class="deck">
+      <div class="panel">
+        <div class="label-row">
+          <span>12-Band Parametric EQ</span>
+          <span>32 Hz – 2 kHz</span>
+        </div>
+        <div id="eq-grid" class="eq-grid"></div>
+      </div>
+
+      <div class="side-stack">
+        <div class="panel">
+          <div class="label-row">
+            <span>Volume</span>
+            <span id="state-text">STANDBY</span>
+          </div>
+          <div id="volume-readout" class="readout">72%</div>
+          <div class="volume-bar"><div id="volume-fill" class="volume-fill"></div></div>
+          <button id="preview-btn" class="preview-btn" type="button" hidden>Start Browser Audio Preview</button>
+        </div>
+
+        <div class="panel">
+          <div class="label-row">
+            <span>Sleep Timer</span>
+            <span id="timer-unit">MIN:SEC</span>
+          </div>
+          <div class="lcd">
+            <div id="timer-readout" class="readout">--:--</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function initBrownBlasterCastReceiver() {
+      const NAMESPACE = "urn:x-cast:com.cwmoriarty.brownblaster";
+      const FREQUENCIES = [32, 45, 63, 90, 125, 180, 250, 350, 500, 700, 1000, 2000];
+      const LABELS = ["32", "45", "63", "90", "125", "180", "250", "350", "500", "700", "1k", "2k"];
+      const DEFAULT_GAINS = [4.0, 3.1, 2.2, 1.3, 0.4, -0.5, -1.4, -2.3, -3.2, -4.1, -5.0, -6.0];
+      const EQ_Q = 2.04; // Matches AVAudioUnitEQ bandwidth = 0.7 octaves
+      const PRE_GAIN_LINEAR = Math.pow(10, -2.0 / 20.0);
+
+      const state = {
+        isPlaying: false,
+        volume: 0.72,
+        bandGains: DEFAULT_GAINS.slice(),
+        remainingSeconds: 0,
+      };
+
+      const eqGrid = document.getElementById("eq-grid");
+      const powerLed = document.getElementById("power-led");
+      const castStatus = document.getElementById("cast-status");
+      const stateText = document.getElementById("state-text");
+      const volumeReadout = document.getElementById("volume-readout");
+      const volumeFill = document.getElementById("volume-fill");
+      const timerReadout = document.getElementById("timer-readout");
+      const timerUnit = document.getElementById("timer-unit");
+      const previewBtn = document.getElementById("preview-btn");
+
+      const thumbs = [];
+      LABELS.forEach((label) => {
+        const col = document.createElement("div");
+        col.className = "band";
+        const track = document.createElement("div");
+        track.className = "track";
+        const zero = document.createElement("div");
+        zero.className = "zero-line";
+        const thumb = document.createElement("div");
+        thumb.className = "thumb";
+        track.appendChild(zero);
+        track.appendChild(thumb);
+        const hz = document.createElement("span");
+        hz.className = "hz";
+        hz.textContent = label;
+        col.appendChild(track);
+        col.appendChild(hz);
+        eqGrid.appendChild(col);
+        thumbs.push(thumb);
+      });
+
+      // Web Audio 48 kHz dual-channel brown noise + 12-band peaking EQ
+      let audioCtx = null;
+      let masterGain = null;
+      let eqFilters = [];
+      let audioReadyPromise = null;
+
+      const WORKLET_CODE = `
+        class BrownNoiseProcessor extends AudioWorkletProcessor {
+          constructor() {
+            super();
+            this.lastL = 0;
+            this.lastR = 0;
+            this.seedL = 0x9E3779B9 | 0;
+            this.seedR = 0xBF58476D | 0;
+          }
+          nextWhite(s) {
+            s ^= s << 13;
+            s ^= s >>> 17;
+            s ^= s << 5;
+            return s;
+          }
+          process(_inputs, outputs) {
+            const output = outputs[0];
+            if (!output || output.length === 0) return true;
+            const left = output[0];
+            const right = output.length > 1 ? output[1] : null;
+            let lastL = this.lastL;
+            let lastR = this.lastR;
+            let seedL = this.seedL;
+            let seedR = this.seedR;
+            for (let i = 0; i < left.length; i++) {
+              seedL = this.nextWhite(seedL);
+              seedR = this.nextWhite(seedR);
+              const whiteL = ((seedL >>> 0) / 2147483648.0) - 1.0;
+              const whiteR = ((seedR >>> 0) / 2147483648.0) - 1.0;
+              lastL = (lastL + 0.02 * whiteL) / 1.02;
+              lastR = (lastR + 0.02 * whiteR) / 1.02;
+              left[i] = Math.min(Math.max(lastL * 3.0, -0.98), 0.98);
+              if (right) {
+                right[i] = Math.min(Math.max(lastR * 3.0, -0.98), 0.98);
+              }
+            }
+            this.lastL = lastL;
+            this.lastR = lastR;
+            this.seedL = seedL;
+            this.seedR = seedR;
+            return true;
+          }
+        }
+        registerProcessor("brown-noise-processor", BrownNoiseProcessor);
+      `;
+
+      async function ensureAudioGraph() {
+        if (audioReadyPromise) return audioReadyPromise;
+        audioReadyPromise = (async () => {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioCtx({ sampleRate: 48000 });
+
+          const preGain = audioCtx.createGain();
+          preGain.gain.value = PRE_GAIN_LINEAR;
+
+          eqFilters = FREQUENCIES.map((freq, idx) => {
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = "peaking";
+            filter.frequency.value = freq;
+            filter.Q.value = EQ_Q;
+            filter.gain.value = state.bandGains[idx];
+            return filter;
+          });
+
+          masterGain = audioCtx.createGain();
+          masterGain.gain.value = 0.0;
+
+          let sourceNode = null;
+          if (audioCtx.audioWorklet && typeof Blob !== "undefined") {
+            try {
+              const blob = new Blob([WORKLET_CODE], { type: "application/javascript" });
+              const url = URL.createObjectURL(blob);
+              await audioCtx.audioWorklet.addModule(url);
+              URL.revokeObjectURL(url);
+              sourceNode = new AudioWorkletNode(audioCtx, "brown-noise-processor", {
+                numberOfInputs: 0,
+                numberOfOutputs: 1,
+                outputChannelCount: [2],
+              });
+            } catch {
+              sourceNode = null;
+            }
+          }
+
+          if (!sourceNode) {
+            // Fallback for older Chromecast firmware without AudioWorklet
+            let lastL = 0, lastR = 0;
+            const scriptNode = audioCtx.createScriptProcessor(2048, 0, 2);
+            scriptNode.onaudioprocess = (event) => {
+              const outL = event.outputBuffer.getChannelData(0);
+              const outR = event.outputBuffer.getChannelData(1);
+              for (let i = 0; i < outL.length; i++) {
+                lastL = (lastL + 0.02 * (Math.random() * 2 - 1)) / 1.02;
+                lastR = (lastR + 0.02 * (Math.random() * 2 - 1)) / 1.02;
+                outL[i] = Math.min(Math.max(lastL * 3.0, -0.98), 0.98);
+                outR[i] = Math.min(Math.max(lastR * 3.0, -0.98), 0.98);
+              }
+            };
+            sourceNode = scriptNode;
+          }
+
+          sourceNode.connect(preGain);
+          let head = preGain;
+          for (const filter of eqFilters) {
+            head.connect(filter);
+            head = filter;
+          }
+          head.connect(masterGain);
+          masterGain.connect(audioCtx.destination);
+        })();
+        return audioReadyPromise;
+      }
+
+      function formatTimer(seconds) {
+        if (!seconds || seconds <= 0) {
+          timerUnit.textContent = "MIN:SEC";
+          return "--:--";
+        }
+        if (seconds > 3600) {
+          timerUnit.textContent = "HR:MIN";
+          const totalMins = Math.ceil(seconds / 60);
+          const hrs = Math.floor(totalMins / 60);
+          const mins = totalMins % 60;
+          return `${String(hrs).padStart(2, "0")}:${String(mins).padStart(2, "0")}`;
+        }
+        timerUnit.textContent = "MIN:SEC";
+        const mins = Math.floor(seconds / 60);
+        const secs = seconds % 60;
+        return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+      }
+
+      function renderUI() {
+        powerLed.classList.toggle("active", state.isPlaying);
+        stateText.textContent = state.isPlaying ? "PLAYING" : "STANDBY";
+        const pct = Math.round(state.volume * 100);
+        volumeReadout.textContent = `${pct}%`;
+        volumeFill.style.width = `${pct}%`;
+        timerReadout.textContent = formatTimer(state.remainingSeconds);
+
+        state.bandGains.forEach((gain, idx) => {
+          const norm = Math.min(Math.max((gain + 12) / 24, 0), 1);
+          const topPct = (1 - norm) * 86 + 7;
+          if (thumbs[idx]) {
+            thumbs[idx].style.top = `${topPct}%`;
+          }
+        });
+
+        if (!previewBtn.hidden) {
+          previewBtn.textContent = state.isPlaying ? "Stop Browser Audio Preview" : "Start Browser Audio Preview";
+        }
+      }
+
+      async function applyAudioState() {
+        if (!state.isPlaying && !audioCtx) return;
+        await ensureAudioGraph();
+        if (audioCtx.state === "suspended" && state.isPlaying) {
+          await audioCtx.resume();
+        }
+        const now = audioCtx.currentTime;
+        eqFilters.forEach((filter, idx) => {
+          filter.gain.setTargetAtTime(state.bandGains[idx], now, 0.015);
+        });
+        const targetGain = state.isPlaying ? state.volume : 0.0;
+        masterGain.gain.setTargetAtTime(targetGain, now, 0.04);
+      }
+
+      function applyIncomingPayload(payload) {
+        if (!payload || typeof payload !== "object") return;
+        if (typeof payload.isPlaying === "boolean") {
+          state.isPlaying = payload.isPlaying;
+        }
+        if (typeof payload.volume === "number" && Number.isFinite(payload.volume)) {
+          state.volume = Math.min(Math.max(payload.volume, 0), 1);
+        }
+        if (Array.isArray(payload.bandGains) && payload.bandGains.length === FREQUENCIES.length) {
+          state.bandGains = payload.bandGains.map((g) =>
+            Math.min(Math.max(Number(g) || 0, -12), 12)
+          );
+        }
+        if (typeof payload.remainingSeconds === "number" && Number.isFinite(payload.remainingSeconds)) {
+          state.remainingSeconds = Math.max(0, Math.floor(payload.remainingSeconds));
+        }
+        renderUI();
+        applyAudioState();
+      }
+
+      renderUI();
+
+      // Wire Google Cast CAF Receiver when running on Chromecast / Nest hardware
+      const isCastRuntime =
+        typeof cast !== "undefined" &&
+        cast.framework &&
+        cast.framework.CastReceiverContext;
+
+      if (isCastRuntime && /CrKey|Cast/i.test(navigator.userAgent)) {
+        const context = cast.framework.CastReceiverContext.getInstance();
+        const options = new cast.framework.CastReceiverOptions();
+        options.disableIdleTimeout = true;
+        options.customNamespaces = {
+          [NAMESPACE]: cast.framework.system.MessageType.JSON,
+        };
+
+        context.addCustomMessageListener(NAMESPACE, (event) => {
+          applyIncomingPayload(event.data);
+          context.sendCustomMessage(NAMESPACE, event.senderId, {
+            type: "STATUS",
+            isPlaying: state.isPlaying,
+            volume: state.volume,
+            bandGains: state.bandGains,
+            remainingSeconds: state.remainingSeconds,
+          });
+        });
+
+        context.addEventListener(cast.framework.system.EventType.READY, () => {
+          castStatus.textContent = "CAST CONNECTED";
+        });
+
+        context.start(options);
+      } else {
+        // Direct browser preview mode
+        castStatus.textContent = "CAST RECEIVER · PREVIEW";
+        previewBtn.hidden = false;
+        previewBtn.addEventListener("click", () => {
+          applyIncomingPayload({ isPlaying: !state.isPlaying });
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -5,3 +5,4 @@ dist/
 *.xcarchive
 *.ipa
 xcuserdata/
+.cloudflare/

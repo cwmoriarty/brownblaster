@@ -103,6 +103,7 @@ final class BrownNoiseEngine {
         didSet {
             syncEQBands()
             UserDefaults.standard.set(bandGains, forKey: Self.bandGainsDefaultsKey)
+            notifyStateChanged()
         }
     }
 
@@ -115,11 +116,25 @@ final class BrownNoiseEngine {
             }
             applyMixerVolume()
             UserDefaults.standard.set(volume, forKey: Self.volumeDefaultsKey)
+            notifyStateChanged()
         }
     }
 
-    private(set) var isPlaying: Bool = false
-    private(set) var remainingSeconds: Int = 0
+    var isCastingExternally: Bool = false {
+        didSet {
+            applyMixerVolume()
+            notifyStateChanged()
+        }
+    }
+
+    var onStateChanged: (@MainActor (Bool, Float, [Float], Int) -> Void)?
+
+    private(set) var isPlaying: Bool = false {
+        didSet { notifyStateChanged() }
+    }
+    private(set) var remainingSeconds: Int = 0 {
+        didSet { notifyStateChanged() }
+    }
 
     private let dspStorage = DSPStorage()
     private let audioEngine = AVAudioEngine()
@@ -285,7 +300,11 @@ final class BrownNoiseEngine {
     }
 
     private func applyMixerVolume() {
-        audioEngine.mainMixerNode.outputVolume = volume * fadeMultiplier
+        audioEngine.mainMixerNode.outputVolume = isCastingExternally ? 0.0 : (volume * fadeMultiplier)
+    }
+
+    private func notifyStateChanged() {
+        onStateChanged?(isPlaying, volume, bandGains, remainingSeconds)
     }
 
     private func configureAudioSession() throws {

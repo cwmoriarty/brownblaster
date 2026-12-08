@@ -611,6 +611,16 @@ private struct OutputDevicePickerSheet: View {
                                     }
 
                                     Spacer()
+
+                                    if cast.isConnected && cast.connectedDeviceName == device.name {
+                                        Button("Disconnect") {
+                                            cast.disconnect()
+                                            router.refreshRoute()
+                                        }
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(BraunPalette.orange)
+                                        .buttonStyle(.plain)
+                                    }
                                 }
                                 .padding(12)
                             }
