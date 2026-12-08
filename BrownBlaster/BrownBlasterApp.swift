@@ -57,7 +57,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         if UIDevice.current.userInterfaceIdiom == .pad {
             return .all
         }
-        return [.landscapeLeft, .landscapeRight]
+        return [.portrait, .landscapeLeft, .landscapeRight]
     }
 }
 
@@ -85,7 +85,6 @@ struct BrownBlasterApp: App {
             .onAppear {
                 bindCastBridge()
             }
-            .statusBarHidden(UIDevice.current.userInterfaceIdiom == .phone)
             .preferredColorScheme(themeModeBinding.wrappedValue.preferredColorScheme)
         }
     }

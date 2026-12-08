@@ -253,7 +253,7 @@
     <section class="deck">
       <div class="panel">
         <div class="label-row">
-          <span>12-Band Parametric EQ</span>
+          <span>12-Band Noise Mixer</span>
           <span>32 Hz – 2 kHz</span>
         </div>
         <div id="eq-grid" class="eq-grid"></div>
@@ -289,8 +289,30 @@
       const FREQUENCIES = [32, 45, 63, 90, 125, 180, 250, 350, 500, 700, 1000, 2000];
       const LABELS = ["32", "45", "63", "90", "125", "180", "250", "350", "500", "700", "1k", "2k"];
       const DEFAULT_GAINS = [4.0, 3.1, 2.2, 1.3, 0.4, -0.5, -1.4, -2.3, -3.2, -4.1, -5.0, -6.0];
-      const EQ_Q = 2.04; // Matches AVAudioUnitEQ bandwidth = 0.7 octaves
-      const PRE_GAIN_LINEAR = Math.pow(10, -2.0 / 20.0);
+      const MUTE_THRESHOLD_DB = -11.9;
+      const BASE_SCALE = 0.048;
+      const TILT_OCTAVE_DB = -2.0;
+
+      function bandGainLinear(gainDB) {
+        if (gainDB <= MUTE_THRESHOLD_DB) return 0.0;
+        const clamped = Math.min(Math.max(gainDB, -12.0), 12.0);
+        const base = Math.pow(10.0, clamped / 20.0);
+        if (clamped < -6.0) {
+          const t = (clamped + 12.0) / 6.0;
+          return base * t * t * (3.0 - 2.0 * t);
+        }
+        return base;
+      }
+
+      function makeTanhCurve(samples) {
+        const curve = new Float32Array(samples);
+        for (let i = 0; i < samples; i++) {
+          const x = (i * 2) / (samples - 1) - 1;
+          // Input scaling 4x allows headroom up to +/-4.0 before soft limiting
+          curve[i] = Math.tanh(x * 4.0);
+        }
+        return curve;
+      }
 
       const state = {
         isPlaying: false,
@@ -330,18 +352,18 @@
         thumbs.push(thumb);
       });
 
-      // Web Audio 48 kHz dual-channel brown noise + 12-band peaking EQ
+      // Web Audio 48 kHz dual-channel stereo white noise -> 12 parallel 4th-order bandpass filters
+      // Matches iOS BrownNoiseEngine: exact 0.0 silence when sliders hit -12 dB.
       let audioCtx = null;
       let masterGain = null;
-      let eqFilters = [];
+      let bandGainNodes = [];
+      let bandScales = [];
       let audioReadyPromise = null;
 
       const WORKLET_CODE = `
-        class BrownNoiseProcessor extends AudioWorkletProcessor {
+        class StereoWhiteNoiseProcessor extends AudioWorkletProcessor {
           constructor() {
             super();
-            this.lastL = 0;
-            this.lastR = 0;
             this.seedL = 0x9E3779B9 | 0;
             this.seedR = 0xBF58476D | 0;
           }
@@ -356,30 +378,22 @@
             if (!output || output.length === 0) return true;
             const left = output[0];
             const right = output.length > 1 ? output[1] : null;
-            let lastL = this.lastL;
-            let lastR = this.lastR;
             let seedL = this.seedL;
             let seedR = this.seedR;
             for (let i = 0; i < left.length; i++) {
               seedL = this.nextWhite(seedL);
               seedR = this.nextWhite(seedR);
-              const whiteL = ((seedL >>> 0) / 2147483648.0) - 1.0;
-              const whiteR = ((seedR >>> 0) / 2147483648.0) - 1.0;
-              lastL = (lastL + 0.02 * whiteL) / 1.02;
-              lastR = (lastR + 0.02 * whiteR) / 1.02;
-              left[i] = Math.min(Math.max(lastL * 3.0, -0.98), 0.98);
+              left[i] = ((seedL >>> 0) / 2147483648.0) - 1.0;
               if (right) {
-                right[i] = Math.min(Math.max(lastR * 3.0, -0.98), 0.98);
+                right[i] = ((seedR >>> 0) / 2147483648.0) - 1.0;
               }
             }
-            this.lastL = lastL;
-            this.lastR = lastR;
             this.seedL = seedL;
             this.seedR = seedR;
             return true;
           }
         }
-        registerProcessor("brown-noise-processor", BrownNoiseProcessor);
+        registerProcessor("stereo-white-noise-processor", StereoWhiteNoiseProcessor);
       `;
 
       async function ensureAudioGraph() {
@@ -387,18 +401,14 @@
         audioReadyPromise = (async () => {
           const AudioCtx = window.AudioContext || window.webkitAudioContext;
           audioCtx = new AudioCtx({ sampleRate: 48000 });
+          const sr = audioCtx.sampleRate || 48000;
 
-          const preGain = audioCtx.createGain();
-          preGain.gain.value = PRE_GAIN_LINEAR;
+          const sumBus = audioCtx.createGain();
+          sumBus.gain.value = 0.25; // Matches 4x scaling inside makeTanhCurve
 
-          eqFilters = FREQUENCIES.map((freq, idx) => {
-            const filter = audioCtx.createBiquadFilter();
-            filter.type = "peaking";
-            filter.frequency.value = freq;
-            filter.Q.value = EQ_Q;
-            filter.gain.value = state.bandGains[idx];
-            return filter;
-          });
+          const limiter = audioCtx.createWaveShaper();
+          limiter.curve = makeTanhCurve(4096);
+          limiter.oversample = "2x";
 
           masterGain = audioCtx.createGain();
           masterGain.gain.value = 0.0;
@@ -410,7 +420,7 @@
               const url = URL.createObjectURL(blob);
               await audioCtx.audioWorklet.addModule(url);
               URL.revokeObjectURL(url);
-              sourceNode = new AudioWorkletNode(audioCtx, "brown-noise-processor", {
+              sourceNode = new AudioWorkletNode(audioCtx, "stereo-white-noise-processor", {
                 numberOfInputs: 0,
                 numberOfOutputs: 1,
                 outputChannelCount: [2],
@@ -422,28 +432,56 @@
 
           if (!sourceNode) {
             // Fallback for older Chromecast firmware without AudioWorklet
-            let lastL = 0, lastR = 0;
             const scriptNode = audioCtx.createScriptProcessor(2048, 0, 2);
             scriptNode.onaudioprocess = (event) => {
               const outL = event.outputBuffer.getChannelData(0);
               const outR = event.outputBuffer.getChannelData(1);
               for (let i = 0; i < outL.length; i++) {
-                lastL = (lastL + 0.02 * (Math.random() * 2 - 1)) / 1.02;
-                lastR = (lastR + 0.02 * (Math.random() * 2 - 1)) / 1.02;
-                outL[i] = Math.min(Math.max(lastL * 3.0, -0.98), 0.98);
-                outR[i] = Math.min(Math.max(lastR * 3.0, -0.98), 0.98);
+                outL[i] = Math.random() * 2.0 - 1.0;
+                outR[i] = Math.random() * 2.0 - 1.0;
               }
             };
             sourceNode = scriptNode;
           }
 
-          sourceNode.connect(preGain);
-          let head = preGain;
-          for (const filter of eqFilters) {
-            head.connect(filter);
-            head = filter;
-          }
-          head.connect(masterGain);
+          bandGainNodes = [];
+          bandScales = [];
+          FREQUENCIES.forEach((freq, idx) => {
+            const bw = idx === FREQUENCIES.length - 1 ? 0.95 : 0.85;
+            const w0 = (2.0 * Math.PI * freq) / sr;
+            const sinW0 = Math.sin(w0);
+            const alpha = sinW0 * Math.sinh((Math.LN2 * 0.5) * bw * (w0 / sinW0));
+            const q = sinW0 / (2.0 * alpha);
+
+            const enbw = (Math.PI * 0.25) * (freq / q);
+            const expectedRMS = Math.sqrt((1.0 / 3.0) * (enbw / (sr * 0.5)));
+            const norm = expectedRMS > 0 ? 1.0 / expectedRMS : 0.0;
+            const tiltDB = TILT_OCTAVE_DB * Math.log2(freq / 250.0);
+            const scale = norm * Math.pow(10.0, tiltDB / 20.0) * BASE_SCALE;
+            bandScales.push(scale);
+
+            const stage1 = audioCtx.createBiquadFilter();
+            stage1.type = "bandpass";
+            stage1.frequency.value = freq;
+            stage1.Q.value = q;
+
+            const stage2 = audioCtx.createBiquadFilter();
+            stage2.type = "bandpass";
+            stage2.frequency.value = freq;
+            stage2.Q.value = q;
+
+            const gainNode = audioCtx.createGain();
+            gainNode.gain.value = bandGainLinear(state.bandGains[idx]) * scale;
+            bandGainNodes.push(gainNode);
+
+            sourceNode.connect(stage1);
+            stage1.connect(stage2);
+            stage2.connect(gainNode);
+            gainNode.connect(sumBus);
+          });
+
+          sumBus.connect(limiter);
+          limiter.connect(masterGain);
           masterGain.connect(audioCtx.destination);
         })();
         return audioReadyPromise;
@@ -495,11 +533,20 @@
           await audioCtx.resume();
         }
         const now = audioCtx.currentTime;
-        eqFilters.forEach((filter, idx) => {
-          filter.gain.setTargetAtTime(state.bandGains[idx], now, 0.015);
+        bandGainNodes.forEach((gainNode, idx) => {
+          const linear = bandGainLinear(state.bandGains[idx]) * bandScales[idx];
+          gainNode.gain.cancelScheduledValues(now);
+          gainNode.gain.setTargetAtTime(linear, now, 0.012);
+          if (linear === 0.0) {
+            gainNode.gain.setValueAtTime(0.0, now + 0.08);
+          }
         });
         const targetGain = state.isPlaying ? state.volume : 0.0;
+        masterGain.gain.cancelScheduledValues(now);
         masterGain.gain.setTargetAtTime(targetGain, now, 0.04);
+        if (targetGain === 0.0) {
+          masterGain.gain.setValueAtTime(0.0, now + 0.25);
+        }
       }
 
       function applyIncomingPayload(payload) {
