@@ -187,7 +187,6 @@ struct ContentView: View {
                             bandGains: engine.bandGains,
                             bandLabels: BrownNoiseEngine.bandLabels,
                             spectrumLevels: engine.spectrumLevels,
-                            isPlaying: engine.isPlaying,
                             range: BrownNoiseEngine.gainRange,
                             columnSpacing: 1.5 * scale,
                             scale: scale
@@ -292,14 +291,6 @@ struct ContentView: View {
             }
             .padding(.horizontal, 10 * scale)
             .padding(.vertical, 7 * scale)
-            .overlay(alignment: .topTrailing) {
-                Text("\(Int((engine.volume * 100).rounded()))%")
-                    .font(BraunTypography.scaleLabel(size: 8.2 * scale, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(BraunPalette.mutedLabel.opacity(0.78))
-                    .padding(.top, 7 * scale)
-                    .padding(.trailing, 9 * scale)
-            }
         }
     }
 

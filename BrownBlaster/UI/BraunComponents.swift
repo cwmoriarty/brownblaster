@@ -579,13 +579,17 @@ struct BraunFaderView: View {
         min(42, max(22, trackRegionHeight * 0.135))
     }
 
+    static func thumbWidth(for columnWidth: CGFloat) -> CGFloat {
+        min(30, max(14, columnWidth * 0.78))
+    }
+
     var body: some View {
         VStack(spacing: 7 * scale) {
             GeometryReader { geo in
                 let height = geo.size.height
                 let width = geo.size.width
                 let thumbH = Self.thumbHeight(for: height)
-                let thumbW = min(30, max(14, width * 0.78))
+                let thumbW = Self.thumbWidth(for: width)
                 let trackW = min(6.5, max(4.0, width * 0.19))
                 let travel = max(1, height - thumbH)
                 let normalized = CGFloat((gain - range.lowerBound) / (range.upperBound - range.lowerBound))
@@ -650,7 +654,7 @@ struct BraunFaderView: View {
                         )
 
                     // Sculpted 3D beveled charcoal fader cap with directional drop shadows
-                    faderCap(width: thumbW, height: thumbH, isBandOff: isBandOff)
+                    BraunFaderCapView(width: thumbW, height: thumbH, isBandOff: isBandOff, scale: scale)
                         .position(x: width * 0.5, y: thumbCenterY)
                 }
                 .contentShape(Rectangle())
@@ -710,21 +714,29 @@ struct BraunFaderView: View {
             }
         }
     }
+}
 
-    private func faderCap(width: CGFloat, height: CGFloat, isBandOff: Bool) -> some View {
+struct BraunFaderCapView: View {
+    let width: CGFloat
+    let height: CGFloat
+    let isBandOff: Bool
+    var isActive: Bool = false
+    var scale: CGFloat = 1.0
+
+    var body: some View {
         let corner = min(4.2, width * 0.2)
         let capShape = RoundedRectangle(cornerRadius: corner, style: .continuous)
         let bevelStop: CGFloat = 0.22
 
-        return ZStack {
+        ZStack {
             // Two-layer overhead-left directional cast shadow
             capShape
                 .fill(BraunPalette.thumbBottom)
                 .shadow(
                     color: BraunPalette.controlShadow,
-                    radius: 5.5 * scale,
+                    radius: (isActive ? 6.5 : 5.5) * scale,
                     x: 2.0 * scale,
-                    y: 5.6 * scale
+                    y: (isActive ? 6.4 : 5.6) * scale
                 )
                 .shadow(
                     color: BraunPalette.controlContact,
@@ -767,11 +779,14 @@ struct BraunFaderView: View {
             capShape
                 .strokeBorder(
                     LinearGradient(
-                        colors: [Color.white.opacity(0.24), Color.black.opacity(0.55)],
+                        colors: [
+                            isActive ? BraunPalette.orangeBright.opacity(0.85) : Color.white.opacity(0.24),
+                            Color.black.opacity(0.55)
+                        ],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
-                    lineWidth: 0.85
+                    lineWidth: isActive ? 1.15 : 0.85
                 )
 
             // Bright Braun-orange center notch stripe (dimmed slightly when pulled to exact OFF)
@@ -786,6 +801,8 @@ struct BraunFaderView: View {
                 )
         }
         .frame(width: width, height: height)
+        .scaleEffect(isActive ? 1.04 : 1.0)
+        .animation(.easeOut(duration: 0.08), value: isActive)
     }
 }
 
@@ -1072,7 +1089,6 @@ struct BraunSpectrumAnalyzerView: View {
     let bandGains: [Float]
     let bandLabels: [String]
     let spectrumLevels: [Float]
-    let isPlaying: Bool
     var range: ClosedRange<Float> = -12...12
     var columnSpacing: CGFloat = 1.5
     var scale: CGFloat = 1.0
@@ -1099,7 +1115,7 @@ struct BraunSpectrumAnalyzerView: View {
                 let travel = max(1, height - thumbH)
                 let bottomY = topY + travel
                 let colW = max(1, (width - CGFloat(count - 1) * columnSpacing) / CGFloat(count))
-                let handleDiameter = min(21 * scale, max(12.5 * scale, colW * 0.56))
+                let thumbW = BraunFaderView.thumbWidth(for: colW)
                 let screenRadius = 7 * scale
                 let screenShape = RoundedRectangle(cornerRadius: screenRadius, style: .continuous)
 
@@ -1241,36 +1257,35 @@ struct BraunSpectrumAnalyzerView: View {
                         )
                         .allowsHitTesting(false)
 
-                    // Subtle LCD corner indicators (active band readout on left, LIVE/PAUSED on right)
-                    HStack {
-                        if let idx = activeBandIndex, idx < bandGains.count, idx < bandLabels.count {
-                            let g = bandGains[idx]
-                            let val = g <= BrownBandCurve.muteThresholdDB ? "OFF" : String(format: "%+.1f dB", g)
-                            Text("\(bandLabels[idx]) Hz · \(val)")
-                                .font(BraunTypography.scaleLabel(size: 7.0 * scale, weight: .bold))
-                                .monospacedDigit()
-                                .foregroundStyle(BraunPalette.lcdSegmentOn(for: colorScheme).opacity(0.78))
-                        }
-                        Spacer()
-                        Text(isPlaying ? "FFT · LIVE" : "FFT · OFF")
-                            .font(BraunTypography.scaleLabel(size: 6.6 * scale, weight: .bold))
-                            .tracking(0.5)
-                            .foregroundStyle(BraunPalette.lcdSegmentOn(for: colorScheme).opacity(0.52))
+                    // Drag-only active band readout (screen stays spotless when idle)
+                    if let idx = activeBandIndex, idx < bandGains.count, idx < bandLabels.count {
+                        let g = bandGains[idx]
+                        let val = g <= BrownBandCurve.muteThresholdDB ? "OFF" : String(format: "%+.1f dB", g)
+                        Text("\(bandLabels[idx]) Hz · \(val)")
+                            .font(BraunTypography.scaleLabel(size: 7.0 * scale, weight: .bold))
+                            .monospacedDigit()
+                            .foregroundStyle(BraunPalette.lcdSegmentOn(for: colorScheme).opacity(0.78))
+                            .padding(.leading, 7 * scale)
+                            .padding(.top, 4 * scale)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .allowsHitTesting(false)
                     }
-                    .padding(.horizontal, 7 * scale)
-                    .padding(.top, 4 * scale)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .allowsHitTesting(false)
 
-                    // 12 tactile draggable handles placed exactly where each fader cap rests
+                    // Keep the exact 3D rectangular fader knobs in place across the spectrum viewport
                     ForEach(0..<count, id: \.self) { index in
                         let g = index < bandGains.count ? bandGains[index] : 0
                         let isOff = g <= BrownBandCurve.muteThresholdDB
                         let isActive = activeBandIndex == index
 
-                        analyzerHandle(diameter: handleDiameter, isOff: isOff, isActive: isActive)
-                            .position(x: centerX(index), y: handleY(index))
-                            .allowsHitTesting(false)
+                        BraunFaderCapView(
+                            width: thumbW,
+                            height: thumbH,
+                            isBandOff: isOff,
+                            isActive: isActive,
+                            scale: scale
+                        )
+                        .position(x: centerX(index), y: handleY(index))
+                        .allowsHitTesting(false)
                     }
                 }
                 .contentShape(Rectangle())
@@ -1339,56 +1354,6 @@ struct BraunSpectrumAnalyzerView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Live spectrum analyzer and 12-band equalizer")
         .accessibilityHint("Tap the speaker grille to switch back to vertical faders")
-    }
-
-    private func analyzerHandle(diameter: CGFloat, isOff: Bool, isActive: Bool) -> some View {
-        let d = isActive ? diameter * 1.18 : diameter
-        return ZStack {
-            Circle()
-                .fill(BraunPalette.thumbBottom)
-                .frame(width: d, height: d)
-                .shadow(
-                    color: BraunPalette.controlShadow,
-                    radius: (isActive ? 5.0 : 3.2) * scale,
-                    x: 1.0 * scale,
-                    y: (isActive ? 3.8 : 2.6) * scale
-                )
-                .shadow(
-                    color: BraunPalette.controlContact,
-                    radius: 1.0 * scale,
-                    x: 0.2 * scale,
-                    y: 1.0 * scale
-                )
-
-            Circle()
-                .fill(
-                    LinearGradient(
-                        colors: [BraunPalette.thumbCrown, BraunPalette.thumbMid, BraunPalette.thumbBottom],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .frame(width: d, height: d)
-                .overlay(
-                    Circle()
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [
-                                    isActive ? BraunPalette.orangeBright : Color.white.opacity(0.32),
-                                    Color.black.opacity(0.60)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: isActive ? 1.4 : 0.85
-                        )
-                )
-
-            Circle()
-                .fill(isOff ? BraunPalette.orange.opacity(0.38) : BraunPalette.orange)
-                .frame(width: max(4, d * 0.36), height: max(4, d * 0.36))
-        }
-        .animation(.easeOut(duration: 0.08), value: isActive)
     }
 
     private func mappedGain(forY y: CGFloat, thumbH: CGFloat, travel: CGFloat, band: Int) -> Float {
