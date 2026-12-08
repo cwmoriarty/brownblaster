@@ -394,21 +394,6 @@
       flex: none;
     }
 
-    .enroll-note {
-      max-width: 26rem;
-      margin: 0.65rem 0 0;
-      padding: 0.55rem 0.75rem;
-      border-radius: 0.5rem;
-      background: var(--accent-soft);
-      font-size: 0.85rem;
-      color: var(--text);
-      text-align: center;
-    }
-
-    .enroll-note[hidden] {
-      display: none;
-    }
-
     .other-platforms {
       width: 100%;
       margin-top: 0.72rem;
@@ -582,7 +567,7 @@
       <div class="install-box">
         <a id="primary-install-btn"
            class="primary-cta"
-           href="https://testflight.apple.com/join/9vjKv3XB"">
+           href="https://testflight.apple.com/join/9vjKv3XB">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 2v8.5M12 13.5V22M3.34 7l7.36 4.25M13.3 12.75 20.66 17M20.66 7 13.3 11.25M10.7 12.75 3.34 17"/>
             <circle cx="12" cy="12" r="2.1"/>
@@ -611,7 +596,7 @@
 
   <div class="libleft">
     <div class="libleft-brand">👨‍💻 <a href="https://cwmoriarty.com">cwmoriarty.com</a></div>
-    <a class="libleft-updated" href="https://github.com/cwmoriarty/brownblaster/commit/0e2b2b9eea0a8ec69738e642f2d32987d3079954" target="_blank" rel="noopener noreferrer"><span>Updated</span><span class="tabular">2026-12-08 04:23</span></a>
+    <a class="libleft-updated" href="https://github.com/cwmoriarty/brownblaster/commit/732c6af585184790601a63c7916f50f618e21375" target="_blank" rel="noopener noreferrer"><span>Updated</span><span class="tabular">2026-12-08 09:45</span></a>
   </div>
 
   <script>
@@ -655,20 +640,6 @@
         }
       });
 
-      const TESTFLIGHT_URL = "";
-      const btn = document.getElementById("primary-install-btn");
-      const note = document.getElementById("enroll-note");
-      if (!btn) return;
-      if (TESTFLIGHT_URL) {
-        btn.href = TESTFLIGHT_URL;
-      } else if (note) {
-        btn.addEventListener("click", function (event) {
-          if (note.hasAttribute("hidden")) {
-            event.preventDefault();
-            note.removeAttribute("hidden");
-          }
-        });
-      }
     })();
   </script>
 </body>
