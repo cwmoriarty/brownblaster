@@ -277,18 +277,11 @@ struct BraunThemeToggleButton: View {
             feedback.impactOccurred(intensity: 0.55)
             mode = mode.next
         } label: {
-            HStack(spacing: 4.5 * scale) {
-                Image(systemName: mode.symbolName)
-                    .font(.system(size: 9.5 * scale, weight: .semibold))
-                    .foregroundStyle(mode == .system ? BraunPalette.mutedLabel : BraunPalette.orange)
-
-                Text(mode.label)
-                    .font(BraunTypography.keycap(size: 8.8 * scale, weight: .semibold))
-                    .tracking(0.55)
-                    .foregroundStyle(BraunPalette.charcoal)
-            }
-            .padding(.horizontal, 8.5 * scale)
-            .frame(height: 24 * scale)
+            Image(systemName: mode.symbolName)
+                .font(.system(size: 11 * scale, weight: .semibold))
+                .foregroundStyle(mode == .system ? BraunPalette.charcoal.opacity(0.78) : BraunPalette.orange)
+                .frame(width: 26 * scale, height: 24 * scale)
+                .contentShape(Rectangle())
         }
         .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5.5 * scale))
         .accessibilityLabel("Appearance")

@@ -342,51 +342,33 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
 
-                if stacked {
+                ZStack {
                     moduleLabel("SLEEP TIMER", scale: scale)
-                        .frame(height: 12 * scale)
-                } else {
-                    ZStack {
-                        moduleLabel("SLEEP TIMER", scale: scale)
 
-                        if isActive {
-                            HStack {
-                                Spacer()
-                                Button {
-                                    timerFeedback.impactOccurred(intensity: 0.5)
-                                    engine.clearSleepTimer()
-                                } label: {
-                                    Text("RESET")
-                                        .font(BraunTypography.moduleTitle(size: 7.8 * scale))
-                                        .tracking(0.6)
-                                        .foregroundStyle(BraunPalette.orange)
-                                }
-                                .buttonStyle(.plain)
+                    if isActive {
+                        HStack {
+                            Spacer()
+                            Button {
+                                timerFeedback.impactOccurred(intensity: 0.5)
+                                engine.clearSleepTimer()
+                            } label: {
+                                Image(systemName: "arrow.counterclockwise")
+                                    .font(.system(size: 9.5 * scale, weight: .bold))
+                                    .foregroundStyle(BraunPalette.orange)
+                                    .frame(width: 22 * scale, height: 18 * scale, alignment: .trailing)
+                                    .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Reset sleep timer")
+                            .accessibilityHint("Clears the active sleep timer")
                         }
                     }
-                    .frame(height: 12 * scale)
                 }
+                .frame(height: 12 * scale)
             }
             .padding(.horizontal, 10 * scale)
-            .padding(.top, stacked ? 16 * scale : 10 * scale)
+            .padding(.top, 10 * scale)
             .padding(.bottom, 7 * scale)
-            .overlay(alignment: .topTrailing) {
-                if stacked && isActive {
-                    Button {
-                        timerFeedback.impactOccurred(intensity: 0.5)
-                        engine.clearSleepTimer()
-                    } label: {
-                        Text("RESET")
-                            .font(BraunTypography.scaleLabel(size: 8.2 * scale, weight: .semibold))
-                            .tracking(0.55)
-                            .foregroundStyle(BraunPalette.orange)
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.top, 7 * scale)
-                    .padding(.trailing, 9 * scale)
-                }
-            }
         }
     }
 
