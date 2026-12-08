@@ -1,8 +1,8 @@
 # BrownBlaster
 
-Real-time stereo brown noise synthesizer for iPhone and iPad, styled as a tactile hardware console in light and dark finishes.
+Brown Noise Generator for iPhone and iPad
 
-Website & TestFlight beta: **[brownblaster.app](https://brownblaster.app)**
+Website and TestFlight beta: **[brownblaster.app](https://brownblaster.app)**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs-preview/brownblaster-screenshot-dark.png">
@@ -24,9 +24,9 @@ Website & TestFlight beta: **[brownblaster.app](https://brownblaster.app)**
 ## Requirements
 
 - iOS 18.0+ / iPadOS 18.0+
-- Xcode 26+ / 27+
+- Xcode 26+ / 27+ (Building)
 
-## Build & TestFlight
+## Build 
 
 Open `BrownBlaster.xcodeproj` in Xcode, or archive and upload to TestFlight from the terminal:
 
