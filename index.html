@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="text-scale" content="scale">
+  <title>BrownBlaster — Stereo Brown Noise &amp; 12-Band EQ for iPhone</title>
+  <meta name="description" content="Real-time stereo brown noise synthesizer for iPhone with a 12-band parametric EQ (32 Hz–2 kHz), sleep timer, and AirPlay routing.">
+  <meta property="og:title" content="BrownBlaster — Stereo Brown Noise for iPhone">
+  <meta property="og:description" content="Real-time stereo brown noise synthesizer for iPhone with a 12-band parametric EQ (32 Hz–2 kHz), sleep timer, and AirPlay routing.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://brownblaster.app/">
+  <meta property="og:image" content="https://brownblaster.app/assets/brownblaster-screenshot.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <style>
+    :root {
+      --bg-light: #fafaf7;
+      --bg-dark: #111315;
+      --surface-light: #ffffff;
+      --surface-dark: #181b1e;
+      --text-light: #18181b;
+      --text-dark: #f1f3f5;
+      --muted-light: #52525b;
+      --muted-dark: #a1a1aa;
+      --border-light: #e4e4de;
+      --border-dark: #2a2e33;
+      --border-strong-light: #c8c8bf;
+      --border-strong-dark: #3f454d;
+
+      /* cwmoriarty ecosystem accent palette (milkweed.app green) */
+      --accent-light: #2d6a4f;
+      --accent-dark: #74c69d;
+      --accent-hover-light: #23533d;
+      --accent-hover-dark: #8fd4b2;
+      --accent-soft-light: rgba(45, 106, 79, 0.11);
+      --accent-soft-dark: rgba(116, 198, 157, 0.14);
+      --btn-fg-light: #ffffff;
+      --btn-fg-dark: #0c1f17;
+
+      --code-bg-light: #efefea;
+      --code-bg-dark: #23272c;
+      --frame-border-light: #d4d0c7;
+      --frame-border-dark: #2f343a;
+
+      --libleft-fade-solid-light: rgba(250, 250, 247, 0.96);
+      --libleft-fade-mid-light: rgba(250, 250, 247, 0.72);
+      --libleft-fade-solid-dark: rgba(17, 19, 21, 0.96);
+      --libleft-fade-mid-dark: rgba(17, 19, 21, 0.72);
+
+      --scrollbar-track-light: #efefea;
+      --scrollbar-track-dark: #181b1e;
+      --scrollbar-thumb-light: #6b6b73;
+      --scrollbar-thumb-dark: #8a8f98;
+
+      --bg: var(--bg-light);
+      --surface: var(--surface-light);
+      --text: var(--text-light);
+      --muted: var(--muted-light);
+      --border: var(--border-light);
+      --border-strong: var(--border-strong-light);
+      --accent: var(--accent-light);
+      --accent-hover: var(--accent-hover-light);
+      --accent-soft: var(--accent-soft-light);
+      --btn-fg: var(--btn-fg-light);
+      --code-bg: var(--code-bg-light);
+      --frame-border: var(--frame-border-light);
+      --libleft-fade-solid: var(--libleft-fade-solid-light);
+      --libleft-fade-mid: var(--libleft-fade-mid-light);
+      --scrollbar-track: var(--scrollbar-track-light);
+      --scrollbar-thumb: var(--scrollbar-thumb-light);
+
+      @media (prefers-color-scheme: dark) {
+        --bg: var(--bg-dark);
+        --surface: var(--surface-dark);
+        --text: var(--text-dark);
+        --muted: var(--muted-dark);
+        --border: var(--border-dark);
+        --border-strong: var(--border-strong-dark);
+        --accent: var(--accent-dark);
+        --accent-hover: var(--accent-hover-dark);
+        --accent-soft: var(--accent-soft-dark);
+        --btn-fg: var(--btn-fg-dark);
+        --code-bg: var(--code-bg-dark);
+        --frame-border: var(--frame-border-dark);
+        --libleft-fade-solid: var(--libleft-fade-solid-dark);
+        --libleft-fade-mid: var(--libleft-fade-mid-dark);
+        --scrollbar-track: var(--scrollbar-track-dark);
+        --scrollbar-thumb: var(--scrollbar-thumb-dark);
+      }
+
+      @supports (color: light-dark(white, black)) {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --surface: light-dark(var(--surface-light), var(--surface-dark));
+        --text: light-dark(var(--text-light), var(--text-dark));
+        --muted: light-dark(var(--muted-light), var(--muted-dark));
+        --border: light-dark(var(--border-light), var(--border-dark));
+        --border-strong: light-dark(var(--border-strong-light), var(--border-strong-dark));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+        --accent-hover: light-dark(var(--accent-hover-light), var(--accent-hover-dark));
+        --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
+        --btn-fg: light-dark(var(--btn-fg-light), var(--btn-fg-dark));
+        --code-bg: light-dark(var(--code-bg-light), var(--code-bg-dark));
+        --frame-border: light-dark(var(--frame-border-light), var(--frame-border-dark));
+        --libleft-fade-solid: light-dark(var(--libleft-fade-solid-light), var(--libleft-fade-solid-dark));
+        --libleft-fade-mid: light-dark(var(--libleft-fade-mid-light), var(--libleft-fade-mid-dark));
+        --scrollbar-track: light-dark(var(--scrollbar-track-light), var(--scrollbar-track-dark));
+        --scrollbar-thumb: light-dark(var(--scrollbar-thumb-light), var(--scrollbar-thumb-dark));
+      }
+
+      color-scheme: light dark;
+      accent-color: var(--accent);
+      scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+    }
+
+    @supports not (scrollbar-color: auto) {
+      ::-webkit-scrollbar {
+        width: 12px;
+        height: 12px;
+      }
+
+      ::-webkit-scrollbar-thumb {
+        background: var(--scrollbar-thumb);
+      }
+
+      ::-webkit-scrollbar-track {
+        background: var(--scrollbar-track);
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 50rem;
+      margin: 0 auto;
+      padding: clamp(2rem, 1.4rem + 2.5vw, 3.5rem) 1.5rem 5.25rem;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 0.18em;
+    }
+
+    a:hover {
+      color: var(--accent-hover);
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.88em;
+      background: var(--code-bg);
+      padding: 0.15em 0.4em;
+      border-radius: 0.3rem;
+    }
+
+    /* Hero */
+    .hero {
+      text-align: center;
+      margin-bottom: 2.1rem;
+    }
+
+    .title-row {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 0.65rem;
+      margin: 0 0 1.15rem;
+    }
+
+    .app-icon-mark {
+      width: 2.35rem;
+      height: 2.35rem;
+      border-radius: 0.55rem;
+      border: 1px solid var(--border);
+      flex: none;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.65rem, 1.35rem + 1.1vw, 2.15rem);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.15;
+    }
+
+    .badge-pill {
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 0.16rem 0.58rem;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .screenshot-frame {
+      margin: 0 auto 1.35rem;
+      max-width: 44rem;
+      border-radius: 1.1rem;
+      padding: 0.45rem;
+      background: var(--surface);
+      border: 1px solid var(--frame-border);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.10);
+    }
+
+    .screenshot-frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 1704 / 786;
+      border-radius: 0.78rem;
+      border: 1px solid var(--border);
+    }
+
+    .tagline {
+      max-width: 39rem;
+      margin: 0.25rem auto 1.45rem;
+      font-size: clamp(1.03rem, 0.96rem + 0.32vw, 1.2rem);
+      color: var(--text);
+      text-wrap: balance;
+    }
+
+    /* TestFlight enrollment CTA box */
+    .install-box {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 0.75rem;
+      padding: 0.9rem 1.2rem 0.78rem;
+      max-width: 100%;
+      margin: 0 auto 0.5rem;
+    }
+
+    .primary-cta {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.55rem;
+      background: var(--accent);
+      color: var(--btn-fg);
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 1rem;
+      padding: 0.68rem 1.4rem;
+      border-radius: 0.5rem;
+      transition: background-color 0.15s ease;
+    }
+
+    .primary-cta:hover {
+      background: var(--accent-hover);
+      color: var(--btn-fg);
+    }
+
+    .primary-cta svg {
+      width: 1.12em;
+      height: 1.12em;
+      flex: none;
+    }
+
+    .enroll-note {
+      max-width: 26rem;
+      margin: 0.65rem 0 0;
+      padding: 0.55rem 0.75rem;
+      border-radius: 0.5rem;
+      background: var(--accent-soft);
+      font-size: 0.85rem;
+      color: var(--text);
+      text-align: center;
+    }
+
+    .enroll-note[hidden] {
+      display: none;
+    }
+
+    .other-platforms {
+      width: 100%;
+      margin-top: 0.72rem;
+      padding-top: 0.62rem;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem 0.95rem;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+
+    .other-platforms a {
+      font-weight: 500;
+    }
+
+    hr.divider {
+      border: 0;
+      border-top: 1px solid var(--border);
+      margin: 2.1rem 0;
+    }
+
+    /* Feature grid */
+    .preset-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+      gap: 0.75rem;
+      margin: 0;
+      list-style: none;
+      padding: 0;
+    }
+
+    .preset-grid li {
+      margin: 0;
+      padding: 0.8rem 0.95rem;
+      border-radius: 0.6rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 0.9rem;
+    }
+
+    .preset-grid strong {
+      display: block;
+      color: var(--text);
+      margin-bottom: 0.2rem;
+    }
+
+    .preset-grid span {
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+
+    footer {
+      margin-top: 2.5rem;
+      padding-top: 1.35rem;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0.75rem 1.5rem;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    footer nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.1rem;
+    }
+
+    /* libleft signature */
+    .libleft {
+      position: fixed;
+      left: 10px;
+      bottom: 10px;
+      z-index: 50;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 6px;
+      padding: 2px 4px;
+      line-height: 1.2;
+      color: var(--text);
+      isolation: isolate;
+    }
+
+    .libleft-brand,
+    .libleft-updated {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      text-shadow:
+        0 0 2px var(--libleft-fade-solid),
+        0 0 5px var(--libleft-fade-solid),
+        0 0 8px var(--libleft-fade-mid);
+    }
+
+    .libleft-brand::before,
+    .libleft-updated::before {
+      content: "";
+      position: absolute;
+      inset: -2px -5px;
+      z-index: -1;
+      pointer-events: none;
+      border-radius: 6px;
+      background: radial-gradient(
+        ellipse at center,
+        var(--libleft-fade-solid) 35%,
+        var(--libleft-fade-mid) 72%,
+        transparent 100%
+      );
+    }
+
+    .libleft-brand {
+      font-size: large;
+    }
+
+    .libleft-brand a {
+      color: var(--text);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      text-decoration-color: var(--border-strong);
+    }
+
+    .libleft-brand a:hover {
+      color: var(--accent);
+      text-decoration-color: var(--accent);
+    }
+
+    .libleft-updated {
+      inline-size: 100%;
+      justify-content: space-between;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.68rem;
+      color: var(--muted);
+      text-decoration: none;
+    }
+
+    .libleft-updated .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .libleft-updated:hover {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    @media print {
+      .libleft {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header class="hero">
+      <div class="title-row">
+        <img class="app-icon-mark" src="assets/apple-touch-icon.png" alt="" width="180" height="180">
+        <h1>BrownBlaster</h1>
+        <span class="badge-pill">TestFlight Beta</span>
+      </div>
+
+      <div class="screenshot-frame">
+        <img src="assets/brownblaster-screenshot.png"
+             alt="BrownBlaster landscape console on iPhone with 12-band EQ from 32 Hz to 2 kHz, rotary volume dial, 45-minute LCD sleep timer, power switch, and Phone, Bluetooth, and AirPlay output indicators"
+             width="1704"
+             height="786"
+             fetchpriority="high">
+      </div>
+
+      <p class="tagline">
+        Real-time stereo brown noise synthesizer for iPhone with a 12-band parametric EQ (<code>32 Hz–2 kHz</code>), sleep timer, and <strong>AirPlay</strong> routing.
+      </p>
+
+      <div class="install-box">
+        <a id="primary-install-btn"
+           class="primary-cta"
+           href="https://github.com/cwmoriarty/brownblaster/issues/new?title=TestFlight+Beta+Invite&amp;body=Please+send+me+a+BrownBlaster+TestFlight+invite.">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2v8.5M12 13.5V22M3.34 7l7.36 4.25M13.3 12.75 20.66 17M20.66 7 13.3 11.25M10.7 12.75 3.34 17"/>
+            <circle cx="12" cy="12" r="2.1"/>
+          </svg>
+          <span id="primary-install-label">Join TestFlight Beta</span>
+        </a>
+
+        <p id="enroll-note" class="enroll-note" hidden>
+          Public TestFlight link opens as soon as Apple finishes reviewing Build 1.0 &mdash; <a href="https://github.com/cwmoriarty/brownblaster/issues/new?title=TestFlight+Beta+Invite&amp;body=Please+send+me+a+BrownBlaster+TestFlight+invite.">request an immediate tester invite on GitHub</a>.
+        </p>
+
+        <div class="other-platforms" aria-label="Platform requirements and repository links">
+          <span>iPhone &middot; iOS 18+</span>
+          <a href="https://github.com/cwmoriarty/brownblaster">GitHub</a>
+          <a href="https://github.com/cwmoriarty/brownblaster/issues">Feedback &amp; Issues</a>
+        </div>
+      </div>
+    </header>
+
+    <hr class="divider">
+
+    <section aria-label="Key capabilities">
+      <ul class="preset-grid">
+        <li>
+          <strong>48 kHz Stereo Synthesis</strong>
+          <span>Generates independent left and right brown noise streams in real time with no looped audio files or seams.</span>
+        </li>
+        <li>
+          <strong>12-Band Parametric EQ</strong>
+          <span>Dial in low-end rumble and high-frequency roll-off from <code>32 Hz</code> to <code>2 kHz</code> (<code>&plusmn;12 dB</code>) with haptic center detents.</span>
+        </li>
+        <li>
+          <strong>Sleep Timer &amp; Lock Screen</strong>
+          <span>Quick-add <code>15</code>, <code>30</code>, <code>45</code>, and <code>60</code> minute presets with a smooth 5-second fade-out and AirPods play/pause controls.</span>
+        </li>
+        <li>
+          <strong>Offline &amp; Private</strong>
+          <span>Native Phone, Bluetooth, and AirPlay output switching with zero accounts, analytics, or network requests.</span>
+        </li>
+      </ul>
+    </section>
+
+    <footer>
+      <span>BrownBlaster &mdash; Open-source stereo brown noise for iPhone</span>
+      <nav aria-label="Footer links">
+        <a href="https://github.com/cwmoriarty/brownblaster#readme">README</a>
+        <a href="https://github.com/cwmoriarty/brownblaster/issues">Issues</a>
+        <a href="https://github.com/cwmoriarty/brownblaster">GitHub</a>
+      </nav>
+    </footer>
+  </main>
+
+  <div class="libleft">
+    <div class="libleft-brand">👨‍💻 <a href="https://cwmoriarty.com">cwmoriarty.com</a></div>
+    <a class="libleft-updated" href="https://github.com/cwmoriarty/brownblaster/commit/759c45af558153e98a9352e8a7ca6aa04771967d" target="_blank" rel="noopener noreferrer"><span>Updated</span><span class="tabular">2026-12-08 00:07</span></a>
+  </div>
+
+  <script>
+    (function configureTestFlightLink() {
+      const TESTFLIGHT_URL = "";
+      const btn = document.getElementById("primary-install-btn");
+      const note = document.getElementById("enroll-note");
+      if (!btn) return;
+      if (TESTFLIGHT_URL) {
+        btn.href = TESTFLIGHT_URL;
+      } else if (note) {
+        btn.addEventListener("click", function (event) {
+          if (note.hasAttribute("hidden")) {
+            event.preventDefault();
+            note.removeAttribute("hidden");
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

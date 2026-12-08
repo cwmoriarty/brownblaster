@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">
+  <style>
+    rect.bg { fill: #fafaf7; stroke: #2d6a4f; }
+    .mark { fill: #2d6a4f; }
+    .dial-ring { fill: none; stroke: #2d6a4f; }
+    .needle { stroke: #fafaf7; }
+    @media (prefers-color-scheme: dark) {
+      rect.bg { fill: #111315; stroke: #74c69d; }
+      .mark { fill: #74c69d; }
+      .dial-ring { fill: none; stroke: #74c69d; }
+      .needle { stroke: #111315; }
+    }
+  </style>
+  <rect class="bg" x="6" y="6" width="148" height="148" rx="28" stroke-width="6"/>
+  <rect class="mark" x="24" y="24" width="7" height="22" rx="3.5"/>
+  <rect class="mark" x="35" y="30" width="7" height="16" rx="3.5"/>
+  <rect class="mark" x="46" y="35" width="7" height="11" rx="3.5"/>
+  <circle class="mark" cx="128" cy="32" r="7"/>
+  <circle class="mark" cx="80" cy="86" r="38"/>
+  <circle class="dial-ring" cx="80" cy="86" r="48" stroke-width="5" stroke-dasharray="6 10.7" stroke-linecap="round"/>
+  <line class="needle" x1="80" y1="86" x2="104" y2="73" stroke-width="7" stroke-linecap="round"/>
+</svg>
