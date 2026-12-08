@@ -196,14 +196,16 @@ final class GoogleCastProvider: CastDeviceProviding {
             }
 
             devices.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            let foundDevices = devices
+            let foundEndpoints = endpoints
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                self.endpointsByID = endpoints
-                self.discoveredDevices = devices
-                if devices.isEmpty {
+                self.endpointsByID = foundEndpoints
+                self.discoveredDevices = foundDevices
+                if foundDevices.isEmpty {
                     self.statusMessage = "No Chromecast devices found on this Wi-Fi network"
                 } else {
-                    self.statusMessage = "\(devices.count) Cast device\(devices.count == 1 ? "" : "s") available"
+                    self.statusMessage = "\(foundDevices.count) Cast device\(foundDevices.count == 1 ? "" : "s") available"
                 }
             }
         }

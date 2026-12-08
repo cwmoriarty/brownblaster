@@ -137,6 +137,7 @@ final class BrownNoiseEngine {
     private(set) var isPlaying: Bool = false {
         didSet { notifyStateChanged() }
     }
+    private(set) var playbackError: String?
     private(set) var remainingSeconds: Int = 0 {
         didSet { notifyStateChanged() }
     }
@@ -192,12 +193,14 @@ final class BrownNoiseEngine {
                 ensureGraphConnected()
                 try audioEngine.start()
             }
+            playbackError = nil
             isSleepFadingOut = false
             isPlaying = true
             updateNowPlayingInfo()
             rampFade(to: 1.0, duration: 0.15, pauseOnZero: false)
         } catch {
             audioLog.error("Playback start failed: \(error.localizedDescription, privacy: .public)")
+            playbackError = error.localizedDescription
             isPlaying = false
             updateNowPlayingInfo()
         }

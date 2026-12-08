@@ -347,15 +347,12 @@ struct ContentView: View {
         let outputWidth = usable * 0.66
 
         return HStack(spacing: gap) {
-            BraunPanel(cornerRadius: 10 * scale) {
-                VStack(spacing: 4 * scale) {
-                    BraunPowerButton(isPlaying: engine.isPlaying, scale: scale) {
-                        engine.togglePlayback()
-                    }
-                    moduleLabel("POWER", scale: scale)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.vertical, 5 * scale)
+            BraunPowerSwitch(
+                isOn: engine.isPlaying,
+                hasError: engine.playbackError != nil,
+                scale: scale
+            ) {
+                engine.togglePlayback()
             }
             .frame(width: powerWidth)
 

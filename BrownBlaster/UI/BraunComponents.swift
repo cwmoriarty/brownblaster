@@ -463,72 +463,97 @@ struct BraunSpeakerGrille: View {
     }
 }
 
-struct BraunPowerButton: View {
-    let isPlaying: Bool
+struct BraunPowerSwitch: View {
+    let isOn: Bool
+    var hasError: Bool = false
     var scale: CGFloat = 1.0
     let action: () -> Void
 
     @State private var feedback = UIImpactFeedbackGenerator(style: .medium)
 
     var body: some View {
-        let outerSize = 40.0 * scale
-        let innerSize = 32.0 * scale
+        let cornerRadius = 10 * scale
+        let buttonSize = 46.0 * scale
         let ledSize = 7.0 * scale
 
-        VStack(spacing: 6 * scale) {
-            Circle()
-                .fill(isPlaying ? BraunPalette.amberLED : BraunPalette.inactiveLED)
-                .frame(width: ledSize, height: ledSize)
-                .overlay(
-                    Circle()
-                        .strokeBorder(Color.black.opacity(0.28), lineWidth: 0.7)
-                )
-                .shadow(
-                    color: isPlaying ? BraunPalette.amberLED.opacity(0.9) : .clear,
-                    radius: isPlaying ? 5 * scale : 0
-                )
+        Button {
+            feedback.impactOccurred(intensity: isOn ? 0.6 : 0.9)
+            action()
+        } label: {
+            VStack(spacing: 6 * scale) {
+                Circle()
+                    .fill(isOn ? BraunPalette.amberLED : (hasError ? BraunPalette.orange : BraunPalette.inactiveLED))
+                    .frame(width: ledSize, height: ledSize)
+                    .overlay(Circle().strokeBorder(Color.black.opacity(0.28), lineWidth: 0.7))
+                    .shadow(color: isOn ? BraunPalette.amberLED.opacity(0.9) : .clear, radius: isOn ? 5 * scale : 0)
 
-            Button {
-                feedback.impactOccurred(intensity: 0.8)
-                action()
-            } label: {
                 ZStack {
                     Circle()
                         .fill(BraunPalette.wellShadow)
-                        .frame(width: outerSize, height: outerSize)
-                        .overlay(
-                            Circle()
-                                .strokeBorder(BraunPalette.border, lineWidth: 1)
-                        )
+                        .frame(width: buttonSize + 8 * scale, height: buttonSize + 8 * scale)
 
                     Circle()
                         .fill(
-                            LinearGradient(
-                                colors: [
-                                    BraunPalette.orange.opacity(isPlaying ? 0.92 : 1.0),
-                                    BraunPalette.orange
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
+                            isOn
+                                ? AnyShapeStyle(LinearGradient(
+                                    colors: [BraunPalette.orange.opacity(0.88), BraunPalette.orange],
+                                    startPoint: .top,
+                                    endPoint: .bottom))
+                                : AnyShapeStyle(LinearGradient(
+                                    colors: [BraunPalette.thumbTop, BraunPalette.thumbMid, BraunPalette.thumbBottom],
+                                    startPoint: .top,
+                                    endPoint: .bottom))
                         )
-                        .frame(width: innerSize, height: innerSize)
-                        .overlay(
-                            Circle()
-                                .strokeBorder(Color.white.opacity(isPlaying ? 0.14 : 0.28), lineWidth: 1)
-                        )
+                        .frame(width: buttonSize, height: buttonSize)
+                        .overlay(Circle().strokeBorder(Color.white.opacity(isOn ? 0.22 : 0.12), lineWidth: 1))
                         .shadow(
-                            color: Color.black.opacity(isPlaying ? 0.18 : 0.30),
-                            radius: isPlaying ? 1 : 2.5,
+                            color: isOn ? BraunPalette.orange.opacity(0.65) : Color.black.opacity(0.35),
+                            radius: isOn ? 10 * scale : 2.5 * scale,
                             x: 0,
-                            y: isPlaying ? 0.5 : 1.5
+                            y: isOn ? 0 : 1.5 * scale
                         )
-                        .scaleEffect(isPlaying ? 0.97 : 1.0)
+
+                    Image(systemName: "power")
+                        .font(.system(size: 19 * scale, weight: .bold))
+                        .foregroundStyle(isOn ? Color.white : Color.white.opacity(0.55))
                 }
+                .scaleEffect(isOn ? 0.96 : 1.0)
+
+                Text(isOn ? "ON" : (hasError ? "RETRY" : "OFF"))
+                    .font(.system(size: 10.5 * scale, weight: .bold, design: .monospaced))
+                    .tracking(1.2)
+                    .foregroundStyle(isOn || hasError ? BraunPalette.orange : BraunPalette.mutedLabel)
+                    .contentTransition(.numericText())
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(isPlaying ? "Power Off" : "Power On")
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.vertical, 5 * scale)
+            .background(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(BraunPalette.panel)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                            .fill(BraunPalette.orange.opacity(isOn ? 0.12 : 0))
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(isOn ? BraunPalette.orange.opacity(0.7) : BraunPalette.border, lineWidth: isOn ? 1.5 : 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .animation(.easeOut(duration: 0.18), value: isOn)
         }
+        .buttonStyle(PowerPressStyle())
+        .accessibilityLabel("Power")
+        .accessibilityValue(isOn ? "On" : "Off")
+        .accessibilityAddTraits(.isToggle)
+    }
+}
+
+private struct PowerPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
+            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
     }
 }
 
