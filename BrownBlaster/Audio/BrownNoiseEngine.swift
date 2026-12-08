@@ -1,4 +1,5 @@
 import AVFAudio
+import Accelerate
 import Foundation
 import MediaPlayer
 import Observation
@@ -7,62 +8,172 @@ import Synchronization
 
 private let audioLog = Logger(subsystem: "com.cwmoriarty.brownblaster", category: "audio")
 
-// The render callback runs on Core Audio's real-time thread, so the DSP types
-// must not inherit the module's default MainActor isolation.
-nonisolated private struct BandpassCoeffs {
-    var b0: Double = 0
+// The render callback runs on Core Audio's real-time thread, so all DSP and
+// ring-buffer types must opt out of the module's default MainActor isolation.
+
+nonisolated private struct BiquadCoeffs {
+    var b0: Double = 1
+    var b1: Double = 0
     var b2: Double = 0
     var a1: Double = 0
     var a2: Double = 0
-    var bandScale: Double = 0
 
-    static func make(frequency: Double, bandwidthOctaves: Double, sampleRate: Double, tiltOctaveDB: Double, baseScale: Double) -> BandpassCoeffs {
-        let w0 = 2.0 * Double.pi * frequency / sampleRate
-        let sinW0 = sin(w0)
+    static func lowpass(cutoff: Double, q: Double, sampleRate: Double) -> BiquadCoeffs {
+        let w0 = 2.0 * Double.pi * cutoff / sampleRate
         let cosW0 = cos(w0)
-        let alpha = sinW0 * sinh((log(2.0) * 0.5) * bandwidthOctaves * (w0 / sinW0))
+        let sinW0 = sin(w0)
+        let alpha = sinW0 / (2.0 * q)
         let a0 = 1.0 + alpha
+        let oneMinusCos = 1.0 - cosW0
+        return BiquadCoeffs(
+            b0: (oneMinusCos * 0.5) / a0,
+            b1: oneMinusCos / a0,
+            b2: (oneMinusCos * 0.5) / a0,
+            a1: (-2.0 * cosW0) / a0,
+            a2: (1.0 - alpha) / a0
+        )
+    }
 
-        // Two cascaded constant-0dB-peak bandpass sections have ENBW = (pi/4) * (f0/Q).
-        // Normalize uniform white noise U(-1, 1) (variance 1/3) to equal RMS per band,
-        // then apply a gentle low-end brown tilt.
-        let q = sinW0 / (2.0 * alpha)
-        let enbw = (Double.pi * 0.25) * (frequency / q)
-        let expectedRMS = sqrt((1.0 / 3.0) * (enbw / (sampleRate * 0.5)))
+    static func highpass(cutoff: Double, q: Double, sampleRate: Double) -> BiquadCoeffs {
+        let w0 = 2.0 * Double.pi * cutoff / sampleRate
+        let cosW0 = cos(w0)
+        let sinW0 = sin(w0)
+        let alpha = sinW0 / (2.0 * q)
+        let a0 = 1.0 + alpha
+        let onePlusCos = 1.0 + cosW0
+        return BiquadCoeffs(
+            b0: (onePlusCos * 0.5) / a0,
+            b1: -onePlusCos / a0,
+            b2: (onePlusCos * 0.5) / a0,
+            a1: (-2.0 * cosW0) / a0,
+            a2: (1.0 - alpha) / a0
+        )
+    }
+}
+
+nonisolated private struct BiquadDelay {
+    var z1: Double = 0
+    var z2: Double = 0
+
+    @inline(__always)
+    mutating func process(_ x: Double, _ c: BiquadCoeffs) -> Double {
+        let y = c.b0 * x + z1
+        z1 = c.b1 * x - c.a1 * y + z2
+        z2 = c.b2 * x - c.a2 * y
+        return y
+    }
+}
+
+// 8th-order Butterworth HPF (4 biquads) + 8th-order Butterworth LPF (4 biquads) =
+// flat maximally-smooth passband with brick-wall -48 dB/oct skirts on both sides.
+nonisolated private struct SteepBandCoeffs {
+    // Q_k = 1 / (2 * cos((2k + 1) * pi / 16)) for k = 0, 1, 2, 3
+    static let butterworth8Q: (Double, Double, Double, Double) = (
+        0.5097955791041592,
+        0.6013448869350453,
+        0.8999762231364156,
+        2.5629154477415055
+    )
+
+    var hp0: BiquadCoeffs
+    var hp1: BiquadCoeffs
+    var hp2: BiquadCoeffs
+    var hp3: BiquadCoeffs
+    var lp0: BiquadCoeffs
+    var lp1: BiquadCoeffs
+    var lp2: BiquadCoeffs
+    var lp3: BiquadCoeffs
+    var bandScale: Double
+
+    static func make(
+        centerFreq: Double,
+        lowCutoff: Double,
+        highCutoff: Double,
+        sampleRate: Double,
+        tiltOctaveDB: Double,
+        baseScale: Double
+    ) -> SteepBandCoeffs {
+        let q = butterworth8Q
+        // Equivalent noise bandwidth of a flat-top 8th-order Butterworth band is ~1.026 * (fHi - fLo).
+        // Normalize uniform white noise U(-1, 1) (variance 1/3) to equal RMS per band, then tilt.
+        let bwHz = max(1.0, (highCutoff - lowCutoff) * 1.026)
+        let expectedRMS = sqrt((1.0 / 3.0) * (bwHz / (sampleRate * 0.5)))
         let norm = expectedRMS > 0 ? (1.0 / expectedRMS) : 0.0
-        let tiltDB = tiltOctaveDB * log2(frequency / 250.0)
+        let tiltDB = tiltOctaveDB * log2(centerFreq / 250.0)
         let tiltLinear = pow(10.0, tiltDB / 20.0)
 
-        return BandpassCoeffs(
-            b0: alpha / a0,
-            b2: -alpha / a0,
-            a1: (-2.0 * cosW0) / a0,
-            a2: (1.0 - alpha) / a0,
+        return SteepBandCoeffs(
+            hp0: .highpass(cutoff: lowCutoff, q: q.0, sampleRate: sampleRate),
+            hp1: .highpass(cutoff: lowCutoff, q: q.1, sampleRate: sampleRate),
+            hp2: .highpass(cutoff: lowCutoff, q: q.2, sampleRate: sampleRate),
+            hp3: .highpass(cutoff: lowCutoff, q: q.3, sampleRate: sampleRate),
+            lp0: .lowpass(cutoff: highCutoff, q: q.0, sampleRate: sampleRate),
+            lp1: .lowpass(cutoff: highCutoff, q: q.1, sampleRate: sampleRate),
+            lp2: .lowpass(cutoff: highCutoff, q: q.2, sampleRate: sampleRate),
+            lp3: .lowpass(cutoff: highCutoff, q: q.3, sampleRate: sampleRate),
             bandScale: norm * tiltLinear * baseScale
         )
     }
 }
 
+nonisolated private struct ChannelChainState {
+    var hp0 = BiquadDelay()
+    var hp1 = BiquadDelay()
+    var hp2 = BiquadDelay()
+    var hp3 = BiquadDelay()
+    var lp0 = BiquadDelay()
+    var lp1 = BiquadDelay()
+    var lp2 = BiquadDelay()
+    var lp3 = BiquadDelay()
+
+    @inline(__always)
+    mutating func process(_ x: Double, _ c: SteepBandCoeffs) -> Double {
+        var y = hp0.process(x, c.hp0)
+        y = hp1.process(y, c.hp1)
+        y = hp2.process(y, c.hp2)
+        y = hp3.process(y, c.hp3)
+        y = lp0.process(y, c.lp0)
+        y = lp1.process(y, c.lp1)
+        y = lp2.process(y, c.lp2)
+        y = lp3.process(y, c.lp3)
+        return y
+    }
+
+    mutating func clear() {
+        self = ChannelChainState()
+    }
+}
+
 nonisolated private struct BandFilterState {
-    // Stage 1 & 2 Direct Form II Transposed delay states (left & right)
-    var l1z1: Double = 0
-    var l1z2: Double = 0
-    var l2z1: Double = 0
-    var l2z2: Double = 0
-    var r1z1: Double = 0
-    var r1z2: Double = 0
-    var r2z1: Double = 0
-    var r2z2: Double = 0
+    var left = ChannelChainState()
+    var right = ChannelChainState()
+    var seedL: UInt64 = 1
+    var seedR: UInt64 = 2
     var currentGain: Double = 0
 
     mutating func clearDelays() {
-        l1z1 = 0; l1z2 = 0; l2z1 = 0; l2z2 = 0
-        r1z1 = 0; r1z2 = 0; r2z1 = 0; r2z2 = 0
+        left.clear()
+        right.clear()
     }
 }
 
 nonisolated enum BrownBandCurve {
     static let muteThresholdDB: Float = -11.9
+    static let frequencies: [Double] = [32, 45, 63, 90, 125, 180, 250, 350, 500, 700, 1000, 2000]
+
+    /// 13 contiguous crossover edges around the 12 band centers.
+    /// Adjacent bands meet at their exact geometric mean (-3 dB Butterworth power point),
+    /// and uncorrelated per-band noise sums to flat 0.0 dB power with zero comb filtering.
+    static let crossoverEdges: [Double] = {
+        var edges: [Double] = []
+        edges.reserveCapacity(frequencies.count + 1)
+        edges.append(frequencies[0] / sqrt(frequencies[1] / frequencies[0])) // ~26.99 Hz
+        for i in 0..<(frequencies.count - 1) {
+            edges.append(sqrt(frequencies[i] * frequencies[i + 1]))
+        }
+        edges.append(2450.0) // steep -48 dB/oct brick wall above 2 kHz band
+        return edges
+    }()
 
     /// Maps slider gain (-12...12 dB) to linear band gain with exact 0.0 silence at the bottom stop.
     /// Above -6 dB matches true dB amplitude; between -12 and -6 applies a smooth cubic taper to 0.
@@ -79,18 +190,52 @@ nonisolated enum BrownBandCurve {
         }
         return Float(base)
     }
+
+    /// Piecewise-log mapping from normalized x (0...1 across the 12 equal-width fader columns)
+    /// to frequency in Hz so that each band center lines up directly over its fader label.
+    static func frequency(forNormalizedX u: Double) -> Double {
+        let count = Double(frequencies.count)
+        let pos = u * count - 0.5 // band i sits at pos == Double(i)
+        if pos <= 0 {
+            let ratio = frequencies[1] / frequencies[0]
+            return frequencies[0] * pow(ratio, pos)
+        }
+        let last = frequencies.count - 1
+        if pos >= Double(last) {
+            let ratio = frequencies[last] / frequencies[last - 1]
+            return frequencies[last] * pow(ratio, pos - Double(last))
+        }
+        let lo = Int(floor(pos))
+        let frac = pos - Double(lo)
+        return frequencies[lo] * pow(frequencies[lo + 1] / frequencies[lo], frac)
+    }
+
+    /// Strictly linear below |x| = 0.85 (0% THD for normal & solo +12 dB playback);
+    /// smooth soft-knee ceiling at +/-0.98 when many bands are maxed simultaneously.
+    @inline(__always)
+    static func softLimit(_ x: Double) -> Double {
+        let knee = 0.85
+        let headroom = 0.13
+        let ax = abs(x)
+        if ax <= knee { return x }
+        let limited = knee + headroom * tanh((ax - knee) / headroom)
+        return x >= 0 ? limited : -limited
+    }
 }
 
 nonisolated private final class DSPStorage: @unchecked Sendable {
     static let bandCount = 12
-    private let sampleRate: Double
-    private let smoothingAlpha: Double
+    static let ringSize = 16_384 // power of 2 (~0.34 s at 48 kHz -> 2.93 Hz FFT bin spacing)
+    static let ringMask = ringSize - 1
 
-    private var seedL: UInt64 = 0x9E37_79B9_7F4A_7C15
-    private var seedR: UInt64 = 0xBF58_476D_1CE4_E5B9
-    private let coeffs: UnsafeMutablePointer<BandpassCoeffs>
+    let sampleRate: Double
+    private let smoothingAlpha: Double
+    private let coeffs: UnsafeMutablePointer<SteepBandCoeffs>
     private let states: UnsafeMutablePointer<BandFilterState>
     private let targetGainBits: UnsafeMutablePointer<Atomic<UInt32>>
+    private let ringBuffer: UnsafeMutablePointer<Float>
+    private let ringWriteIndex = Atomic<UInt64>(0)
+    private let captureEnabled = Atomic<Bool>(false)
 
     init(frequencies: [Float], initialGainsDB: [Float], sampleRate: Double = 48_000.0) {
         precondition(frequencies.count == Self.bandCount)
@@ -100,21 +245,26 @@ nonisolated private final class DSPStorage: @unchecked Sendable {
         coeffs = .allocate(capacity: Self.bandCount)
         states = .allocate(capacity: Self.bandCount)
         targetGainBits = .allocate(capacity: Self.bandCount)
+        ringBuffer = .allocate(capacity: Self.ringSize)
+        ringBuffer.initialize(repeating: 0, count: Self.ringSize)
+
+        let edges = BrownBandCurve.crossoverEdges
+        var splitMix: UInt64 = 0xD1B5_4A32_D192_ED03
 
         for i in 0..<Self.bandCount {
-            // 1k -> 2k is a full octave step; give 2k slightly wider passband while
-            // preserving steep 4th-order (-12 dB/oct) roll-off above ~2.7 kHz.
-            let bw: Double = (i == Self.bandCount - 1) ? 0.95 : 0.85
-            coeffs.advanced(by: i).initialize(to: BandpassCoeffs.make(
-                frequency: Double(frequencies[i]),
-                bandwidthOctaves: bw,
+            coeffs.advanced(by: i).initialize(to: SteepBandCoeffs.make(
+                centerFreq: Double(frequencies[i]),
+                lowCutoff: edges[i],
+                highCutoff: edges[i + 1],
                 sampleRate: sampleRate,
-                tiltOctaveDB: -2.0,
-                baseScale: 0.048
+                tiltOctaveDB: -1.8,
+                baseScale: 0.036
             ))
             let gainDB = i < initialGainsDB.count ? initialGainsDB[i] : 0.0
             let linear = BrownBandCurve.linearGain(forDB: gainDB)
             var state = BandFilterState()
+            state.seedL = Self.nextSeed(&splitMix)
+            state.seedR = Self.nextSeed(&splitMix)
             state.currentGain = Double(linear)
             states.advanced(by: i).initialize(to: state)
             targetGainBits.advanced(by: i).initialize(to: Atomic<UInt32>(linear.bitPattern))
@@ -128,6 +278,32 @@ nonisolated private final class DSPStorage: @unchecked Sendable {
         states.deallocate()
         targetGainBits.deinitialize(count: Self.bandCount)
         targetGainBits.deallocate()
+        ringBuffer.deinitialize(count: Self.ringSize)
+        ringBuffer.deallocate()
+    }
+
+    func setCaptureEnabled(_ enabled: Bool) {
+        captureEnabled.store(enabled, ordering: .relaxed)
+    }
+
+    func copyLatestRingSamples(into destination: inout [Float]) {
+        if destination.count != Self.ringSize {
+            destination = [Float](repeating: 0, count: Self.ringSize)
+        }
+        let writePos = ringWriteIndex.load(ordering: .acquiring)
+        let start = Int(writePos & UInt64(Self.ringMask))
+        let firstCount = Self.ringSize - start
+        destination.withUnsafeMutableBufferPointer { dst in
+            guard let base = dst.baseAddress else { return }
+            base.update(from: ringBuffer.advanced(by: start), count: firstCount)
+            if start > 0 {
+                base.advanced(by: firstCount).update(from: ringBuffer, count: start)
+            }
+        }
+    }
+
+    func clearRingBuffer() {
+        ringBuffer.update(repeating: 0, count: Self.ringSize)
     }
 
     func setTargetGains(_ gainsDB: [Float], immediate: Bool = false) {
@@ -142,6 +318,15 @@ nonisolated private final class DSPStorage: @unchecked Sendable {
                 }
             }
         }
+    }
+
+    private static func nextSeed(_ x: inout UInt64) -> UInt64 {
+        x &+= 0x9E37_79B9_7F4A_7C15
+        var z = x
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        let out = z ^ (z >> 31)
+        return out == 0 ? 1 : out
     }
 
     @inline(__always)
@@ -162,6 +347,9 @@ nonisolated private final class DSPStorage: @unchecked Sendable {
             let sPtr = self.states
             let tPtr = self.targetGainBits
             let bandCount = Self.bandCount
+            let shouldCapture = self.captureEnabled.load(ordering: .relaxed)
+            let ring = self.ringBuffer
+            var writePos = self.ringWriteIndex.load(ordering: .relaxed)
 
             var allSilent = true
             for i in 0..<bandCount {
@@ -178,11 +366,15 @@ nonisolated private final class DSPStorage: @unchecked Sendable {
                         mData.initializeMemory(as: UInt8.self, repeating: 0, count: Int(buf.mDataByteSize))
                     }
                 }
+                if shouldCapture {
+                    for _ in 0..<frames {
+                        ring[Int(writePos & UInt64(Self.ringMask))] = 0
+                        writePos &+= 1
+                    }
+                    self.ringWriteIndex.store(writePos, ordering: .releasing)
+                }
                 return noErr
             }
-
-            var seedL = self.seedL
-            var seedR = self.seedR
 
             let isNonInterleavedStereo = abl.count >= 2
             let leftPtr = isNonInterleavedStereo ? abl[0].mData?.assumingMemoryBound(to: Float.self) : nil
@@ -193,8 +385,6 @@ nonisolated private final class DSPStorage: @unchecked Sendable {
             let channels = (!isNonInterleavedStereo && abl.count == 1) ? max(1, Int(abl[0].mNumberChannels)) : 2
 
             for frame in 0..<frames {
-                let xL = Self.nextWhite(&seedL)
-                let xR = Self.nextWhite(&seedR)
                 var sumL = 0.0
                 var sumR = 0.0
 
@@ -213,33 +403,20 @@ nonisolated private final class DSPStorage: @unchecked Sendable {
                     }
                     sPtr[i].currentGain = g
 
+                    // Independent per-band stereo white noise prevents comb filtering at crossovers.
+                    let xL = Self.nextWhite(&sPtr[i].seedL)
+                    let xR = Self.nextWhite(&sPtr[i].seedR)
                     let c = cPtr[i]
-                    // Left channel: 2 cascaded 2nd-order bandpass stages (DF-II Transposed)
-                    let yl1 = c.b0 * xL + sPtr[i].l1z1
-                    sPtr[i].l1z1 = -c.a1 * yl1 + sPtr[i].l1z2
-                    sPtr[i].l1z2 = c.b2 * xL - c.a2 * yl1
-
-                    let yl2 = c.b0 * yl1 + sPtr[i].l2z1
-                    sPtr[i].l2z1 = -c.a1 * yl2 + sPtr[i].l2z2
-                    sPtr[i].l2z2 = c.b2 * yl1 - c.a2 * yl2
-
-                    // Right channel: independent stereo noise through matched stages
-                    let yr1 = c.b0 * xR + sPtr[i].r1z1
-                    sPtr[i].r1z1 = -c.a1 * yr1 + sPtr[i].r1z2
-                    sPtr[i].r1z2 = c.b2 * xR - c.a2 * yr1
-
-                    let yr2 = c.b0 * yr1 + sPtr[i].r2z1
-                    sPtr[i].r2z1 = -c.a1 * yr2 + sPtr[i].r2z2
-                    sPtr[i].r2z2 = c.b2 * yr1 - c.a2 * yr2
-
+                    let yL = sPtr[i].left.process(xL, c)
+                    let yR = sPtr[i].right.process(xR, c)
                     let weight = g * c.bandScale
-                    sumL += yl2 * weight
-                    sumR += yr2 * weight
+                    sumL += yL * weight
+                    sumR += yR * weight
                 }
 
-                // Gentle soft limiting protects headroom when all 12 bands are boosted to +12 dB.
-                let outL = Float(tanh(sumL))
-                let outR = Float(tanh(sumR))
+                // Linear up to +/-0.85 (0% THD); smooth knee above 0.85 into (-0.98, 0.98).
+                let outL = Float(BrownBandCurve.softLimit(sumL))
+                let outR = Float(BrownBandCurve.softLimit(sumR))
 
                 if isNonInterleavedStereo {
                     leftPtr?[frame] = outL
@@ -251,12 +428,159 @@ nonisolated private final class DSPStorage: @unchecked Sendable {
                         buf[base + 1] = outR
                     }
                 }
+
+                if shouldCapture {
+                    // Use equal-power sum so stereo decorrelated noise keeps true band RMS.
+                    ring[Int(writePos & UInt64(Self.ringMask))] = (outL + outR) * 0.70710678
+                    writePos &+= 1
+                }
             }
 
-            self.seedL = seedL
-            self.seedR = seedR
+            if shouldCapture {
+                self.ringWriteIndex.store(writePos, ordering: .releasing)
+            }
             return noErr
         }
+    }
+}
+
+/// Real-time 16,384-point Blackman-windowed FFT spectrum analyzer (2.93 Hz resolution, -58 dB sidelobes).
+nonisolated private final class SpectrumAnalyzer: @unchecked Sendable {
+    static let pointCount = 96
+    private let fftSize = DSPStorage.ringSize
+    private let halfSize = DSPStorage.ringSize / 2
+    private let log2n: vDSP_Length
+    private let fftSetup: FFTSetup
+    private let sampleRate: Double
+    private let window: [Float]
+    private let windowPowerSum: Double
+
+    private var timeBuffer: [Float]
+    private var windowed: [Float]
+    private var realPart: [Float]
+    private var imagPart: [Float]
+    private var powerBins: [Float]
+    private var smoothed: [Float]
+    private let binRanges: [(lo: Int, hi: Int, bwRef: Double)]
+
+    init(sampleRate: Double) {
+        self.sampleRate = sampleRate
+        self.log2n = vDSP_Length(log2(Double(DSPStorage.ringSize)))
+        self.fftSetup = vDSP_create_fftsetup(log2n, FFTRadix(kFFTRadix2))!
+
+        var win = [Float](repeating: 0, count: DSPStorage.ringSize)
+        vDSP_blkman_window(&win, vDSP_Length(DSPStorage.ringSize), 0)
+        self.window = win
+        var wSqSum: Float = 0
+        vDSP_svesq(win, 1, &wSqSum, vDSP_Length(DSPStorage.ringSize))
+        self.windowPowerSum = Double(wSqSum)
+
+        self.timeBuffer = [Float](repeating: 0, count: DSPStorage.ringSize)
+        self.windowed = [Float](repeating: 0, count: DSPStorage.ringSize)
+        self.realPart = [Float](repeating: 0, count: DSPStorage.ringSize / 2)
+        self.imagPart = [Float](repeating: 0, count: DSPStorage.ringSize / 2)
+        self.powerBins = [Float](repeating: 0, count: DSPStorage.ringSize / 2)
+        self.smoothed = [Float](repeating: 0, count: Self.pointCount)
+
+        let binHz = sampleRate / Double(DSPStorage.ringSize)
+        var ranges: [(lo: Int, hi: Int, bwRef: Double)] = []
+        ranges.reserveCapacity(Self.pointCount)
+        let halfOct = 0.055 // tight fractional-octave integration tracks -48 dB/oct skirts cleanly
+        for i in 0..<Self.pointCount {
+            let u = Double(i) / Double(Self.pointCount - 1)
+            let f = BrownBandCurve.frequency(forNormalizedX: u)
+            let fLo = f * pow(2.0, -halfOct)
+            let fHi = f * pow(2.0, halfOct)
+            let lo = max(1, min(DSPStorage.ringSize / 2 - 2, Int(floor(fLo / binHz))))
+            let hi = max(lo, min(DSPStorage.ringSize / 2 - 1, Int(ceil(fHi / binHz))))
+            // Compare integrated power in this window against a half-octave reference width so
+            // flat-per-band noise maps evenly across low and high frequencies on the screen.
+            let halfOctRatio = f * (pow(2.0, 0.25) - pow(2.0, -0.25))
+            let actualSpanHz = Double(hi - lo + 1) * binHz
+            ranges.append((lo: lo, hi: hi, bwRef: halfOctRatio / max(binHz, actualSpanHz)))
+        }
+        self.binRanges = ranges
+    }
+
+    deinit {
+        vDSP_destroy_fftsetup(fftSetup)
+    }
+
+    func compute(from storage: DSPStorage, outputGain: Float) -> [Float] {
+        guard outputGain > 1e-4 else {
+            return decayToZero()
+        }
+
+        storage.copyLatestRingSamples(into: &timeBuffer)
+
+        var peak: Float = 0
+        vDSP_maxmgv(timeBuffer, 1, &peak, vDSP_Length(fftSize))
+        guard peak > 1e-7 else {
+            return decayToZero()
+        }
+
+        vDSP_vmul(timeBuffer, 1, window, 1, &windowed, 1, vDSP_Length(fftSize))
+
+        realPart.withUnsafeMutableBufferPointer { rBuf in
+            imagPart.withUnsafeMutableBufferPointer { iBuf in
+                var split = DSPSplitComplex(realp: rBuf.baseAddress!, imagp: iBuf.baseAddress!)
+                windowed.withUnsafeBufferPointer { wBuf in
+                    wBuf.baseAddress!.withMemoryRebound(to: DSPComplex.self, capacity: halfSize) { cPtr in
+                        vDSP_ctoz(cPtr, 2, &split, 1, vDSP_Length(halfSize))
+                    }
+                }
+                vDSP_fft_zrip(fftSetup, &split, 1, log2n, FFTDirection(FFT_FORWARD))
+                vDSP_zvmags(&split, 1, &powerBins, 1, vDSP_Length(halfSize))
+            }
+        }
+
+        // Convert vDSP_fft_zrip squared magnitude (which has factor 4x from unnormalized real FFT)
+        // into one-sided mean-square power per bin, scaled by the active output gain.
+        let gainSq = Double(outputGain) * Double(outputGain)
+        let normFactor = (2.0 * gainSq) / (4.0 * Double(fftSize) * windowPowerSum)
+
+        // Vertical display range: -56 dBFS (OFF floor) to -6 dBFS (+12 dB ceiling)
+        // so a 0 dB band centers naturally near the 0 dB handle line.
+        let minDB = -56.0
+        let maxDB = -6.0
+        let spanDB = maxDB - minDB
+
+        for i in 0..<Self.pointCount {
+            let r = binRanges[i]
+            var sumP = 0.0
+            for b in r.lo...r.hi {
+                sumP += Double(powerBins[b])
+            }
+            let bandPower = sumP * normFactor * r.bwRef
+            let targetNorm: Float
+            if bandPower <= 1e-12 {
+                targetNorm = 0
+            } else {
+                let db = 10.0 * log10(bandPower)
+                targetNorm = Float(min(max((db - minDB) / spanDB, 0.0), 1.0))
+            }
+
+            let prev = smoothed[i]
+            let coeff: Float = targetNorm > prev ? 0.42 : 0.20
+            let next = prev + (targetNorm - prev) * coeff
+            smoothed[i] = next < 0.002 ? 0 : next
+        }
+
+        return smoothed
+    }
+
+    func decayToZero() -> [Float] {
+        var anyNonZero = false
+        for i in 0..<Self.pointCount {
+            let v = smoothed[i] * 0.72
+            if v < 0.002 {
+                smoothed[i] = 0
+            } else {
+                smoothed[i] = v
+                anyNonZero = true
+            }
+        }
+        return anyNonZero ? smoothed : [Float](repeating: 0, count: Self.pointCount)
     }
 }
 
@@ -278,6 +602,7 @@ final class BrownNoiseEngine {
     static let defaultBandGains: [Float] = [4.0, 3.1, 2.2, 1.3, 0.4, -0.5, -1.4, -2.3, -3.2, -4.1, -5.0, -6.0]
     static let gainRange: ClosedRange<Float> = -12.0...12.0
     static let sleepPresets: [Int] = [15, 30, 45, 60]
+    static let spectrumPointCount: Int = SpectrumAnalyzer.pointCount
 
     private static let bandGainsDefaultsKey = "brownblaster.bandGains"
     private static let volumeDefaultsKey = "brownblaster.volume"
@@ -319,8 +644,10 @@ final class BrownNoiseEngine {
     private(set) var remainingSeconds: Int = 0 {
         didSet { notifyStateChanged() }
     }
+    private(set) var spectrumLevels: [Float] = [Float](repeating: 0, count: SpectrumAnalyzer.pointCount)
 
     private let dspStorage: DSPStorage
+    private let spectrumAnalyzer: SpectrumAnalyzer
     private let audioEngine = AVAudioEngine()
     private let sourceNode: AVAudioSourceNode
     private let renderFormat: AVAudioFormat
@@ -329,6 +656,7 @@ final class BrownNoiseEngine {
     private var fadeMultiplier: Float = 0.0
     private var fadeTask: Task<Void, Never>?
     private var sleepTask: Task<Void, Never>?
+    private var spectrumTask: Task<Void, Never>?
     private var sleepDeadline: Date?
     private var isSleepFadingOut = false
     private var wasPlayingBeforeInterruption = false
@@ -351,6 +679,7 @@ final class BrownNoiseEngine {
             initialGainsDB: initialGains,
             sampleRate: format.sampleRate
         )
+        self.spectrumAnalyzer = SpectrumAnalyzer(sampleRate: format.sampleRate)
         self.sourceNode = dspStorage.makeSourceNode(format: format)
 
         if defaults.object(forKey: Self.volumeDefaultsKey) != nil {
@@ -360,6 +689,33 @@ final class BrownNoiseEngine {
         configureGraph()
         registerNotifications()
         configureRemoteCommands()
+    }
+
+    func setSpectrumMonitoring(_ enabled: Bool) {
+        dspStorage.setCaptureEnabled(enabled)
+        if enabled {
+            guard spectrumTask == nil else { return }
+            let storage = dspStorage
+            let analyzer = spectrumAnalyzer
+            spectrumTask = Task { @MainActor [weak self] in
+                while !Task.isCancelled {
+                    guard let self else { return }
+                    // Reflect real output level (including fade out and master volume).
+                    let activeGain = self.audioEngine.isRunning ? (self.volume * self.fadeMultiplier) : 0.0
+                    let levels = await Task.detached(priority: .userInitiated) {
+                        analyzer.compute(from: storage, outputGain: activeGain)
+                    }.value
+                    if Task.isCancelled { return }
+                    self.spectrumLevels = levels
+                    try? await Task.sleep(nanoseconds: 33_000_000) // ~30 fps
+                }
+            }
+        } else {
+            spectrumTask?.cancel()
+            spectrumTask = nil
+            dspStorage.clearRingBuffer()
+            spectrumLevels = [Float](repeating: 0, count: Self.spectrumPointCount)
+        }
     }
 
     func togglePlayback() {

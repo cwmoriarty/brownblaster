@@ -8,6 +8,7 @@ struct ContentView: View {
 
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var isShowingOutputSheet = false
+    @State private var isSpectrumMode = false
     @State private var timerFeedback = UIImpactFeedbackGenerator(style: .light)
 
     var body: some View {
@@ -39,6 +40,12 @@ struct ContentView: View {
         }
         // Keep status bar & Dynamic Island safe area in iPhone portrait; hide in compact landscape.
         .statusBarHidden(verticalSizeClass == .compact)
+        .onChange(of: isSpectrumMode) { _, enabled in
+            engine.setSpectrumMonitoring(enabled)
+        }
+        .onDisappear {
+            engine.setSpectrumMonitoring(false)
+        }
         .sheet(isPresented: $isShowingOutputSheet) {
             OutputDevicePickerSheet(router: router)
         }
@@ -139,8 +146,20 @@ struct ContentView: View {
                     .fixedSize(horizontal: true, vertical: false)
 
                 if showGrille {
-                    BraunSpeakerGrille()
-                        .frame(height: 22 * scale)
+                    Button {
+                        timerFeedback.impactOccurred(intensity: 0.55)
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            isSpectrumMode.toggle()
+                        }
+                    } label: {
+                        BraunSpeakerGrille(isActive: isSpectrumMode)
+                            .frame(height: 22 * scale)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(GrillePressStyle())
+                    .accessibilityLabel("Speaker grille")
+                    .accessibilityValue(isSpectrumMode ? "Spectrum analyzer view" : "Fader view")
+                    .accessibilityHint("Switches between vertical faders and live spectrum analyzer")
                 } else {
                     Spacer(minLength: 4)
                 }
@@ -162,18 +181,36 @@ struct ContentView: View {
                 scaleColumn(alignment: .trailing, footer: "dB", labelRowHeight: labelRowH, spacing: faderSpacing, scale: scale)
                     .frame(width: 22 * scale)
 
-                HStack(spacing: 1.5 * scale) {
-                    ForEach(0..<BrownNoiseEngine.frequencies.count, id: \.self) { index in
-                        BraunFaderView(
-                            gain: Binding(
-                                get: { engine.bandGains[index] },
-                                set: { engine.setBandGain($0, at: index) }
-                            ),
-                            label: BrownNoiseEngine.bandLabels[index],
+                Group {
+                    if isSpectrumMode {
+                        BraunSpectrumAnalyzerView(
+                            bandGains: engine.bandGains,
+                            bandLabels: BrownNoiseEngine.bandLabels,
+                            spectrumLevels: engine.spectrumLevels,
+                            isPlaying: engine.isPlaying,
                             range: BrownNoiseEngine.gainRange,
+                            columnSpacing: 1.5 * scale,
                             scale: scale
-                        )
-                        .frame(maxWidth: .infinity)
+                        ) { gain, index in
+                            engine.setBandGain(gain, at: index)
+                        }
+                        .transition(.opacity)
+                    } else {
+                        HStack(spacing: 1.5 * scale) {
+                            ForEach(0..<BrownNoiseEngine.frequencies.count, id: \.self) { index in
+                                BraunFaderView(
+                                    gain: Binding(
+                                        get: { engine.bandGains[index] },
+                                        set: { engine.setBandGain($0, at: index) }
+                                    ),
+                                    label: BrownNoiseEngine.bandLabels[index],
+                                    range: BrownNoiseEngine.gainRange,
+                                    scale: scale
+                                )
+                                .frame(maxWidth: .infinity)
+                            }
+                        }
+                        .transition(.opacity)
                     }
                 }
 
@@ -504,6 +541,15 @@ struct ContentView: View {
             let seconds = remaining % 60
             return String(format: "%02d:%02d", minutes, seconds)
         }
+    }
+}
+
+private struct GrillePressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.985 : 1.0)
+            .opacity(configuration.isPressed ? 0.88 : 1.0)
+            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
     }
 }
 

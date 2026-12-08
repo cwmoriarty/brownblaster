@@ -999,9 +999,10 @@ struct BraunRotaryKnob: View {
     }
 }
 
-// MARK: - Micro-Perforated Speaker Grille
+// MARK: - Micro-Perforated Speaker Grille (Tappable Spectrum Toggle)
 
 struct BraunSpeakerGrille: View {
+    var isActive: Bool = false
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -1040,18 +1041,466 @@ struct BraunSpeakerGrille: View {
                     BraunPalette.grilleBg
                         .shadow(.inner(color: BraunPalette.innerShadow.opacity(0.85), radius: 2.6, x: 0.6, y: 1.5))
                 )
+                .overlay(
+                    shape.fill(BraunPalette.orange.opacity(isActive ? (colorScheme == .dark ? 0.16 : 0.11) : 0))
+                )
         )
         .overlay(
             shape
                 .strokeBorder(
-                    LinearGradient(
-                        colors: [BraunPalette.border, BraunPalette.wellRimLight],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 0.85
+                    isActive
+                        ? LinearGradient(
+                            colors: [BraunPalette.orange.opacity(0.85), BraunPalette.orange.opacity(0.55)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        : LinearGradient(
+                            colors: [BraunPalette.border, BraunPalette.wellRimLight],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                    lineWidth: isActive ? 1.15 : 0.85
                 )
         )
+        .animation(.easeOut(duration: 0.16), value: isActive)
+    }
+}
+
+// MARK: - Live Frequency-Aligned Spectrum Analyzer (With Draggable EQ Handles)
+
+struct BraunSpectrumAnalyzerView: View {
+    let bandGains: [Float]
+    let bandLabels: [String]
+    let spectrumLevels: [Float]
+    let isPlaying: Bool
+    var range: ClosedRange<Float> = -12...12
+    var columnSpacing: CGFloat = 1.5
+    var scale: CGFloat = 1.0
+    let onSetGain: (Float, Int) -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var feedback = UIImpactFeedbackGenerator(style: .light)
+    @State private var activeBandIndex: Int? = nil
+    @State private var lockedBandIndex: Int? = nil
+    @State private var isPaintMode: Bool = false
+    @State private var lastPaintedBand: Int? = nil
+    @State private var zeroDetentBand: Int? = nil
+    @State private var mutedDetentBand: Int? = nil
+
+    var body: some View {
+        let count = max(1, bandLabels.count)
+
+        VStack(spacing: 7 * scale) {
+            GeometryReader { geo in
+                let width = geo.size.width
+                let height = geo.size.height
+                let thumbH = BraunFaderView.thumbHeight(for: height)
+                let topY = thumbH * 0.5
+                let travel = max(1, height - thumbH)
+                let bottomY = topY + travel
+                let colW = max(1, (width - CGFloat(count - 1) * columnSpacing) / CGFloat(count))
+                let handleDiameter = min(21 * scale, max(12.5 * scale, colW * 0.56))
+                let screenRadius = 7 * scale
+                let screenShape = RoundedRectangle(cornerRadius: screenRadius, style: .continuous)
+
+                let centerX: (Int) -> CGFloat = { idx in
+                    CGFloat(idx) * (colW + columnSpacing) + colW * 0.5
+                }
+                let handleY: (Int) -> CGFloat = { idx in
+                    let g = idx < bandGains.count ? bandGains[idx] : 0
+                    let norm = CGFloat((g - range.lowerBound) / (range.upperBound - range.lowerBound))
+                        .clamped(to: 0...1)
+                    return topY + (1 - norm) * travel
+                }
+
+                ZStack {
+                    // Recessed LCD scope well matching SevenSegmentClockView
+                    screenShape
+                        .fill(
+                            LinearGradient(
+                                colors: [BraunPalette.lcdTop, BraunPalette.lcdMid, BraunPalette.lcdBottom],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                            .shadow(.inner(color: BraunPalette.innerShadow, radius: 4.5 * scale, x: 1.2 * scale, y: 2.8 * scale))
+                            .shadow(.inner(color: Color.black.opacity(colorScheme == .dark ? 0.55 : 0.14), radius: 1.4 * scale, x: 0, y: 0.9 * scale))
+                        )
+
+                    // Gridlines, live FFT spectrum fill/trace, and smooth target EQ curve
+                    Canvas { context, size in
+                        let ink = BraunPalette.lcdSegmentOn(for: colorScheme)
+
+                        // Horizontal dashed grid aligned with +12, +6, 0, -6, OFF
+                        for idx in 0..<5 {
+                            let frac = CGFloat(idx) / 4.0
+                            let y = topY + frac * travel
+                            let isZero = idx == 2
+                            var line = Path()
+                            line.move(to: CGPoint(x: 4, y: y))
+                            line.addLine(to: CGPoint(x: size.width - 4, y: y))
+                            context.stroke(
+                                line,
+                                with: .color(ink.opacity(isZero ? 0.28 : 0.14)),
+                                style: StrokeStyle(
+                                    lineWidth: isZero ? 1.0 * scale : 0.75 * scale,
+                                    dash: isZero ? [] : [3 * scale, 3 * scale]
+                                )
+                            )
+                        }
+
+                        // Vertical frequency guide lines directly above each Hz label
+                        for i in 0..<count {
+                            let x = centerX(i)
+                            let isFocused = activeBandIndex == i
+                            var vLine = Path()
+                            vLine.move(to: CGPoint(x: x, y: 4))
+                            vLine.addLine(to: CGPoint(x: x, y: size.height - 4))
+                            context.stroke(
+                                vLine,
+                                with: .color(isFocused ? BraunPalette.orange.opacity(0.45) : ink.opacity(0.11)),
+                                style: StrokeStyle(
+                                    lineWidth: isFocused ? 1.1 * scale : 0.65 * scale,
+                                    dash: isFocused ? [] : [2 * scale, 3 * scale]
+                                )
+                            )
+                        }
+
+                        // Live real-time FFT spectrum polygon + crisp top trace
+                        if spectrumLevels.count >= 2 {
+                            var specPts: [CGPoint] = []
+                            specPts.reserveCapacity(spectrumLevels.count)
+                            let denom = CGFloat(spectrumLevels.count - 1)
+                            for i in 0..<spectrumLevels.count {
+                                let u = CGFloat(i) / denom
+                                let x = u * size.width
+                                let lvl = CGFloat(spectrumLevels[i]).clamped(to: 0...1)
+                                let y = bottomY - lvl * travel
+                                specPts.append(CGPoint(x: x, y: y))
+                            }
+
+                            let tracePath = Self.smoothCurve(through: specPts)
+                            var fillPath = tracePath
+                            fillPath.addLine(to: CGPoint(x: size.width, y: bottomY))
+                            fillPath.addLine(to: CGPoint(x: 0, y: bottomY))
+                            fillPath.closeSubpath()
+
+                            let fillColors: [Color] = colorScheme == .dark
+                                ? [Color(hex: 0xB8E0BE, opacity: 0.36), Color(hex: 0x8EC498, opacity: 0.14), Color(hex: 0x6AA375, opacity: 0.02)]
+                                : [Color(hex: 0x1C201B, opacity: 0.34), Color(hex: 0x1C201B, opacity: 0.14), Color(hex: 0x1C201B, opacity: 0.03)]
+                            context.fill(
+                                fillPath,
+                                with: .linearGradient(
+                                    Gradient(colors: fillColors),
+                                    startPoint: CGPoint(x: 0, y: topY),
+                                    endPoint: CGPoint(x: 0, y: bottomY)
+                                )
+                            )
+
+                            let traceColor = colorScheme == .dark
+                                ? Color(hex: 0xDCF0DC, opacity: 0.92)
+                                : Color(hex: 0x1C201B, opacity: 0.84)
+                            if colorScheme == .dark {
+                                context.stroke(
+                                    tracePath,
+                                    with: .color(Color(hex: 0x95E09D, opacity: 0.28)),
+                                    style: StrokeStyle(lineWidth: 4.0 * scale, lineCap: .round, lineJoin: .round)
+                                )
+                            }
+                            context.stroke(
+                                tracePath,
+                                with: .color(traceColor),
+                                style: StrokeStyle(lineWidth: 1.65 * scale, lineCap: .round, lineJoin: .round)
+                            )
+                        }
+
+                        // Target EQ envelope spline passing smoothly through all 12 handle centers
+                        let handlePts = (0..<count).map { CGPoint(x: centerX($0), y: handleY($0)) }
+                        let eqPath = Self.monotoneCurve(through: handlePts)
+                        context.stroke(
+                            eqPath,
+                            with: .color(Color.black.opacity(colorScheme == .dark ? 0.50 : 0.16)),
+                            style: StrokeStyle(lineWidth: 2.2 * scale, lineCap: .round, lineJoin: .round)
+                        )
+                        context.stroke(
+                            eqPath,
+                            with: .color(BraunPalette.orange.opacity(0.86)),
+                            style: StrokeStyle(lineWidth: 1.6 * scale, lineCap: .round, lineJoin: .round)
+                        )
+                    }
+                    .clipShape(screenShape)
+
+                    // Outer recessed bevel rim highlight
+                    screenShape
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [BraunPalette.lcdBorder, BraunPalette.lcdBorder.opacity(0.72), BraunPalette.wellRimLight],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 1.15
+                        )
+                        .allowsHitTesting(false)
+
+                    // Subtle LCD corner indicators (active band readout on left, LIVE/PAUSED on right)
+                    HStack {
+                        if let idx = activeBandIndex, idx < bandGains.count, idx < bandLabels.count {
+                            let g = bandGains[idx]
+                            let val = g <= BrownBandCurve.muteThresholdDB ? "OFF" : String(format: "%+.1f dB", g)
+                            Text("\(bandLabels[idx]) Hz · \(val)")
+                                .font(BraunTypography.scaleLabel(size: 7.0 * scale, weight: .bold))
+                                .monospacedDigit()
+                                .foregroundStyle(BraunPalette.lcdSegmentOn(for: colorScheme).opacity(0.78))
+                        }
+                        Spacer()
+                        Text(isPlaying ? "FFT · LIVE" : "FFT · OFF")
+                            .font(BraunTypography.scaleLabel(size: 6.6 * scale, weight: .bold))
+                            .tracking(0.5)
+                            .foregroundStyle(BraunPalette.lcdSegmentOn(for: colorScheme).opacity(0.52))
+                    }
+                    .padding(.horizontal, 7 * scale)
+                    .padding(.top, 4 * scale)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .allowsHitTesting(false)
+
+                    // 12 tactile draggable handles placed exactly where each fader cap rests
+                    ForEach(0..<count, id: \.self) { index in
+                        let g = index < bandGains.count ? bandGains[index] : 0
+                        let isOff = g <= BrownBandCurve.muteThresholdDB
+                        let isActive = activeBandIndex == index
+
+                        analyzerHandle(diameter: handleDiameter, isOff: isOff, isActive: isActive)
+                            .position(x: centerX(index), y: handleY(index))
+                            .allowsHitTesting(false)
+                    }
+                }
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            let startIdx = Self.bandIndex(forX: value.startLocation.x, count: count, colW: colW, spacing: columnSpacing)
+                            if lockedBandIndex == nil {
+                                lockedBandIndex = startIdx
+                                lastPaintedBand = startIdx
+                                isPaintMode = false
+                            }
+                            if !isPaintMode && abs(value.translation.width) > colW * 0.58 {
+                                isPaintMode = true
+                            }
+
+                            let targetIdx = isPaintMode
+                                ? Self.bandIndex(forX: value.location.x, count: count, colW: colW, spacing: columnSpacing)
+                                : (lockedBandIndex ?? startIdx)
+
+                            let mapped = mappedGain(forY: value.location.y, thumbH: thumbH, travel: travel, band: targetIdx)
+
+                            if isPaintMode, let prev = lastPaintedBand, abs(targetIdx - prev) > 1 {
+                                let prevGain = prev < bandGains.count ? bandGains[prev] : mapped
+                                let step = targetIdx > prev ? 1 : -1
+                                let dist = abs(targetIdx - prev)
+                                var cur = prev + step
+                                var k = 1
+                                while cur != targetIdx {
+                                    let t = Float(k) / Float(dist)
+                                    onSetGain(prevGain + (mapped - prevGain) * t, cur)
+                                    cur += step
+                                    k += 1
+                                }
+                            }
+
+                            onSetGain(mapped, targetIdx)
+                            activeBandIndex = targetIdx
+                            lastPaintedBand = targetIdx
+                        }
+                        .onEnded { _ in
+                            activeBandIndex = nil
+                            lockedBandIndex = nil
+                            lastPaintedBand = nil
+                            isPaintMode = false
+                            zeroDetentBand = nil
+                            mutedDetentBand = nil
+                        }
+                )
+            }
+
+            // Bottom frequency labels pinned to exact fader column centers
+            HStack(spacing: columnSpacing) {
+                ForEach(0..<count, id: \.self) { index in
+                    Text(bandLabels[index])
+                        .font(BraunTypography.scaleLabel(size: 8.8 * scale, weight: .semibold))
+                        .foregroundStyle(activeBandIndex == index ? BraunPalette.orange : BraunPalette.mutedLabel)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 11 * scale)
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Live spectrum analyzer and 12-band equalizer")
+        .accessibilityHint("Tap the speaker grille to switch back to vertical faders")
+    }
+
+    private func analyzerHandle(diameter: CGFloat, isOff: Bool, isActive: Bool) -> some View {
+        let d = isActive ? diameter * 1.18 : diameter
+        return ZStack {
+            Circle()
+                .fill(BraunPalette.thumbBottom)
+                .frame(width: d, height: d)
+                .shadow(
+                    color: BraunPalette.controlShadow,
+                    radius: (isActive ? 5.0 : 3.2) * scale,
+                    x: 1.0 * scale,
+                    y: (isActive ? 3.8 : 2.6) * scale
+                )
+                .shadow(
+                    color: BraunPalette.controlContact,
+                    radius: 1.0 * scale,
+                    x: 0.2 * scale,
+                    y: 1.0 * scale
+                )
+
+            Circle()
+                .fill(
+                    LinearGradient(
+                        colors: [BraunPalette.thumbCrown, BraunPalette.thumbMid, BraunPalette.thumbBottom],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .frame(width: d, height: d)
+                .overlay(
+                    Circle()
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [
+                                    isActive ? BraunPalette.orangeBright : Color.white.opacity(0.32),
+                                    Color.black.opacity(0.60)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: isActive ? 1.4 : 0.85
+                        )
+                )
+
+            Circle()
+                .fill(isOff ? BraunPalette.orange.opacity(0.38) : BraunPalette.orange)
+                .frame(width: max(4, d * 0.36), height: max(4, d * 0.36))
+        }
+        .animation(.easeOut(duration: 0.08), value: isActive)
+    }
+
+    private func mappedGain(forY y: CGFloat, thumbH: CGFloat, travel: CGFloat, band: Int) -> Float {
+        let rawNorm = 1 - ((y - thumbH * 0.5) / travel)
+        let clampedNorm = Float(rawNorm.clamped(to: 0...1))
+        var mapped = range.lowerBound + clampedNorm * (range.upperBound - range.lowerBound)
+
+        if mapped <= -11.65 {
+            mapped = range.lowerBound
+            if mutedDetentBand != band {
+                mutedDetentBand = band
+                feedback.impactOccurred(intensity: 0.45)
+            }
+        } else if mutedDetentBand == band {
+            mutedDetentBand = nil
+        }
+
+        if !isPaintMode && abs(mapped) < 0.42 {
+            mapped = 0
+            if zeroDetentBand != band {
+                zeroDetentBand = band
+                feedback.impactOccurred(intensity: 0.60)
+            }
+        } else if zeroDetentBand == band {
+            zeroDetentBand = nil
+        }
+
+        return mapped
+    }
+
+    private static func bandIndex(forX x: CGFloat, count: Int, colW: CGFloat, spacing: CGFloat) -> Int {
+        let stride = max(1, colW + spacing)
+        let raw = Int(floor((x + spacing * 0.5) / stride))
+        return min(max(raw, 0), count - 1)
+    }
+
+    /// Monotone cubic Hermite spline (Fritsch-Carlson): passes directly through every handle
+    /// without overshooting past +12 dB or below OFF on sharp solo peaks.
+    private static func monotoneCurve(through pts: [CGPoint]) -> Path {
+        var path = Path()
+        let n = pts.count
+        guard n > 0 else { return path }
+        path.move(to: pts[0])
+        guard n > 1 else { return path }
+        if n == 2 {
+            path.addLine(to: pts[1])
+            return path
+        }
+
+        var dx = [CGFloat](repeating: 1, count: n - 1)
+        var slope = [CGFloat](repeating: 0, count: n - 1)
+        for i in 0..<(n - 1) {
+            dx[i] = max(0.001, pts[i + 1].x - pts[i].x)
+            slope[i] = (pts[i + 1].y - pts[i].y) / dx[i]
+        }
+
+        var m = [CGFloat](repeating: 0, count: n)
+        m[0] = slope[0]
+        m[n - 1] = slope[n - 2]
+        for i in 1..<(n - 1) {
+            if slope[i - 1] * slope[i] <= 0 {
+                m[i] = 0
+            } else {
+                m[i] = (slope[i - 1] + slope[i]) * 0.5
+            }
+        }
+
+        for i in 0..<(n - 1) {
+            if abs(slope[i]) < 1e-6 {
+                m[i] = 0
+                m[i + 1] = 0
+            } else {
+                let a = m[i] / slope[i]
+                let b = m[i + 1] / slope[i]
+                let sumSq = a * a + b * b
+                if sumSq > 9.0 {
+                    let tau = 3.0 / sqrt(sumSq)
+                    m[i] = tau * a * slope[i]
+                    m[i + 1] = tau * b * slope[i]
+                }
+            }
+        }
+
+        for i in 0..<(n - 1) {
+            let h = dx[i] / 3.0
+            let c1 = CGPoint(x: pts[i].x + h, y: pts[i].y + m[i] * h)
+            let c2 = CGPoint(x: pts[i + 1].x - h, y: pts[i + 1].y - m[i + 1] * h)
+            path.addCurve(to: pts[i + 1], control1: c1, control2: c2)
+        }
+        return path
+    }
+
+    private static func smoothCurve(through pts: [CGPoint]) -> Path {
+        var path = Path()
+        guard let first = pts.first else { return path }
+        path.move(to: first)
+        guard pts.count > 1 else { return path }
+        if pts.count == 2 {
+            path.addLine(to: pts[1])
+            return path
+        }
+        for i in 1..<(pts.count - 1) {
+            let mid = CGPoint(
+                x: (pts[i].x + pts[i + 1].x) * 0.5,
+                y: (pts[i].y + pts[i + 1].y) * 0.5
+            )
+            path.addQuadCurve(to: mid, control: pts[i])
+        }
+        if let last = pts.last {
+            path.addQuadCurve(to: last, control: pts[pts.count - 1])
+        }
+        return path
     }
 }
 
