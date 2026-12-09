@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cwmoriarty.brownblaster.audio.AppThemeMode
 import com.cwmoriarty.brownblaster.audio.BrownBandCurve
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -161,7 +162,7 @@ fun BraunKeycap(
 
     Box(
         modifier = modifier
-            .offset(y = offsetY.dp)
+            .offset { IntOffset(0, offsetY.dp.roundToPx()) }
             .braunDropShadow(
                 color = palette.keyShadow,
                 blurRadius = if (isPressed) 1.0.dp else 3.4.dp,
@@ -642,7 +643,7 @@ fun BraunFader(
                 stateDescription = if (gain <= BrownBandCurve.MUTE_THRESHOLD_DB) {
                     "Off, silent"
                 } else {
-                    String.format("%+.1f dB", gain)
+                    String.format(Locale.US, "%+.1f dB", gain)
                 }
             },
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1114,7 +1115,11 @@ fun BraunSpectrumAnalyzer(
                 val focused = activeBandIndex
                 if (focused != null && focused in bandGains.indices && focused in bandLabels.indices) {
                     val g = bandGains[focused]
-                    val valStr = if (g <= BrownBandCurve.MUTE_THRESHOLD_DB) "OFF" else String.format("%+.1f dB", g)
+                    val valStr = if (g <= BrownBandCurve.MUTE_THRESHOLD_DB) {
+                        "OFF"
+                    } else {
+                        String.format(Locale.US, "%+.1f dB", g)
+                    }
                     Text(
                         text = "${bandLabels[focused]} Hz · $valStr",
                         style = TextStyle(
@@ -1697,7 +1702,7 @@ fun BraunPowerSwitch(
                     Box(
                         modifier = Modifier
                             .size(buttonSize.dp)
-                            .offset(y = plungerOffsetY.dp)
+                            .offset { IntOffset(0, plungerOffsetY.dp.roundToPx()) }
                             .scale(plungerScale)
                             .braunDropShadow(
                                 color = if (isOn) palette.orange.copy(alpha = 0.62f) else palette.controlShadow,

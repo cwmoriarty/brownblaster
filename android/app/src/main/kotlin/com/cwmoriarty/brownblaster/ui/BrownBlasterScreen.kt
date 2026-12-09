@@ -59,8 +59,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Locale
 import com.cwmoriarty.brownblaster.audio.AppThemeMode
 import com.cwmoriarty.brownblaster.audio.AudioRouteState
 import com.cwmoriarty.brownblaster.audio.BrownBandCurve
@@ -1020,7 +1022,7 @@ private fun OutputRouteColumn(
     Column(
         modifier = modifier
             .scale(pressScale)
-            .offset(y = pressOffsetY.dp)
+            .offset { IntOffset(0, pressOffsetY.dp.roundToPx()) }
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -1158,11 +1160,11 @@ private fun formatSleepReadout(remaining: Int): String {
         val totalMinutes = (remaining + 59) / 60
         val hours = totalMinutes / 60
         val minutes = totalMinutes % 60
-        String.format("%02d:%02d", hours, minutes)
+        String.format(Locale.US, "%02d:%02d", hours, minutes)
     } else {
         val minutes = remaining / 60
         val seconds = remaining % 60
-        String.format("%02d:%02d", minutes, seconds)
+        String.format(Locale.US, "%02d:%02d", minutes, seconds)
     }
 }
 

@@ -5,11 +5,12 @@
 - **Package ID**: `com.cwmoriarty.brownblaster`
 - **Version**: `1.0.0` (`versionCode = 1`)
 - **Min / Target SDK**: API `26` (Android 8.0) / API `36` (Android 16)
-- **Category**: Health & Fitness (or Music & Audio)
+- **Recommended Category**: **Music & Audio** (avoids unnecessary Health Apps clinical declarations while letting you add sleep/focus/sound tags)
+- **Tags**: `Audio`, `Sleep`, `Relaxation`, `White noise`, `Sound`
 - **Free / Paid**: Free, no ads, no in-app purchases
 - **Privacy Policy URL**: `https://brownblaster.app/privacy.html`
 - **Website**: `https://brownblaster.app/`
-- **Support email**: `cwm@cwmoriarty.com`
+- **Developer contact email**: `cwm@cwmoriarty.com`
 
 ---
 
@@ -46,38 +47,48 @@ Initial Android release of BrownBlaster: real-time 48 kHz stereo brown noise syn
 
 ## Upload & Graphic Assets (`android/play-assets/`)
 - **Signed App Bundle (`.aab`)**: `android/app/build/outputs/bundle/release/app-release.aab`
-- **App icon (`512 × 512`)**: `android/play-assets/play_icon_512.png`
-- **Feature graphic (`1024 × 500`)**: `android/play-assets/play_feature_1024x500.png`
-- **Phone screenshots**: `android/play-assets/screenshots-phone/01_*.png` through `05_*.png`
+- **App icon (`512 × 512`, opaque PNG)**: `android/play-assets/play_icon_512.png`
+- **Feature graphic (`1024 × 500`, opaque PNG)**: `android/play-assets/play_feature_1024x500.png`
+- **Phone screenshots** (`1080×2400` / `2400×1080`): `android/play-assets/screenshots-phone/01_*.png` – `05_*.png`
+- **Tablet screenshots (7-inch & 10-inch slots)**: `android/play-assets/screenshots-tablet/01_*.png` – `03_*.png`
+- **Foreground service demo video (`14s`, MP4)**: `android/play-assets/foreground_service_demo.mp4`
 
 ---
 
-## Play Console Declarations Checklist
+## Play Console App Content Declarations (Exact Answers)
 
-### 1. App Content → Privacy Policy
-- URL: `https://brownblaster.app/privacy.html`
+1. **Privacy policy**: `https://brownblaster.app/privacy.html`
+2. **App access**: All functionality is available without special access (no login or credentials required).
+3. **Ads**: **No**, my app does not contain ads.
+4. **Content rating (IARC)**:
+   - Category: **All other app types**
+   - Violence, Sexuality, Language, Controlled Substances, User Interaction, Shares Location, Digital Purchases, Gambling, Unrestricted Web Access: **No** to all → **Everyone / PEGI 3**.
+5. **Target audience and content**:
+   - Age groups: **13–15, 16–17, 18 and over** (not primarily directed at children under 13).
+   - Appeal to children: **No**.
+6. **Data safety**:
+   - Does your app collect or share any of the required user data types? **No**.
+   - All EQ, volume, and appearance settings stay locally on-device (`SharedPreferences`). Local Wi-Fi mDNS discovery for Google Cast stays strictly on the user's LAN.
+7. **News apps / COVID-19 / Government apps / Financial features / Health apps**:
+   - News app: **No**
+   - Government app: **No**
+   - Financial features: **My app doesn't provide any financial features**
+   - Health apps: **My app does not have any health features** (general ambient audio / sound synthesizer)
+8. **Advertising ID**: **No** (app does not use Ad ID).
+9. **Foreground service permissions (`FOREGROUND_SERVICE_MEDIA_PLAYBACK`)**:
+   - Upload `android/play-assets/foreground_service_demo.mp4` to Google Drive (link sharing: "Anyone with the link can view") or unlisted YouTube, and paste the link into the Play Console form.
+   - Justification text:
+     > BrownBlaster generates continuous real-time stereo brown noise for sleep and focus. It runs a `mediaPlayback` foreground service while playback is active so audio continues reliably when the screen locks or the user switches apps, showing a persistent media notification with Play/Pause controls.
 
-### 2. App Content → Data Safety
-- Does your app collect or share any of the required user data types? **No**
-- All EQ, volume, and theme preferences stay on-device in `SharedPreferences`. Local Wi-Fi mDNS discovery for Google Cast stays strictly on the user's LAN.
+---
 
-### 3. App Content → Ads
-- Contains ads: **No**
-
-### 4. App Content → App Access
-- All functionality is available without special access (no login required).
-
-### 5. App Content → Foreground Service Permissions
-- Declared permission: `FOREGROUND_SERVICE_MEDIA_PLAYBACK` (`mediaPlayback`)
-- Justification (if asked):
-  > BrownBlaster generates continuous real-time stereo brown noise for sleep and focus. It runs a `mediaPlayback` foreground service while playback is active so audio continues reliably when the screen locks or the user switches apps, with a persistent media notification providing Play/Pause controls.
-
-### 6. App Content → Target Audience & Content Rating
-- Target age group: **13+** (or General Audience — not specifically directed at children)
-- Content Rating (IARC): Answer **No** to violence, sexual content, language, controlled substances, user interaction, and data sharing → **Everyone / PEGI 3**.
-
-### 7. Google Cast Developer Console (Optional Sender Link)
-- Receiver App ID `19158F09` (`https://cast.brownblaster.app/`) is already published and works from Android immediately. Once the Play listing URL is live, you can optionally add `com.cwmoriarty.brownblaster` under Android Sender Details in Google Cast Developer Console.
+## Testing & Rollout Track Notes
+- **First upload**: Create the app in Google Play Console and upload `android/app/build/outputs/bundle/release/app-release.aab` via the web UI (Google Play App Signing enrolls automatically on first upload).
+- **Personal vs Organization developer account**:
+  - Personal accounts created after Nov 2023 require a **Closed test with at least 12 opted-in testers for 14 continuous days** before applying for Production access.
+  - Organization accounts can publish straight to Production or Internal testing.
+- **Google Cast Developer Console (Optional)**:
+  - Receiver App ID `19158F09` (`https://cast.brownblaster.app/`) is already published and works from Android now. Once your Play listing URL is live, you can optionally add `com.cwmoriarty.brownblaster` under Android Sender Details.
 
 ---
 

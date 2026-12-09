@@ -18,8 +18,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -51,8 +52,11 @@ class MainActivity : ComponentActivity() {
                 AppThemeMode.LIGHT -> false
             }
 
-            val config = LocalConfiguration.current
-            val isCompactLandscape = config.screenHeightDp < 500 && config.screenWidthDp > config.screenHeightDp
+            val density = LocalDensity.current
+            val containerPx = LocalWindowInfo.current.containerSize
+            val containerWidthDp = with(density) { containerPx.width.toDp().value }
+            val containerHeightDp = with(density) { containerPx.height.toDp().value }
+            val isCompactLandscape = containerHeightDp < 500f && containerWidthDp > containerHeightDp
             val context = LocalContext.current
             var requestedNotifOnce by remember { mutableStateOf(false) }
 
