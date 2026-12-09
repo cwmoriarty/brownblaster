@@ -1,8 +1,19 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
+}
+
+val uploadKeyPropsFile = File(
+  System.getenv("ANDROID_UPLOAD_KEY_PROPS")
+    ?: "${System.getProperty("user.home")}/Documents/dev/AndroidKeys/brownblaster-upload.properties",
+)
+val uploadKeyProps = Properties().apply {
+  if (uploadKeyPropsFile.exists()) {
+    uploadKeyPropsFile.inputStream().use(::load)
+  }
 }
 
 android {
@@ -14,17 +25,34 @@ android {
     minSdk = 26
     targetSdk = 36
     versionCode = 1
-    versionName = "1.0"
+    versionName = "1.0.0"
+  }
+
+  signingConfigs {
+    create("release") {
+      if (uploadKeyProps.containsKey("storeFile")) {
+        storeFile = File(uploadKeyProps.getProperty("storeFile"))
+        storePassword = uploadKeyProps.getProperty("storePassword")
+        keyAlias = uploadKeyProps.getProperty("keyAlias")
+        keyPassword = uploadKeyProps.getProperty("keyPassword")
+      }
+    }
   }
 
   buildTypes {
     release {
       isMinifyEnabled = true
       isShrinkResources = true
+      ndk {
+        debugSymbolLevel = "SYMBOL_TABLE"
+      }
       proguardFiles(
         getDefaultProguardFile("proguard-android-optimize.txt"),
         "proguard-rules.pro",
       )
+      if (uploadKeyProps.containsKey("storeFile")) {
+        signingConfig = signingConfigs.getByName("release")
+      }
     }
   }
 
