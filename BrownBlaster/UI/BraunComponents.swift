@@ -446,18 +446,35 @@ struct SevenSegmentClockView: View {
     // Bit positions: 0=a(top), 1=b(topR), 2=c(botR), 3=d(bot), 4=e(botL), 5=f(topL), 6=g(mid)
     private static func segmentMask(for ch: Character) -> Int {
         switch ch {
-        case "0": return 0b0111111
-        case "1": return 0b0000110
-        case "2": return 0b1011011
-        case "3": return 0b1001111
-        case "4": return 0b1100110
-        case "5": return 0b1101101
-        case "6": return 0b1111101
-        case "7": return 0b0000111
-        case "8": return 0b1111111
-        case "9": return 0b1101111
-        case "-": return 0b1000000
-        default:  return 0b0000000
+        case "0", "O": return 0b0111111
+        case "1", "I": return 0b0000110
+        case "2":      return 0b1011011
+        case "3":      return 0b1001111
+        case "4":      return 0b1100110
+        case "5", "S": return 0b1101101
+        case "6":      return 0b1111101
+        case "7":      return 0b0000111
+        case "8":      return 0b1111111
+        case "9":      return 0b1101111
+        case "-":      return 0b1000000
+        case "A":      return 0b1110111
+        case "b":      return 0b1111100
+        case "C":      return 0b0111001
+        case "c":      return 0b1011000
+        case "d":      return 0b1011110
+        case "E":      return 0b1111001
+        case "F":      return 0b1110001
+        case "H":      return 0b1110110
+        case "L":      return 0b0111000
+        case "n":      return 0b1010100
+        case "o":      return 0b1011100
+        case "P":      return 0b1110011
+        case "q":      return 0b1100111
+        case "r":      return 0b1010000
+        case "t":      return 0b1111000
+        case "U":      return 0b0111110
+        case "Y":      return 0b1101110
+        default:       return 0b0000000
         }
     }
 

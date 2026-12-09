@@ -9,7 +9,9 @@ struct ContentView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var isShowingOutputSheet = false
     @State private var isSpectrumMode = false
+    @State private var isChargingKerfUnlock = false
     @State private var timerFeedback = UIImpactFeedbackGenerator(style: .light)
+    @State private var unlockFeedback = UIImpactFeedbackGenerator(style: .heavy)
 
     var body: some View {
         ZStack {
@@ -28,24 +30,54 @@ struct ContentView: View {
                 let uiScale = Self.computeScale(width: usableWidth, height: usableHeight, isWide: isWide)
 
                 Group {
-                    if isWide {
+                    if engine.isKerfMode {
+                        KerfSynthView(
+                            engine: engine,
+                            router: router,
+                            themeMode: $themeMode,
+                            width: usableWidth,
+                            height: usableHeight,
+                            isWide: isWide,
+                            scale: uiScale
+                        ) {
+                            isShowingOutputSheet = true
+                        }
+                        .transition(.opacity)
+                    } else if isWide {
                         landscapeConsoleLayout(width: usableWidth, height: usableHeight, scale: uiScale)
+                            .transition(.opacity)
                     } else {
                         portraitConsoleLayout(width: usableWidth, height: usableHeight, scale: uiScale)
+                            .transition(.opacity)
                     }
                 }
                 .frame(width: usableWidth, height: usableHeight)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .animation(.easeInOut(duration: 0.28), value: engine.isKerfMode)
             }
         }
         // Keep status bar & Dynamic Island safe area in iPhone portrait; hide in compact landscape.
         .statusBarHidden(verticalSizeClass == .compact)
         .onChange(of: isSpectrumMode) { _, enabled in
-            engine.setSpectrumMonitoring(enabled)
+            engine.setSpectrumMonitoring(enabled && !engine.isKerfMode)
+        }
+        .onChange(of: engine.isKerfMode) { _, kerf in
+            if kerf {
+                engine.setSpectrumMonitoring(false)
+            } else if isSpectrumMode {
+                engine.setSpectrumMonitoring(true)
+            }
         }
         .onDisappear {
             engine.setSpectrumMonitoring(false)
         }
+        #if DEBUG
+        .onAppear {
+            if ProcessInfo.processInfo.arguments.contains("--kerf-mode") && !engine.isKerfMode {
+                engine.enterKerfMode()
+            }
+        }
+        #endif
         .sheet(isPresented: $isShowingOutputSheet) {
             OutputDevicePickerSheet(router: router)
         }
@@ -295,8 +327,9 @@ struct ContentView: View {
     }
 
     private func sleepTimerModule(stacked: Bool, useTwoByTwo: Bool, scale: CGFloat) -> some View {
-        let isActive = engine.remainingSeconds > 0
-        let unitLabel = isSleepDisplayInHours ? "HR" : nil
+        let isActive = engine.remainingSeconds > 0 || isChargingKerfUnlock
+        let unitLabel = isChargingKerfUnlock ? nil : (isSleepDisplayInHours ? "HR" : nil)
+        let readout = isChargingKerfUnlock ? "88:88" : formattedSleepReadout
 
         return BraunPanel(cornerRadius: 11 * scale) {
             VStack(spacing: 6 * scale) {
@@ -304,7 +337,7 @@ struct ContentView: View {
                     Spacer(minLength: 4 * scale)
 
                     SevenSegmentClockView(
-                        text: formattedSleepReadout,
+                        text: readout,
                         isActive: isActive,
                         unitLabel: unitLabel,
                         scale: scale
@@ -329,7 +362,7 @@ struct ContentView: View {
                 } else {
                     HStack(spacing: 8 * scale) {
                         SevenSegmentClockView(
-                            text: formattedSleepReadout,
+                            text: readout,
                             isActive: isActive,
                             unitLabel: unitLabel,
                             scale: scale
@@ -385,18 +418,44 @@ struct ContentView: View {
         }
     }
 
+    @ViewBuilder
     private func sleepPresetButton(_ minutes: Int, scale: CGFloat) -> some View {
-        Button {
-            timerFeedback.impactOccurred(intensity: 0.6)
-            engine.addSleepMinutes(minutes)
-        } label: {
-            Text("\(minutes)")
-                .font(BraunTypography.keycap(size: 10.5 * scale, weight: .semibold))
-                .monospacedDigit()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        if minutes == 60 {
+            KerfSecretSixtyKeycap(
+                scale: scale,
+                canUnlock: engine.allBandsAtMinimum,
+                onTap: {
+                    timerFeedback.impactOccurred(intensity: 0.6)
+                    engine.addSleepMinutes(60)
+                },
+                onChargeChanged: { charging in
+                    if charging {
+                        timerFeedback.impactOccurred(intensity: 0.45)
+                    }
+                    isChargingKerfUnlock = charging
+                },
+                onUnlock: {
+                    isChargingKerfUnlock = false
+                    unlockFeedback.impactOccurred(intensity: 1.0)
+                    withAnimation(.easeInOut(duration: 0.28)) {
+                        engine.enterKerfMode()
+                    }
+                }
+            )
+            .accessibilityLabel("Add 60 minutes to sleep timer")
+        } else {
+            Button {
+                timerFeedback.impactOccurred(intensity: 0.6)
+                engine.addSleepMinutes(minutes)
+            } label: {
+                Text("\(minutes)")
+                    .font(BraunTypography.keycap(size: 10.5 * scale, weight: .semibold))
+                    .monospacedDigit()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5.5 * scale))
+            .accessibilityLabel("Add \(minutes) minutes to sleep timer")
         }
-        .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5.5 * scale))
-        .accessibilityLabel("Add \(minutes) minutes to sleep timer")
     }
 
     private func bottomSplitModule(width: CGFloat, isPortrait: Bool, scale: CGFloat) -> some View {
@@ -514,6 +573,69 @@ struct ContentView: View {
             let seconds = remaining % 60
             return String(format: "%02d:%02d", minutes, seconds)
         }
+    }
+}
+
+private struct KerfSecretSixtyKeycap: View {
+    let scale: CGFloat
+    let canUnlock: Bool
+    let onTap: () -> Void
+    let onChargeChanged: (Bool) -> Void
+    let onUnlock: () -> Void
+
+    @State private var isPressed = false
+    @State private var didUnlock = false
+    @State private var holdTask: Task<Void, Never>? = nil
+
+    var body: some View {
+        Text("60")
+            .font(BraunTypography.keycap(size: 10.5 * scale, weight: .semibold))
+            .monospacedDigit()
+            .foregroundStyle(BraunPalette.charcoal)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(
+                BraunKeycapSurface(
+                    cornerRadius: 5.5 * scale,
+                    isPressed: isPressed,
+                    isActive: false
+                )
+            )
+            .offset(y: isPressed ? 1.1 : 0)
+            .animation(.easeOut(duration: 0.08), value: isPressed)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        guard !isPressed else { return }
+                        isPressed = true
+                        didUnlock = false
+                        guard canUnlock else { return }
+                        holdTask?.cancel()
+                        holdTask = Task { @MainActor in
+                            try? await Task.sleep(nanoseconds: 350_000_000)
+                            if Task.isCancelled { return }
+                            onChargeChanged(true)
+                            try? await Task.sleep(nanoseconds: 750_000_000)
+                            if Task.isCancelled { return }
+                            didUnlock = true
+                            onUnlock()
+                        }
+                    }
+                    .onEnded { _ in
+                        holdTask?.cancel()
+                        holdTask = nil
+                        isPressed = false
+                        onChargeChanged(false)
+                        if !didUnlock {
+                            onTap()
+                        }
+                        didUnlock = false
+                    }
+            )
+            .onDisappear {
+                holdTask?.cancel()
+                holdTask = nil
+            }
     }
 }
 

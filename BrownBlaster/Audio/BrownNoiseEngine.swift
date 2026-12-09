@@ -229,6 +229,7 @@ nonisolated private final class DSPStorage: @unchecked Sendable {
     static let ringMask = ringSize - 1
 
     let sampleRate: Double
+    let kerfDSP: KerfDSP
     private let smoothingAlpha: Double
     private let coeffs: UnsafeMutablePointer<SteepBandCoeffs>
     private let states: UnsafeMutablePointer<BandFilterState>
@@ -236,10 +237,13 @@ nonisolated private final class DSPStorage: @unchecked Sendable {
     private let ringBuffer: UnsafeMutablePointer<Float>
     private let ringWriteIndex = Atomic<UInt64>(0)
     private let captureEnabled = Atomic<Bool>(false)
+    private let kerfEnabled = Atomic<Bool>(false)
+    private var kerfMix: Double = 0.0
 
     init(frequencies: [Float], initialGainsDB: [Float], sampleRate: Double = 48_000.0) {
         precondition(frequencies.count == Self.bandCount)
         self.sampleRate = sampleRate
+        self.kerfDSP = KerfDSP(sampleRate: sampleRate)
         self.smoothingAlpha = 1.0 - exp(-1.0 / (0.012 * sampleRate))
 
         coeffs = .allocate(capacity: Self.bandCount)
@@ -284,6 +288,10 @@ nonisolated private final class DSPStorage: @unchecked Sendable {
 
     func setCaptureEnabled(_ enabled: Bool) {
         captureEnabled.store(enabled, ordering: .relaxed)
+    }
+
+    func setKerfEnabled(_ enabled: Bool) {
+        kerfEnabled.store(enabled, ordering: .releasing)
     }
 
     func copyLatestRingSamples(into destination: inout [Float]) {
@@ -348,32 +356,36 @@ nonisolated private final class DSPStorage: @unchecked Sendable {
             let tPtr = self.targetGainBits
             let bandCount = Self.bandCount
             let shouldCapture = self.captureEnabled.load(ordering: .relaxed)
+            let isKerf = self.kerfEnabled.load(ordering: .acquiring)
             let ring = self.ringBuffer
             var writePos = self.ringWriteIndex.load(ordering: .relaxed)
 
-            var allSilent = true
-            for i in 0..<bandCount {
-                let target = Double(Float(bitPattern: tPtr[i].load(ordering: .relaxed)))
-                if target > 0.0 || sPtr[i].currentGain > 0.0 {
-                    allSilent = false
-                    break
+            if !isKerf && self.kerfMix <= 1e-5 {
+                self.kerfMix = 0.0
+                var allSilent = true
+                for i in 0..<bandCount {
+                    let target = Double(Float(bitPattern: tPtr[i].load(ordering: .relaxed)))
+                    if target > 0.0 || sPtr[i].currentGain > 0.0 {
+                        allSilent = false
+                        break
+                    }
                 }
-            }
 
-            if allSilent {
-                for buf in abl {
-                    if let mData = buf.mData, buf.mDataByteSize > 0 {
-                        mData.initializeMemory(as: UInt8.self, repeating: 0, count: Int(buf.mDataByteSize))
+                if allSilent {
+                    for buf in abl {
+                        if let mData = buf.mData, buf.mDataByteSize > 0 {
+                            mData.initializeMemory(as: UInt8.self, repeating: 0, count: Int(buf.mDataByteSize))
+                        }
                     }
-                }
-                if shouldCapture {
-                    for _ in 0..<frames {
-                        ring[Int(writePos & UInt64(Self.ringMask))] = 0
-                        writePos &+= 1
+                    if shouldCapture {
+                        for _ in 0..<frames {
+                            ring[Int(writePos & UInt64(Self.ringMask))] = 0
+                            writePos &+= 1
+                        }
+                        self.ringWriteIndex.store(writePos, ordering: .releasing)
                     }
-                    self.ringWriteIndex.store(writePos, ordering: .releasing)
+                    return noErr
                 }
-                return noErr
             }
 
             let isNonInterleavedStereo = abl.count >= 2
@@ -383,35 +395,49 @@ nonisolated private final class DSPStorage: @unchecked Sendable {
                 ? abl[0].mData?.assumingMemoryBound(to: Float.self)
                 : nil
             let channels = (!isNonInterleavedStereo && abl.count == 1) ? max(1, Int(abl[0].mNumberChannels)) : 2
+            let kerfTarget = isKerf ? 1.0 : 0.0
+            let kerfRamp = 1.0 - exp(-1.0 / (0.015 * self.sampleRate))
 
             for frame in 0..<frames {
+                self.kerfMix += (kerfTarget - self.kerfMix) * kerfRamp
+                let kMix = self.kerfMix
+                let bMix = 1.0 - kMix
+
                 var sumL = 0.0
                 var sumR = 0.0
 
-                for i in 0..<bandCount {
-                    let target = Double(Float(bitPattern: tPtr[i].load(ordering: .relaxed)))
-                    var g = sPtr[i].currentGain
-                    if target == 0.0 && g == 0.0 {
-                        continue
-                    }
-                    g += (target - g) * alpha
-                    if target == 0.0 && g < 1e-6 {
-                        g = 0.0
-                        sPtr[i].currentGain = 0.0
-                        sPtr[i].clearDelays()
-                        continue
-                    }
-                    sPtr[i].currentGain = g
+                if bMix > 1e-4 {
+                    for i in 0..<bandCount {
+                        let target = Double(Float(bitPattern: tPtr[i].load(ordering: .relaxed)))
+                        var g = sPtr[i].currentGain
+                        if target == 0.0 && g == 0.0 {
+                            continue
+                        }
+                        g += (target - g) * alpha
+                        if target == 0.0 && g < 1e-6 {
+                            g = 0.0
+                            sPtr[i].currentGain = 0.0
+                            sPtr[i].clearDelays()
+                            continue
+                        }
+                        sPtr[i].currentGain = g
 
-                    // Independent per-band stereo white noise prevents comb filtering at crossovers.
-                    let xL = Self.nextWhite(&sPtr[i].seedL)
-                    let xR = Self.nextWhite(&sPtr[i].seedR)
-                    let c = cPtr[i]
-                    let yL = sPtr[i].left.process(xL, c)
-                    let yR = sPtr[i].right.process(xR, c)
-                    let weight = g * c.bandScale
-                    sumL += yL * weight
-                    sumR += yR * weight
+                        // Independent per-band stereo white noise prevents comb filtering at crossovers.
+                        let xL = Self.nextWhite(&sPtr[i].seedL)
+                        let xR = Self.nextWhite(&sPtr[i].seedR)
+                        let c = cPtr[i]
+                        let yL = sPtr[i].left.process(xL, c)
+                        let yR = sPtr[i].right.process(xR, c)
+                        let weight = g * c.bandScale * bMix
+                        sumL += yL * weight
+                        sumR += yR * weight
+                    }
+                }
+
+                if kMix > 1e-4 {
+                    let (kL, kR) = self.kerfDSP.renderFrame()
+                    sumL += kL * kMix
+                    sumR += kR * kMix
                 }
 
                 // Linear up to +/-0.85 (0% THD); smooth knee above 0.85 into (-0.98, 0.98).
@@ -646,6 +672,58 @@ final class BrownNoiseEngine {
     }
     private(set) var spectrumLevels: [Float] = [Float](repeating: 0, count: SpectrumAnalyzer.pointCount)
 
+    // MARK: - Hidden Kerf Synth Mode State
+    private(set) var isKerfMode: Bool = false
+    var kerfBlock: [Float] = KerfBlockSculptor.defaultBlock()
+    var kerfTool: KerfSculptTool = .carve
+    var kerfWaveFamily: KerfWaveFamily = .bend {
+        didSet {
+            dspStorage.kerfDSP.setWaveFamily(kerfWaveFamily)
+            flashKerfLCD(kerfWaveFamily.lcdCode)
+        }
+    }
+    var kerfScale: KerfScale = .minorPent {
+        didSet {
+            dspStorage.kerfDSP.setScale(kerfScale)
+            flashKerfLCD(kerfScale.lcdCode)
+        }
+    }
+    var kerfStrike: Float = 0.48 {
+        didSet { dspStorage.kerfDSP.setStrike(kerfStrike) }
+    }
+    var kerfBore: Float = 0.58 {
+        didSet { dspStorage.kerfDSP.setBore(kerfBore) }
+    }
+    var kerfDrift: Float = 0.42 {
+        didSet { dspStorage.kerfDSP.setDrift(kerfDrift) }
+    }
+    var kerfBPM: Float = 112.0 {
+        didSet {
+            let clamped = min(max(kerfBPM, 56), 184)
+            if kerfBPM != clamped { kerfBPM = clamped; return }
+            dspStorage.kerfDSP.setBPM(clamped)
+        }
+    }
+    var kerfSequencerRunning: Bool = true {
+        didSet {
+            dspStorage.kerfDSP.setSequencerRunning(kerfSequencerRunning)
+            flashKerfLCD(kerfSequencerRunning ? "SEq" : "FrEE")
+        }
+    }
+    private(set) var kerfSequence: [UInt8] = KerfDSP.defaultSequenceBytes
+    private(set) var kerfCurrentStep: Int = 0
+    private(set) var kerfStatusFlash: String? = nil
+    var kerfGestureLoopEnabled: Bool = false
+    private(set) var kerfGestureTrail: [KerfGesturePoint] = []
+    private(set) var kerfGestureCursor: (u: Float, v: Float)? = nil
+    private var kerfGesturePlaybackIndex: Int = 0
+    private var kerfTickTask: Task<Void, Never>?
+    private var kerfFlashTask: Task<Void, Never>?
+
+    var allBandsAtMinimum: Bool {
+        bandGains.allSatisfy { $0 <= BrownBandCurve.muteThresholdDB }
+    }
+
     private let dspStorage: DSPStorage
     private let spectrumAnalyzer: SpectrumAnalyzer
     private let audioEngine = AVAudioEngine()
@@ -804,6 +882,184 @@ final class BrownNoiseEngine {
         sleepTask = nil
         sleepDeadline = nil
         remainingSeconds = 0
+    }
+
+    // MARK: - Hidden Kerf Synth Controls
+
+    func enterKerfMode() {
+        guard !isKerfMode else { return }
+        clearSleepTimer()
+        isKerfMode = true
+        dspStorage.kerfDSP.setBlock(kerfBlock)
+        dspStorage.kerfDSP.setSequenceBytes(kerfSequence)
+        dspStorage.kerfDSP.setWaveFamily(kerfWaveFamily)
+        dspStorage.kerfDSP.setScale(kerfScale)
+        dspStorage.kerfDSP.setStrike(kerfStrike)
+        dspStorage.kerfDSP.setBore(kerfBore)
+        dspStorage.kerfDSP.setDrift(kerfDrift)
+        dspStorage.kerfDSP.setBPM(kerfBPM)
+        dspStorage.kerfDSP.setSequencerRunning(kerfSequencerRunning)
+        dspStorage.setKerfEnabled(true)
+        flashKerfLCD("CrF")
+        startKerfUITick()
+        if !isPlaying {
+            start()
+        } else {
+            updateNowPlayingInfo()
+        }
+    }
+
+    func exitKerfMode() {
+        guard isKerfMode else { return }
+        stop(fadeDuration: 0.15)
+        kerfTickTask?.cancel()
+        kerfTickTask = nil
+        kerfFlashTask?.cancel()
+        kerfFlashTask = nil
+        kerfStatusFlash = nil
+        kerfGestureCursor = nil
+        isKerfMode = false
+        dspStorage.setKerfEnabled(false)
+        dspStorage.kerfDSP.resetAudioState()
+        updateNowPlayingInfo()
+    }
+
+    func beginKerfSculptStroke() {
+        if kerfGestureLoopEnabled {
+            kerfGestureTrail.removeAll(keepingCapacity: true)
+            kerfGesturePlaybackIndex = 0
+        }
+    }
+
+    func sculptKerfBlock(u: Float, v: Float, deltaX: Float) {
+        var updated = kerfBlock
+        KerfBlockSculptor.apply(tool: kerfTool, u: u, v: v, deltaX: deltaX, strength: 0.42, to: &updated)
+        kerfBlock = updated
+        dspStorage.kerfDSP.setBlock(updated)
+        kerfGestureCursor = (u: u, v: v)
+        if kerfGestureLoopEnabled && kerfGestureTrail.count < 72 {
+            kerfGestureTrail.append(KerfGesturePoint(u: u, v: v, tool: kerfTool))
+        }
+    }
+
+    func endKerfSculptStroke() {
+        if !kerfGestureLoopEnabled {
+            kerfGestureCursor = nil
+        }
+    }
+
+    func resetKerfBlock() {
+        kerfGestureTrail.removeAll()
+        kerfGestureCursor = nil
+        kerfGesturePlaybackIndex = 0
+        let fresh = KerfBlockSculptor.defaultBlock()
+        kerfBlock = fresh
+        dspStorage.kerfDSP.setBlock(fresh)
+        flashKerfLCD("rSt")
+    }
+
+    func toggleKerfGestureLoop() {
+        kerfGestureLoopEnabled.toggle()
+        if !kerfGestureLoopEnabled {
+            kerfGestureTrail.removeAll()
+            kerfGestureCursor = nil
+            flashKerfLCD("HoLd")
+        } else {
+            flashKerfLCD("Loop")
+        }
+    }
+
+    func toggleKerfPin(step: Int, bit: Int) {
+        guard kerfSequence.indices.contains(step), (0..<8).contains(bit) else { return }
+        kerfSequence[step] ^= UInt8(1 << bit)
+        dspStorage.kerfDSP.setSequenceBytes(kerfSequence)
+    }
+
+    func clearKerfSequence() {
+        kerfSequence = [UInt8](repeating: 0, count: KerfDSP.stepCount)
+        dspStorage.kerfDSP.setSequenceBytes(kerfSequence)
+        flashKerfLCD("CLr")
+    }
+
+    func triggerKerfNote(degree: Int) {
+        if !isPlaying {
+            start()
+        }
+        dspStorage.kerfDSP.triggerPadNote(degree: degree)
+    }
+
+    func cycleKerfScale() {
+        let all = KerfScale.allCases
+        let nextIdx = (kerfScale.rawValue + 1) % all.count
+        kerfScale = all[nextIdx]
+    }
+
+    func randomizeKerfPatch() {
+        // Generate a fresh musical binary pin pattern + organic carved contour
+        var bytes = [UInt8](repeating: 0, count: KerfDSP.stepCount)
+        for s in 0..<KerfDSP.stepCount {
+            if s == 0 || Double.random(in: 0...1) < 0.72 {
+                let deg = UInt8.random(in: 0...7)
+                let oct: UInt8 = Double.random(in: 0...1) < 0.28 ? (1 << 3) : 0
+                let acc: UInt8 = (s % 4 == 0 || Double.random(in: 0...1) < 0.25) ? (1 << 4) : 0
+                let gate: UInt8 = (1 << 5)
+                let morph: UInt8 = Double.random(in: 0...1) < 0.30 ? (1 << 6) : 0
+                let cut: UInt8 = Double.random(in: 0...1) < 0.16 ? (1 << 7) : 0
+                bytes[s] = deg | oct | acc | gate | morph | cut
+            }
+        }
+        kerfSequence = bytes
+        dspStorage.kerfDSP.setSequenceBytes(bytes)
+
+        var block = KerfBlockSculptor.defaultBlock()
+        let tools: [KerfSculptTool] = [.carve, .pull, .pinch, .twist]
+        for _ in 0..<4 {
+            let t = tools.randomElement() ?? .carve
+            KerfBlockSculptor.apply(
+                tool: t,
+                u: Float.random(in: 0.12...0.88),
+                v: Float.random(in: -0.85...0.85),
+                deltaX: Float.random(in: -1...1),
+                strength: 0.65,
+                to: &block
+            )
+        }
+        kerfBlock = block
+        dspStorage.kerfDSP.setBlock(block)
+        flashKerfLCD("rnd")
+    }
+
+    func flashKerfLCD(_ code: String) {
+        kerfFlashTask?.cancel()
+        kerfStatusFlash = code
+        kerfFlashTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            guard let self, !Task.isCancelled else { return }
+            self.kerfStatusFlash = nil
+        }
+    }
+
+    private func startKerfUITick() {
+        kerfTickTask?.cancel()
+        kerfTickTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                guard let self, self.isKerfMode else { return }
+                let step = self.dspStorage.kerfDSP.currentPlayingStep
+                if self.kerfCurrentStep != step {
+                    self.kerfCurrentStep = step
+                }
+                if self.kerfGestureLoopEnabled && !self.kerfGestureTrail.isEmpty && self.isPlaying {
+                    let pt = self.kerfGestureTrail[self.kerfGesturePlaybackIndex % self.kerfGestureTrail.count]
+                    self.kerfGesturePlaybackIndex = (self.kerfGesturePlaybackIndex + 1) % self.kerfGestureTrail.count
+                    var updated = self.kerfBlock
+                    KerfBlockSculptor.apply(tool: pt.tool, u: pt.u, v: pt.v, deltaX: 0.2, strength: 0.16, to: &updated)
+                    self.kerfBlock = updated
+                    self.dspStorage.kerfDSP.setBlock(updated)
+                    self.kerfGestureCursor = (u: pt.u, v: pt.v)
+                }
+                try? await Task.sleep(nanoseconds: 33_000_000) // ~30 fps
+            }
+        }
     }
 
     private func finishSleepTimer() {
@@ -1003,7 +1259,7 @@ final class BrownNoiseEngine {
 
     private func updateNowPlayingInfo() {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
-            MPMediaItemPropertyTitle: "Brown Noise",
+            MPMediaItemPropertyTitle: isKerfMode ? "Kerf Synth" : "Brown Noise",
             MPMediaItemPropertyArtist: "BrownBlaster",
             MPNowPlayingInfoPropertyIsLiveStream: true,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0
