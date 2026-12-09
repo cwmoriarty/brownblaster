@@ -76,7 +76,8 @@ Initial Android release of BrownBlaster: real-time 48 kHz stereo brown noise syn
    - Health apps: **My app does not have any health features** (general ambient audio / sound synthesizer)
 8. **Advertising ID**: **No** (app does not use Ad ID).
 9. **Foreground service permissions (`FOREGROUND_SERVICE_MEDIA_PLAYBACK`)**:
-   - Upload `android/play-assets/foreground_service_demo.mp4` to Google Drive (link sharing: "Anyone with the link can view") or unlisted YouTube, and paste the link into the Play Console form.
+   - Hosted demo video URL (unlisted, playable in browser): `https://brownblaster.app/fgs-demo.html`
+   - Direct MP4 URL: `https://brownblaster.app/assets/foreground_service_demo.mp4`
    - Justification text:
      > BrownBlaster generates continuous real-time stereo brown noise for sleep and focus. It runs a `mediaPlayback` foreground service while playback is active so audio continues reliably when the screen locks or the user switches apps, showing a persistent media notification with Play/Pause controls.
 
