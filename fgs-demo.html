@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="light dark">
+  <title>BrownBlaster — Media Playback Foreground Service Demo</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg-light: #fafaf7;
+      --bg-dark: #111315;
+      --text-light: #18181b;
+      --text-dark: #f1f3f5;
+      --muted-light: #52525b;
+      --muted-dark: #a1a1aa;
+      --accent-light: #2d6a4f;
+      --accent-dark: #74c69d;
+      --border-light: #e4e4e7;
+      --border-dark: #27272a;
+
+      --bg: light-dark(var(--bg-light), var(--bg-dark));
+      --text: light-dark(var(--text-light), var(--text-dark));
+      --muted: light-dark(var(--muted-light), var(--muted-dark));
+      --accent: light-dark(var(--accent-light), var(--accent-dark));
+      --border: light-dark(var(--border-light), var(--border-dark));
+      accent-color: var(--accent);
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.55;
+    }
+
+    main {
+      max-width: 36rem;
+      margin: 0 auto;
+      padding: 2.5rem 1.25rem 3.5rem;
+    }
+
+    h1 {
+      font-size: 1.45rem;
+      margin: 0 0 0.5rem;
+    }
+
+    p {
+      color: var(--muted);
+      margin: 0 0 1.25rem;
+    }
+
+    video {
+      display: block;
+      width: 100%;
+      max-width: 22rem;
+      margin: 0 auto 1.5rem;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: #000;
+    }
+
+    a {
+      color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>BrownBlaster — Media Playback Foreground Service Demo</h1>
+    <p>
+      Demonstrates <code>FOREGROUND_SERVICE_MEDIA_PLAYBACK</code> on Android: starting stereo brown noise synthesis,
+      returning to the Home screen while playback continues in the background, viewing the persistent media notification
+      with Play/Pause controls, and returning to the app.
+    </p>
+    <video controls playsinline preload="metadata">
+      <source src="assets/foreground_service_demo.mp4" type="video/mp4">
+      Your browser does not support embedded video. <a href="assets/foreground_service_demo.mp4">Download MP4</a>.
+    </video>
+    <p><a href="assets/foreground_service_demo.mp4">Direct MP4 link</a> · <a href="/">BrownBlaster</a></p>
+  </main>
+</body>
+</html>
