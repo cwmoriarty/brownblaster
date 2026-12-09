@@ -1,0 +1,141 @@
+package com.cwmoriarty.brownblaster
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.cwmoriarty.brownblaster.audio.AppThemeMode
+import com.cwmoriarty.brownblaster.ui.BraunTheme
+import com.cwmoriarty.brownblaster.ui.BrownBlasterScreen
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        val engine = (application as BrownBlasterApplication).engine
+
+        setContent {
+            val uiState by engine.uiState.collectAsStateWithLifecycle()
+            val routeState by engine.router.routeState.collectAsStateWithLifecycle()
+            val castState by engine.castProvider.state.collectAsStateWithLifecycle()
+
+            val systemDark = isSystemInDarkTheme()
+            val darkTheme = when (uiState.themeMode) {
+                AppThemeMode.SYSTEM -> systemDark
+                AppThemeMode.DARK -> true
+                AppThemeMode.LIGHT -> false
+            }
+
+            val config = LocalConfiguration.current
+            val isCompactLandscape = config.screenHeightDp < 500 && config.screenWidthDp > config.screenHeightDp
+            val context = LocalContext.current
+            var requestedNotifOnce by remember { mutableStateOf(false) }
+
+            val notificationPermLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission(),
+            ) { /* Playback proceeds regardless of notification permission */ }
+
+            // Sync edge-to-edge status/navigation bar icon contrast & compact landscape status bar visibility
+            LaunchedEffect(darkTheme, isCompactLandscape) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (darkTheme) {
+                        SystemBarStyle.dark(Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                    },
+                    navigationBarStyle = if (darkTheme) {
+                        SystemBarStyle.dark(Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                    },
+                )
+
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                controller.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (isCompactLandscape) {
+                    controller.hide(WindowInsetsCompat.Type.statusBars())
+                } else {
+                    controller.show(WindowInsetsCompat.Type.statusBars())
+                }
+            }
+
+            // Pause FFT spectrum monitoring while backgrounded, and resume on return if active
+            var spectrumRequested by remember { mutableStateOf(false) }
+            val lifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    when (event) {
+                        Lifecycle.Event.ON_STOP -> engine.setSpectrumMonitoring(false)
+                        Lifecycle.Event.ON_START -> if (spectrumRequested) engine.setSpectrumMonitoring(true)
+                        else -> Unit
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose {
+                    lifecycleOwner.lifecycle.removeObserver(observer)
+                }
+            }
+
+            BraunTheme(darkTheme = darkTheme) {
+                BrownBlasterScreen(
+                    uiState = uiState,
+                    routeState = routeState,
+                    castState = castState,
+                    onTogglePlayback = {
+                        if (!uiState.isPlaying && !requestedNotifOnce && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            requestedNotifOnce = true
+                            val granted = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.POST_NOTIFICATIONS,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (!granted) {
+                                notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        }
+                        engine.togglePlayback()
+                    },
+                    onSetBandGain = engine::setBandGain,
+                    onSetVolume = engine::setVolume,
+                    onAddSleepMinutes = engine::addSleepMinutes,
+                    onClearSleepTimer = engine::clearSleepTimer,
+                    onCycleThemeMode = engine::cycleThemeMode,
+                    onSpectrumModeChanged = { enabled ->
+                        spectrumRequested = enabled
+                        engine.setSpectrumMonitoring(enabled)
+                    },
+                    onRefreshRoutes = engine.router::refreshRoute,
+                    onOpenSystemAudioPicker = { engine.router.openSystemAudioOutputPicker(context) },
+                    onStartCastDiscovery = engine.castProvider::startDiscovery,
+                    onConnectCast = engine.castProvider::connect,
+                    onDisconnectCast = engine.castProvider::disconnect,
+                )
+            }
+        }
+    }
+}
