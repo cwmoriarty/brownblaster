@@ -14,7 +14,7 @@ import kotlin.math.sin
 import kotlin.math.tan
 import kotlin.math.tanh
 
-// MARK: - Sequencer Pattern Library (8 Bach + 16 IDM/Techno + 27 VGM/Atari + 16 PC + 9 TV = 76)
+// MARK: - Sequencer Pattern Library (32 Bach BWV + 16 IDM/Techno + 27 VGM/Atari + 16 PC + 9 TV = 100)
 
 enum class KerfPatternCategory(val label: String) {
     BACH("BACH"),
@@ -38,7 +38,7 @@ enum class KerfPatternPreset(
     val shortLabel: String,
     val defaultBpm: Float,
 ) {
-    // 8 Bach Fugues
+    // 32 Johann Sebastian Bach BWV Melodies
     BACH_C_MINOR_FUGUE(KerfPatternCategory.BACH, "Bach · C Min Fugue", "BWV 847", 94f),
     BACH_LITTLE_G_MINOR(KerfPatternCategory.BACH, "Bach · Little G Min", "BWV 578", 102f),
     BACH_D_MINOR_TOCCATA(KerfPatternCategory.BACH, "Bach · D Min Fugue", "BWV 565", 112f),
@@ -47,6 +47,30 @@ enum class KerfPatternPreset(
     BACH_G_MINOR_WTC(KerfPatternCategory.BACH, "Bach · G Min BWV 861", "BWV 861", 84f),
     BACH_ART_OF_FUGUE(KerfPatternCategory.BACH, "Bach · Art of Fugue", "BWV 1080", 82f),
     BACH_E_MINOR_FUGUE(KerfPatternCategory.BACH, "Bach · E Min BWV 855", "BWV 855", 108f),
+    BACH_CELLO_SUITE_1(KerfPatternCategory.BACH, "Bach · Cello Suite 1", "BWV 1007", 92f),
+    BACH_BADINERIE(KerfPatternCategory.BACH, "Bach · Badinerie", "BWV 1067", 128f),
+    BACH_AIR_G_STRING(KerfPatternCategory.BACH, "Bach · Air on G String", "BWV 1068", 72f),
+    BACH_JESU_JOY(KerfPatternCategory.BACH, "Bach · Jesu, Joy", "BWV 147", 96f),
+    BACH_GOLDBERG_ARIA(KerfPatternCategory.BACH, "Bach · Goldberg Aria", "BWV 988", 76f),
+    BACH_INVENTION_1(KerfPatternCategory.BACH, "Bach · Inv. 1 C Maj", "BWV 772", 104f),
+    BACH_INVENTION_4(KerfPatternCategory.BACH, "Bach · Inv. 4 D Min", "BWV 775", 116f),
+    BACH_INVENTION_8(KerfPatternCategory.BACH, "Bach · Inv. 8 F Maj", "BWV 779", 118f),
+    BACH_WTC1_D_MINOR(KerfPatternCategory.BACH, "Bach · D Min BWV 851", "BWV 851", 112f),
+    BACH_WTC1_F_MINOR(KerfPatternCategory.BACH, "Bach · F Min BWV 857", "BWV 857", 78f),
+    BACH_WTC1_BB_MINOR(KerfPatternCategory.BACH, "Bach · Bb Min BWV 867", "BWV 867", 74f),
+    BACH_WTC2_C_MINOR(KerfPatternCategory.BACH, "Bach · C Min BWV 871", "BWV 871", 92f),
+    BACH_WTC2_F_MINOR(KerfPatternCategory.BACH, "Bach · F Min BWV 881", "BWV 881", 106f),
+    BACH_CHACONNE(KerfPatternCategory.BACH, "Bach · Chaconne D Min", "BWV 1004", 84f),
+    BACH_PARTITA3_PRELUDIO(KerfPatternCategory.BACH, "Bach · Partita 3 E Maj", "BWV 1006", 126f),
+    BACH_DOUBLE_VIOLIN(KerfPatternCategory.BACH, "Bach · Double Violin", "BWV 1043", 114f),
+    BACH_BRANDENBURG_3(KerfPatternCategory.BACH, "Bach · Brandenburg 3", "BWV 1048", 116f),
+    BACH_BRANDENBURG_5(KerfPatternCategory.BACH, "Bach · Brandenburg 5", "BWV 1050", 120f),
+    BACH_HARPSICHORD_D_MIN(KerfPatternCategory.BACH, "Bach · Concerto D Min", "BWV 1052", 118f),
+    BACH_MUSICAL_OFFERING(KerfPatternCategory.BACH, "Bach · Musical Offering", "BWV 1079", 78f),
+    BACH_PASSACAGLIA(KerfPatternCategory.BACH, "Bach · Passacaglia C Min", "BWV 582", 86f),
+    BACH_GREAT_G_MINOR(KerfPatternCategory.BACH, "Bach · Great G Min", "BWV 542", 110f),
+    BACH_ICH_RUF_ZU_DIR(KerfPatternCategory.BACH, "Bach · Ich ruf zu dir", "BWV 639", 74f),
+    BACH_MINUET_G(KerfPatternCategory.BACH, "Bach · Minuet in G", "BWV 114", 108f),
 
     // 16 Classic IDM & Techno Melodies (Aphex Twin, Kraftwerk, Zombie Nation, BoC, Techno Classics)
     APHEX_AVRIL(KerfPatternCategory.IDM, "IDM · Avril 14th", "AVRIL", 78f),
@@ -128,11 +152,11 @@ enum class KerfPatternPreset(
 
     val lcdCode: String
         get() = when (category) {
-            KerfPatternCategory.BACH -> "bCH${ordinal + 1}"
-            KerfPatternCategory.IDM -> String.format(Locale.US, "I-%02d", ordinal - 7)
-            KerfPatternCategory.GAMES -> String.format(Locale.US, "G-%02d", ordinal - 23)
-            KerfPatternCategory.PC -> String.format(Locale.US, "P-%02d", ordinal - 50)
-            KerfPatternCategory.TV -> String.format(Locale.US, "t-%02d", ordinal - 66)
+            KerfPatternCategory.BACH -> String.format(Locale.US, "b-%02d", ordinal + 1)
+            KerfPatternCategory.IDM -> String.format(Locale.US, "I-%02d", ordinal - 31)
+            KerfPatternCategory.GAMES -> String.format(Locale.US, "G-%02d", ordinal - 47)
+            KerfPatternCategory.PC -> String.format(Locale.US, "P-%02d", ordinal - 74)
+            KerfPatternCategory.TV -> String.format(Locale.US, "t-%02d", ordinal - 90)
         }
 
     val pitchClasses: Set<Int> by lazy {
@@ -201,6 +225,174 @@ enum class KerfPatternPreset(
                     67, 71, 76, 75, 76, 72, 71, 69, 67, 66, 64, 63, 64, 66, 67, 64),
                 listOf(40, null, null, null, 47, null, null, null, 45, null, 43, null, 47, null, 40, null,
                     52, null, 48, null, 47, null, 45, null, 43, null, 47, null, 40, null, 47, null),
+            )
+
+            BACH_CELLO_SUITE_1 -> makeSteps(
+                listOf(55, 62, 71, 69, 71, 62, 71, 62, 55, 64, 72, 71, 72, 64, 72, 64,
+                    55, 66, 72, 71, 72, 66, 72, 66, 55, 67, 71, 69, 71, 67, 71, 67),
+                listOf(43, null, null, null, null, null, null, null, 43, null, null, null, null, null, null, null,
+                    43, null, null, null, null, null, null, null, 43, null, null, null, 50, null, 43, null),
+            )
+
+            BACH_BADINERIE -> makeSteps(
+                listOf(71, 74, 71, 66, 71, 66, 62, 66, 59, null, 62, 66, 71, 66, 71, 74,
+                    73, 71, 73, 69, 71, 69, 67, 66, 67, 66, 64, 62, 61, 66, 59, null),
+                listOf(47, null, 54, null, 47, null, 54, null, 47, null, 50, null, 54, null, 47, null,
+                    49, null, 54, null, 47, null, 52, null, 43, null, 42, null, 49, null, 47, null),
+            )
+
+            BACH_AIR_G_STRING -> makeSteps(
+                listOf(78, null, null, null, 76, 74, 73, 71, 69, null, 71, 73, 74, null, 71, 69,
+                    67, null, 66, 64, 66, null, 69, 71, 73, null, 74, 76, 74, null, null, null),
+                listOf(50, null, 38, null, 49, null, 37, null, 47, null, 35, null, 45, null, 33, null,
+                    43, null, 31, null, 44, null, 32, null, 45, null, 33, null, 50, null, 38, null),
+            )
+
+            BACH_JESU_JOY -> makeSteps(
+                listOf(67, 69, 71, 74, 72, 72, 76, 74, 74, 79, 78, 79, 74, 71, 67, 69,
+                    71, 72, 74, 76, 74, 72, 71, 69, 71, 67, 66, 67, 69, 74, 71, 67),
+                listOf(43, null, null, 47, null, null, 48, null, null, 50, null, null, 47, null, 43, null,
+                    47, null, null, 48, null, null, 50, null, 43, null, 50, null, 50, null, 43, null),
+            )
+
+            BACH_GOLDBERG_ARIA -> makeSteps(
+                listOf(79, null, 79, null, 81, 79, 78, 76, 74, null, 71, null, 72, 74, 76, 74,
+                    72, null, 71, 69, 67, null, 66, 67, 69, null, 71, 69, 67, null, null, null),
+                listOf(55, null, null, null, 54, null, null, null, 52, null, null, null, 50, null, null, null,
+                    47, null, null, null, 48, null, null, null, 50, null, 38, null, 43, null, null, null),
+            )
+
+            BACH_INVENTION_1 -> makeSteps(
+                listOf(null, 60, 62, 64, 65, 62, 64, 60, 67, 72, 71, 72, 74, 67, 69, 71,
+                    72, 69, 71, 67, 74, 76, 74, 72, 71, 69, 67, 65, 64, 62, 60, null),
+                listOf(null, null, null, null, null, null, null, null, null, 48, 50, 52, 53, 50, 52, 48,
+                    55, 60, 59, 60, 62, 55, 57, 59, 60, 53, 55, 50, 48, null, 48, null),
+            )
+
+            BACH_INVENTION_4 -> makeSteps(
+                listOf(62, 64, 65, 67, 69, 70, 61, 70, 69, 67, 65, 64, 65, 69, 74, 69,
+                    70, 69, 67, 65, 64, 67, 72, 67, 69, 67, 65, 64, 62, 61, 62, null),
+                listOf(38, null, null, null, 45, null, 37, null, 38, null, 41, null, 50, 52, 53, 55,
+                    57, 58, 49, 58, 57, 55, 53, 52, 53, 50, 45, 49, 50, null, 38, null),
+            )
+
+            BACH_INVENTION_8 -> makeSteps(
+                listOf(null, 65, 69, 65, 72, 65, 77, 76, 74, 72, 70, 69, 67, 65, 67, 69,
+                    70, 67, 72, 70, 69, 67, 65, 64, 65, 69, 72, 77, 72, 69, 65, null),
+                listOf(null, null, null, null, null, 53, 57, 53, 60, 53, 65, 64, 62, 60, 58, 57,
+                    55, 53, 55, 57, 58, 55, 60, 52, 53, null, 48, null, 41, null, 41, null),
+            )
+
+            BACH_WTC1_D_MINOR -> makeSteps(
+                listOf(62, 65, 69, 74, 70, 69, 67, 65, 64, 67, 70, 73, 70, 69, 67, 64,
+                    65, 69, 74, 77, 76, 74, 73, 74, 70, 69, 67, 65, 64, 61, 62, null),
+                listOf(38, null, 50, null, 38, null, 50, null, 45, null, 52, null, 45, null, 49, null,
+                    50, null, 46, null, 43, null, 45, null, 46, null, 43, null, 45, null, 38, null),
+            )
+
+            BACH_WTC1_F_MINOR -> makeSteps(
+                listOf(65, null, 64, null, 65, null, 61, null, 60, null, 59, null, 60, null, 67, null,
+                    68, null, 67, 65, 64, null, 65, 67, 68, 67, 65, 63, 62, 60, 65, null),
+                listOf(41, null, null, null, 41, null, 49, null, 48, null, 47, null, 48, null, 43, null,
+                    44, null, 41, null, 48, null, 41, null, 46, null, 44, null, 43, 48, 41, null),
+            )
+
+            BACH_WTC1_BB_MINOR -> makeSteps(
+                listOf(70, null, null, null, 65, null, 66, null, 65, 63, 61, 60, 58, null, 57, null,
+                    58, 60, 61, 63, 65, null, 66, 65, 63, 61, 60, 58, 60, 65, 58, null),
+                listOf(46, null, null, null, 41, null, 42, null, 46, null, 49, null, 46, null, 45, null,
+                    46, null, 49, null, 41, null, 42, null, 49, null, 41, null, 45, null, 46, null),
+            )
+
+            BACH_WTC2_C_MINOR -> makeSteps(
+                listOf(60, 59, 60, 67, 68, 67, 65, 63, 62, 60, 62, 65, 63, 62, 60, null,
+                    72, 71, 72, 75, 74, 72, 71, 72, 68, 67, 65, 63, 62, 59, 60, null),
+                listOf(48, null, null, null, 44, null, 41, null, 43, null, 47, null, 48, 47, 48, 55,
+                    56, 55, 53, 51, 50, 48, 50, 43, 44, null, 41, null, 43, null, 48, null),
+            )
+
+            BACH_WTC2_F_MINOR -> makeSteps(
+                listOf(null, 60, 65, 68, 67, 65, 64, 65, 60, null, 61, 60, 58, 56, 55, 53,
+                    60, 65, 68, 72, 70, 68, 67, 65, 64, 67, 72, 70, 68, 67, 65, null),
+                listOf(41, null, 48, null, 44, null, 48, null, 41, null, 49, null, 46, null, 48, null,
+                    41, null, 44, null, 46, null, 48, null, 48, null, 43, null, 48, null, 41, null),
+            )
+
+            BACH_CHACONNE -> makeSteps(
+                listOf(62, null, 69, 65, 64, null, 67, 64, 65, null, 70, 69, 67, 65, 64, 61,
+                    62, 65, 69, 74, 73, 74, 70, 69, 67, 65, 64, 67, 65, 64, 62, null),
+                listOf(38, null, null, null, 49, null, null, null, 50, null, null, null, 46, null, null, null,
+                    43, null, null, null, 45, null, null, null, 46, null, 43, null, 45, null, 38, null),
+            )
+
+            BACH_PARTITA3_PRELUDIO -> makeSteps(
+                listOf(76, 75, 76, 71, 68, 71, 76, 75, 76, 71, 68, 71, 76, 78, 80, 81,
+                    83, 81, 80, 78, 76, 75, 73, 71, 73, 75, 76, 78, 76, 71, 68, 76),
+                listOf(40, null, null, null, 47, null, 40, null, null, null, 47, null, 40, null, 44, null,
+                    47, null, 44, null, 40, null, 49, null, 45, null, 47, null, 40, null, 47, null),
+            )
+
+            BACH_DOUBLE_VIOLIN -> makeSteps(
+                listOf(62, 64, 65, 67, 69, 65, 62, 70, 69, 67, 65, 64, 62, 69, 74, 69,
+                    72, 70, 69, 67, 65, 67, 69, 65, 67, 65, 64, 62, 61, 64, 62, null),
+                listOf(38, null, 45, null, 50, null, 46, null, 45, null, 43, null, 50, 52, 53, 55,
+                    57, 53, 50, 58, 57, 55, 53, 52, 50, null, 45, null, 45, null, 38, null),
+            )
+
+            BACH_BRANDENBURG_3 -> makeSteps(
+                listOf(67, 66, 67, 62, 67, 66, 67, 62, 67, 69, 71, 69, 67, 66, 67, 69,
+                    71, 72, 74, 72, 71, 69, 67, 69, 71, 67, 74, 71, 69, 66, 67, null),
+                listOf(43, null, 43, 50, 43, null, 43, 50, 43, null, 47, null, 48, null, 50, null,
+                    43, null, 47, null, 48, null, 50, null, 43, null, 47, null, 50, null, 43, null),
+            )
+
+            BACH_BRANDENBURG_5 -> makeSteps(
+                listOf(62, 66, 69, 74, 73, 71, 69, 67, 66, 69, 74, 78, 76, 74, 73, 71,
+                    69, 73, 76, 81, 79, 78, 76, 74, 73, 74, 76, 73, 74, 69, 66, 62),
+                listOf(38, null, 45, null, 50, null, 45, null, 38, null, 42, null, 47, null, 43, null,
+                    45, null, 49, null, 43, null, 42, null, 45, null, 45, null, 38, null, 38, null),
+            )
+
+            BACH_HARPSICHORD_D_MIN -> makeSteps(
+                listOf(62, 64, 65, 67, 69, 65, 62, 61, 64, 67, 70, 69, 67, 65, 64, 62,
+                    69, 70, 74, 70, 69, 67, 65, 64, 65, 69, 74, 70, 69, 61, 62, null),
+                listOf(38, 40, 41, 43, 45, 41, 38, 37, 40, 43, 46, 45, 43, 41, 40, 38,
+                    45, null, 46, null, 43, null, 41, null, 38, null, 46, null, 45, null, 38, null),
+            )
+
+            BACH_MUSICAL_OFFERING -> makeSteps(
+                listOf(60, null, 63, null, 67, null, 68, null, 59, null, null, null, 67, null, 66, null,
+                    65, null, 64, null, 63, null, 62, 61, 60, null, 59, null, 60, 62, 60, null),
+                listOf(48, null, null, null, 51, null, 44, null, 43, null, null, null, 48, null, 46, null,
+                    44, null, 43, null, 41, null, 43, null, 44, null, 43, null, 48, null, 48, null),
+            )
+
+            BACH_PASSACAGLIA -> makeSteps(
+                listOf(67, null, 72, null, 74, 75, 72, null, 74, null, 75, 74, 72, 71, 72, null,
+                    75, null, 74, 72, 70, null, 68, 67, 65, null, 63, 62, 60, 59, 60, null),
+                listOf(43, null, 48, null, 50, null, 51, null, 53, null, 55, null, 56, null, 53, null,
+                    55, null, 48, null, 50, null, 43, null, 48, null, 41, null, 43, null, 36, null),
+            )
+
+            BACH_GREAT_G_MINOR -> makeSteps(
+                listOf(62, 67, 70, 69, 67, 66, 67, 62, 63, 62, 60, 58, 57, 62, 66, 69,
+                    70, 69, 67, 65, 63, 67, 70, 74, 72, 70, 69, 67, 66, 69, 67, null),
+                listOf(43, null, 46, null, 50, null, 43, null, 48, null, 43, null, 50, null, 38, null,
+                    43, null, 46, null, 48, null, 43, null, 48, null, 50, null, 38, null, 43, null),
+            )
+
+            BACH_ICH_RUF_ZU_DIR -> makeSteps(
+                listOf(72, null, 68, null, 67, null, 65, null, 64, null, 65, 67, 68, null, 70, null,
+                    68, null, 67, 65, 67, null, 65, 63, 61, null, 60, null, 65, null, null, null),
+                listOf(41, 41, 41, 41, 44, 44, 41, 41, 48, 48, 41, 41, 44, 44, 46, 46,
+                    44, 44, 46, 46, 48, 48, 44, 44, 49, 49, 48, 48, 41, 41, 41, null),
+            )
+
+            BACH_MINUET_G -> makeSteps(
+                listOf(74, null, 67, 69, 71, 72, 74, null, 67, null, 67, null, 76, null, 72, 74,
+                    76, 78, 79, null, 67, null, 67, null, 72, null, 74, 72, 71, 69, 67, null),
+                listOf(43, null, null, null, 47, null, 50, null, 47, null, 43, null, 48, null, null, null,
+                    52, null, 43, null, 47, null, 50, null, 48, null, 50, null, 47, 50, 43, null),
             )
 
             // 5 Classic IDM (Aphex Twin)

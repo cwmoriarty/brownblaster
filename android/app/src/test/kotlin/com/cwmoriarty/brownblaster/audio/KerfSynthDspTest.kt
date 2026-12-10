@@ -71,10 +71,15 @@ class KerfSynthDspTest {
     }
 
     @Test
-    fun all76PatternsAll16PlaitsEnginesDecaySweepAndReorderedEightFxProduceBalancedFiniteAudio() {
+    fun all100PatternsAll16PlaitsEnginesDecaySweepAndReorderedEightFxProduceBalancedFiniteAudio() {
         val all = KerfPatternPreset.entries
-        assertEquals("Expected 76 total patterns", 76, all.size)
-        assertEquals("Expected 8 Bach fugues", 8, KerfPatternPreset.presetsIn(KerfPatternCategory.BACH).size)
+        val bach = KerfPatternPreset.presetsIn(KerfPatternCategory.BACH)
+        assertEquals("Expected 100 total patterns", 100, all.size)
+        assertEquals("Expected 32 BWV melodies", 32, bach.size)
+        assertEquals("Expected 32 unique BWV labels", 32, bach.map { it.shortLabel }.toSet().size)
+        for (b in bach) {
+            assertTrue("Expected BWV label in BACH, got ${b.shortLabel}", b.shortLabel.startsWith("BWV "))
+        }
         assertEquals("Expected 16 IDM·TEC patterns", 16, KerfPatternPreset.presetsIn(KerfPatternCategory.IDM).size)
         assertEquals("Expected 27 VGM/Atari patterns", 27, KerfPatternPreset.presetsIn(KerfPatternCategory.GAMES).size)
         assertEquals("Expected 16 PC patterns", 16, KerfPatternPreset.presetsIn(KerfPatternCategory.PC).size)
@@ -93,7 +98,7 @@ class KerfSynthDspTest {
         for (pc in listOf("DOOM", "KEEN 4", "DUKE 3D", "WOLF 3D", "ROTT", "RAPTOR", "COSMO", "CRYSTAL", "L. NINJA", "COMMANDO", "MONTY64", "GIANA64", "TURRICAN", "INTL KAR")) {
             assertTrue("Missing PC/Apogee/C64 melody: $pc", pc in pcLabels)
         }
-        assertEquals("All 76 LCD codes must be unique", all.size, all.map { it.lcdCode }.toSet().size)
+        assertEquals("All 100 LCD codes must be unique", all.size, all.map { it.lcdCode }.toSet().size)
 
         val forbidden = listOf("Seinfeld", "Thrones", "Office")
         for (preset in all) {

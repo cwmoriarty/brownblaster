@@ -238,6 +238,9 @@ class BrownBlasterUiTest {
         composeRule.onNodeWithText("BACH").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("BWV 847").assertIsDisplayed()
+        composeRule.onNodeWithText("BWV 1007").assertExists()
+        composeRule.onNodeWithText("BWV 1067").assertExists()
+        composeRule.onNodeWithText("BWV 114").assertExists()
 
         // Switch to IDM·TEC -> verify Kraftwerk & Zombie Nation 64-step melodies
         composeRule.onNodeWithText("IDM·TEC").performClick()

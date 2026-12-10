@@ -3,7 +3,7 @@ import Synchronization
 
 // All real-time audio types opt out of the module's default MainActor isolation.
 
-// MARK: - Sequencer Pattern Library (8 Bach + 16 IDM/Techno + 27 VGM/Atari + 16 PC + 9 TV = 76)
+// MARK: - Sequencer Pattern Library (32 Bach BWV + 16 IDM/Techno + 27 VGM/Atari + 16 PC + 9 TV = 100)
 
 nonisolated enum KerfPatternCategory: Int, CaseIterable, Identifiable, Sendable {
     case bach = 0
@@ -48,7 +48,7 @@ nonisolated struct KerfMelodyStep: Sendable {
 }
 
 nonisolated enum KerfPatternPreset: Int, CaseIterable, Identifiable, Sendable {
-    // 8 Bach Fugues
+    // 32 Johann Sebastian Bach BWV Melodies
     case bachCMinorFugue = 0
     case bachLittleGMinor = 1
     case bachDMinorToccata = 2
@@ -57,91 +57,115 @@ nonisolated enum KerfPatternPreset: Int, CaseIterable, Identifiable, Sendable {
     case bachGMinorWtc = 5
     case bachArtOfFugue = 6
     case bachEMinorFugue = 7
+    case bachCelloSuite1 = 8
+    case bachBadinerie = 9
+    case bachAirGString = 10
+    case bachJesuJoy = 11
+    case bachGoldbergAria = 12
+    case bachInvention1 = 13
+    case bachInvention4 = 14
+    case bachInvention8 = 15
+    case bachWtc1DMinor = 16
+    case bachWtc1FMinor = 17
+    case bachWtc1BbMinor = 18
+    case bachWtc2CMinor = 19
+    case bachWtc2FMinor = 20
+    case bachChaconne = 21
+    case bachPartita3Preludio = 22
+    case bachDoubleViolin = 23
+    case bachBrandenburg3 = 24
+    case bachBrandenburg5 = 25
+    case bachHarpsichordDMin = 26
+    case bachMusicalOffering = 27
+    case bachPassacaglia = 28
+    case bachGreatGMinor = 29
+    case bachIchRufZuDir = 30
+    case bachMinuetG = 31
 
     // 16 Classic IDM & Techno Melodies (Aphex Twin, Kraftwerk, Zombie Nation, BoC, Techno Classics)
-    case aphexAvril = 8
-    case aphexXtal = 9
-    case aphexAlberto = 10
-    case aphexFlim = 11
-    case aphexHeliosphan = 12
-    case kraftwerkModel = 13
-    case kraftwerkComputerLove = 14
-    case kraftwerkTransEurope = 15
-    case kraftwerkTourDeFrance = 16
-    case zombieNationKernkraft = 17
-    case bocRoygbiv = 18
-    case newOrderBlueMonday = 19
-    case moroderIFeelLove = 20
-    case orbitalHalcyon = 21
-    case underworldBornSlippy = 22
-    case daftPunkDaFunk = 23
+    case aphexAvril = 32
+    case aphexXtal = 33
+    case aphexAlberto = 34
+    case aphexFlim = 35
+    case aphexHeliosphan = 36
+    case kraftwerkModel = 37
+    case kraftwerkComputerLove = 38
+    case kraftwerkTransEurope = 39
+    case kraftwerkTourDeFrance = 40
+    case zombieNationKernkraft = 41
+    case bocRoygbiv = 42
+    case newOrderBlueMonday = 43
+    case moroderIFeelLove = 44
+    case orbitalHalcyon = 45
+    case underworldBornSlippy = 46
+    case daftPunkDaFunk = 47
 
     // 27 Classic Video Game & Atari Melodies (VGM)
-    case gameMarioOverworld = 24
-    case gameAtariPitfall2 = 25
-    case gameAtariFrogger = 26
-    case gameAtariMoonPatrol = 27
-    case gameAtariDigDug = 28
-    case gameAtariPaperboy = 29
-    case gameAtariMarbleMadness = 30
-    case gameAtariGauntlet = 31
-    case gameAtariPolePosition = 32
-    case gameMarioUnderground = 33
-    case gameZeldaOverworld = 34
-    case gameZeldaLostWoods = 35
-    case gameTetris = 36
-    case gamePacMan = 37
-    case gameSonicGreenHill = 38
-    case gameMetroidBrinstar = 39
-    case gameCastlevania = 40
-    case gameMegaManWily = 41
-    case gameFinalFantasy = 42
-    case gameChronoTrigger = 43
-    case gameLavenderTown = 44
-    case gameMinecraftSweden = 45
-    case gameMortalKombat = 46
-    case gameGuileTheme = 47
-    case gameHaloChant = 48
-    case gameMegalovania = 49
-    case gameKirbyGreens = 50
+    case gameMarioOverworld = 48
+    case gameAtariPitfall2 = 49
+    case gameAtariFrogger = 50
+    case gameAtariMoonPatrol = 51
+    case gameAtariDigDug = 52
+    case gameAtariPaperboy = 53
+    case gameAtariMarbleMadness = 54
+    case gameAtariGauntlet = 55
+    case gameAtariPolePosition = 56
+    case gameMarioUnderground = 57
+    case gameZeldaOverworld = 58
+    case gameZeldaLostWoods = 59
+    case gameTetris = 60
+    case gamePacMan = 61
+    case gameSonicGreenHill = 62
+    case gameMetroidBrinstar = 63
+    case gameCastlevania = 64
+    case gameMegaManWily = 65
+    case gameFinalFantasy = 66
+    case gameChronoTrigger = 67
+    case gameLavenderTown = 68
+    case gameMinecraftSweden = 69
+    case gameMortalKombat = 70
+    case gameGuileTheme = 71
+    case gameHaloChant = 72
+    case gameMegalovania = 73
+    case gameKirbyGreens = 74
 
     // 16 Classic PC, Apogee / DOS & Commodore 64 Melodies (PC)
-    case pcDoomE1M1 = 51
-    case pcKeen4Shadowlands = 52
-    case pcDukeNukemGrabbag = 53
-    case pcWolfenstein3D = 54
-    case pcRiseOfTheTriad = 55
-    case pcRaptorApogee = 56
-    case pcCosmoApogee = 57
-    case pcCrystalCavesApogee = 58
-    case pcJazzJackrabbit = 59
-    case pcMonkeyIsland = 60
-    case pcLastNinja2C64 = 61
-    case pcCommandoC64 = 62
-    case pcMontyOnTheRunC64 = 63
-    case pcGianaSistersC64 = 64
-    case pcTurrican2C64 = 65
-    case pcIntlKarateC64 = 66
+    case pcDoomE1M1 = 75
+    case pcKeen4Shadowlands = 76
+    case pcDukeNukemGrabbag = 77
+    case pcWolfenstein3D = 78
+    case pcRiseOfTheTriad = 79
+    case pcRaptorApogee = 80
+    case pcCosmoApogee = 81
+    case pcCrystalCavesApogee = 82
+    case pcJazzJackrabbit = 83
+    case pcMonkeyIsland = 84
+    case pcLastNinja2C64 = 85
+    case pcCommandoC64 = 86
+    case pcMontyOnTheRunC64 = 87
+    case pcGianaSistersC64 = 88
+    case pcTurrican2C64 = 89
+    case pcIntlKarateC64 = 90
 
     // 9 Classic TV Show Melodies
-    case tvTwinPeaks = 67
-    case tvStrangerThings = 68
-    case tvXFiles = 69
-    case tvDoctorWho = 70
-    case tvSimpsons = 71
-    case tvSuccession = 72
-    case tvPinkPanther = 73
-    case tvMissionImpossible = 74
-    case tvKnightRider = 75
+    case tvTwinPeaks = 91
+    case tvStrangerThings = 92
+    case tvXFiles = 93
+    case tvDoctorWho = 94
+    case tvSimpsons = 95
+    case tvSuccession = 96
+    case tvPinkPanther = 97
+    case tvMissionImpossible = 98
+    case tvKnightRider = 99
 
     var id: Int { rawValue }
 
     var category: KerfPatternCategory {
         switch rawValue {
-        case 0...7:   return .bach
-        case 8...23:  return .idm
-        case 24...50: return .games
-        case 51...66: return .pc
+        case 0...31:  return .bach
+        case 32...47: return .idm
+        case 48...74: return .games
+        case 75...90: return .pc
         default:      return .tv
         }
     }
@@ -160,6 +184,30 @@ nonisolated enum KerfPatternPreset: Int, CaseIterable, Identifiable, Sendable {
         case .bachGMinorWtc:         return "Bach · G Min BWV 861"
         case .bachArtOfFugue:        return "Bach · Art of Fugue"
         case .bachEMinorFugue:       return "Bach · E Min BWV 855"
+        case .bachCelloSuite1:       return "Bach · Cello Suite 1"
+        case .bachBadinerie:         return "Bach · Badinerie"
+        case .bachAirGString:        return "Bach · Air on G String"
+        case .bachJesuJoy:           return "Bach · Jesu, Joy"
+        case .bachGoldbergAria:      return "Bach · Goldberg Aria"
+        case .bachInvention1:        return "Bach · Inv. 1 C Maj"
+        case .bachInvention4:        return "Bach · Inv. 4 D Min"
+        case .bachInvention8:        return "Bach · Inv. 8 F Maj"
+        case .bachWtc1DMinor:        return "Bach · D Min BWV 851"
+        case .bachWtc1FMinor:        return "Bach · F Min BWV 857"
+        case .bachWtc1BbMinor:       return "Bach · Bb Min BWV 867"
+        case .bachWtc2CMinor:        return "Bach · C Min BWV 871"
+        case .bachWtc2FMinor:        return "Bach · F Min BWV 881"
+        case .bachChaconne:          return "Bach · Chaconne D Min"
+        case .bachPartita3Preludio:  return "Bach · Partita 3 E Maj"
+        case .bachDoubleViolin:      return "Bach · Double Violin"
+        case .bachBrandenburg3:      return "Bach · Brandenburg 3"
+        case .bachBrandenburg5:      return "Bach · Brandenburg 5"
+        case .bachHarpsichordDMin:   return "Bach · Concerto D Min"
+        case .bachMusicalOffering:   return "Bach · Musical Offering"
+        case .bachPassacaglia:       return "Bach · Passacaglia C Min"
+        case .bachGreatGMinor:       return "Bach · Great G Min"
+        case .bachIchRufZuDir:       return "Bach · Ich ruf zu dir"
+        case .bachMinuetG:           return "Bach · Minuet in G"
 
         case .aphexAvril:            return "IDM · Avril 14th"
         case .aphexXtal:             return "IDM · Xtal"
@@ -245,6 +293,30 @@ nonisolated enum KerfPatternPreset: Int, CaseIterable, Identifiable, Sendable {
         case .bachGMinorWtc:         return "BWV 861"
         case .bachArtOfFugue:        return "BWV 1080"
         case .bachEMinorFugue:       return "BWV 855"
+        case .bachCelloSuite1:       return "BWV 1007"
+        case .bachBadinerie:         return "BWV 1067"
+        case .bachAirGString:        return "BWV 1068"
+        case .bachJesuJoy:           return "BWV 147"
+        case .bachGoldbergAria:      return "BWV 988"
+        case .bachInvention1:        return "BWV 772"
+        case .bachInvention4:        return "BWV 775"
+        case .bachInvention8:        return "BWV 779"
+        case .bachWtc1DMinor:        return "BWV 851"
+        case .bachWtc1FMinor:        return "BWV 857"
+        case .bachWtc1BbMinor:       return "BWV 867"
+        case .bachWtc2CMinor:        return "BWV 871"
+        case .bachWtc2FMinor:        return "BWV 881"
+        case .bachChaconne:          return "BWV 1004"
+        case .bachPartita3Preludio:  return "BWV 1006"
+        case .bachDoubleViolin:      return "BWV 1043"
+        case .bachBrandenburg3:      return "BWV 1048"
+        case .bachBrandenburg5:      return "BWV 1050"
+        case .bachHarpsichordDMin:   return "BWV 1052"
+        case .bachMusicalOffering:   return "BWV 1079"
+        case .bachPassacaglia:       return "BWV 582"
+        case .bachGreatGMinor:       return "BWV 542"
+        case .bachIchRufZuDir:       return "BWV 639"
+        case .bachMinuetG:           return "BWV 114"
 
         case .aphexAvril:            return "AVRIL"
         case .aphexXtal:             return "XTAL"
@@ -322,11 +394,11 @@ nonisolated enum KerfPatternPreset: Int, CaseIterable, Identifiable, Sendable {
 
     var lcdCode: String {
         switch category {
-        case .bach:  return "bCH\(rawValue + 1)"
-        case .idm:   return String(format: "I-%02d", rawValue - 7)
-        case .games: return String(format: "G-%02d", rawValue - 23)
-        case .pc:    return String(format: "P-%02d", rawValue - 50)
-        case .tv:    return String(format: "t-%02d", rawValue - 66)
+        case .bach:  return String(format: "b-%02d", rawValue + 1)
+        case .idm:   return String(format: "I-%02d", rawValue - 31)
+        case .games: return String(format: "G-%02d", rawValue - 47)
+        case .pc:    return String(format: "P-%02d", rawValue - 74)
+        case .tv:    return String(format: "t-%02d", rawValue - 90)
         }
     }
 
@@ -340,6 +412,30 @@ nonisolated enum KerfPatternPreset: Int, CaseIterable, Identifiable, Sendable {
         case .bachGMinorWtc:         return 84
         case .bachArtOfFugue:        return 82
         case .bachEMinorFugue:       return 108
+        case .bachCelloSuite1:       return 92
+        case .bachBadinerie:         return 128
+        case .bachAirGString:        return 72
+        case .bachJesuJoy:           return 96
+        case .bachGoldbergAria:      return 76
+        case .bachInvention1:        return 104
+        case .bachInvention4:        return 116
+        case .bachInvention8:        return 118
+        case .bachWtc1DMinor:        return 112
+        case .bachWtc1FMinor:        return 78
+        case .bachWtc1BbMinor:       return 74
+        case .bachWtc2CMinor:        return 92
+        case .bachWtc2FMinor:        return 106
+        case .bachChaconne:          return 84
+        case .bachPartita3Preludio:  return 126
+        case .bachDoubleViolin:      return 114
+        case .bachBrandenburg3:      return 116
+        case .bachBrandenburg5:      return 120
+        case .bachHarpsichordDMin:   return 118
+        case .bachMusicalOffering:   return 78
+        case .bachPassacaglia:       return 86
+        case .bachGreatGMinor:       return 110
+        case .bachIchRufZuDir:       return 74
+        case .bachMinuetG:           return 108
 
         case .aphexAvril:            return 78
         case .aphexXtal:             return 126
@@ -501,6 +597,222 @@ nonisolated enum KerfPatternPreset: Int, CaseIterable, Identifiable, Sendable {
                  67, 71, 76, 75, 76, 72, 71, 69, 67, 66, 64, 63, 64, 66, 67, 64],
                 bass: [40, nil, nil, nil, 47, nil, nil, nil, 45, nil, 43, nil, 47, nil, 40, nil,
                        52, nil, 48, nil, 47, nil, 45, nil, 43, nil, 47, nil, 40, nil, 47, nil]
+            )
+
+        case .bachCelloSuite1:
+            // Cello Suite No. 1 in G Major, Prelude (BWV 1007)
+            return Self.makeSteps(
+                [55, 62, 71, 69, 71, 62, 71, 62, 55, 64, 72, 71, 72, 64, 72, 64,
+                 55, 66, 72, 71, 72, 66, 72, 66, 55, 67, 71, 69, 71, 67, 71, 67],
+                bass: [43, nil, nil, nil, nil, nil, nil, nil, 43, nil, nil, nil, nil, nil, nil, nil,
+                       43, nil, nil, nil, nil, nil, nil, nil, 43, nil, nil, nil, 50, nil, 43, nil]
+            )
+
+        case .bachBadinerie:
+            // Orchestral Suite No. 2 in B Minor, Badinerie (BWV 1067)
+            return Self.makeSteps(
+                [71, 74, 71, 66, 71, 66, 62, 66, 59, nil, 62, 66, 71, 66, 71, 74,
+                 73, 71, 73, 69, 71, 69, 67, 66, 67, 66, 64, 62, 61, 66, 59, nil],
+                bass: [47, nil, 54, nil, 47, nil, 54, nil, 47, nil, 50, nil, 54, nil, 47, nil,
+                       49, nil, 54, nil, 47, nil, 52, nil, 43, nil, 42, nil, 49, nil, 47, nil]
+            )
+
+        case .bachAirGString:
+            // Orchestral Suite No. 3 in D Major, Air on the G String (BWV 1068)
+            return Self.makeSteps(
+                [78, nil, nil, nil, 76, 74, 73, 71, 69, nil, 71, 73, 74, nil, 71, 69,
+                 67, nil, 66, 64, 66, nil, 69, 71, 73, nil, 74, 76, 74, nil, nil, nil],
+                bass: [50, nil, 38, nil, 49, nil, 37, nil, 47, nil, 35, nil, 45, nil, 33, nil,
+                       43, nil, 31, nil, 44, nil, 32, nil, 45, nil, 33, nil, 50, nil, 38, nil]
+            )
+
+        case .bachJesuJoy:
+            // Cantata BWV 147 — Jesu, Joy of Man's Desiring in G Major
+            return Self.makeSteps(
+                [67, 69, 71, 74, 72, 72, 76, 74, 74, 79, 78, 79, 74, 71, 67, 69,
+                 71, 72, 74, 76, 74, 72, 71, 69, 71, 67, 66, 67, 69, 74, 71, 67],
+                bass: [43, nil, nil, 47, nil, nil, 48, nil, nil, 50, nil, nil, 47, nil, 43, nil,
+                       47, nil, nil, 48, nil, nil, 50, nil, 43, nil, 50, nil, 50, nil, 43, nil]
+            )
+
+        case .bachGoldbergAria:
+            // Goldberg Variations, Aria in G Major (BWV 988)
+            return Self.makeSteps(
+                [79, nil, 79, nil, 81, 79, 78, 76, 74, nil, 71, nil, 72, 74, 76, 74,
+                 72, nil, 71, 69, 67, nil, 66, 67, 69, nil, 71, 69, 67, nil, nil, nil],
+                bass: [55, nil, nil, nil, 54, nil, nil, nil, 52, nil, nil, nil, 50, nil, nil, nil,
+                       47, nil, nil, nil, 48, nil, nil, nil, 50, nil, 38, nil, 43, nil, nil, nil]
+            )
+
+        case .bachInvention1:
+            // Two-Part Invention No. 1 in C Major (BWV 772)
+            return Self.makeSteps(
+                [nil, 60, 62, 64, 65, 62, 64, 60, 67, 72, 71, 72, 74, 67, 69, 71,
+                 72, 69, 71, 67, 74, 76, 74, 72, 71, 69, 67, 65, 64, 62, 60, nil],
+                bass: [nil, nil, nil, nil, nil, nil, nil, nil, nil, 48, 50, 52, 53, 50, 52, 48,
+                       55, 60, 59, 60, 62, 55, 57, 59, 60, 53, 55, 50, 48, nil, 48, nil]
+            )
+
+        case .bachInvention4:
+            // Two-Part Invention No. 4 in D Minor (BWV 775)
+            return Self.makeSteps(
+                [62, 64, 65, 67, 69, 70, 61, 70, 69, 67, 65, 64, 65, 69, 74, 69,
+                 70, 69, 67, 65, 64, 67, 72, 67, 69, 67, 65, 64, 62, 61, 62, nil],
+                bass: [38, nil, nil, nil, 45, nil, 37, nil, 38, nil, 41, nil, 50, 52, 53, 55,
+                       57, 58, 49, 58, 57, 55, 53, 52, 53, 50, 45, 49, 50, nil, 38, nil]
+            )
+
+        case .bachInvention8:
+            // Two-Part Invention No. 8 in F Major (BWV 779)
+            return Self.makeSteps(
+                [nil, 65, 69, 65, 72, 65, 77, 76, 74, 72, 70, 69, 67, 65, 67, 69,
+                 70, 67, 72, 70, 69, 67, 65, 64, 65, 69, 72, 77, 72, 69, 65, nil],
+                bass: [nil, nil, nil, nil, nil, 53, 57, 53, 60, 53, 65, 64, 62, 60, 58, 57,
+                       55, 53, 55, 57, 58, 55, 60, 52, 53, nil, 48, nil, 41, nil, 41, nil]
+            )
+
+        case .bachWtc1DMinor:
+            // WTC I, Prelude & Fugue No. 6 in D Minor (BWV 851)
+            return Self.makeSteps(
+                [62, 65, 69, 74, 70, 69, 67, 65, 64, 67, 70, 73, 70, 69, 67, 64,
+                 65, 69, 74, 77, 76, 74, 73, 74, 70, 69, 67, 65, 64, 61, 62, nil],
+                bass: [38, nil, 50, nil, 38, nil, 50, nil, 45, nil, 52, nil, 45, nil, 49, nil,
+                       50, nil, 46, nil, 43, nil, 45, nil, 46, nil, 43, nil, 45, nil, 38, nil]
+            )
+
+        case .bachWtc1FMinor:
+            // WTC I, Fugue No. 12 in F Minor (BWV 857) chromatic subject
+            return Self.makeSteps(
+                [65, nil, 64, nil, 65, nil, 61, nil, 60, nil, 59, nil, 60, nil, 67, nil,
+                 68, nil, 67, 65, 64, nil, 65, 67, 68, 67, 65, 63, 62, 60, 65, nil],
+                bass: [41, nil, nil, nil, 41, nil, 49, nil, 48, nil, 47, nil, 48, nil, 43, nil,
+                       44, nil, 41, nil, 48, nil, 41, nil, 46, nil, 44, nil, 43, 48, 41, nil]
+            )
+
+        case .bachWtc1BbMinor:
+            // WTC I, Fugue No. 22 in Bb Minor (BWV 867)
+            return Self.makeSteps(
+                [70, nil, nil, nil, 65, nil, 66, nil, 65, 63, 61, 60, 58, nil, 57, nil,
+                 58, 60, 61, 63, 65, nil, 66, 65, 63, 61, 60, 58, 60, 65, 58, nil],
+                bass: [46, nil, nil, nil, 41, nil, 42, nil, 46, nil, 49, nil, 46, nil, 45, nil,
+                       46, nil, 49, nil, 41, nil, 42, nil, 49, nil, 41, nil, 45, nil, 46, nil]
+            )
+
+        case .bachWtc2CMinor:
+            // WTC II, Fugue No. 2 in C Minor (BWV 871)
+            return Self.makeSteps(
+                [60, 59, 60, 67, 68, 67, 65, 63, 62, 60, 62, 65, 63, 62, 60, nil,
+                 72, 71, 72, 75, 74, 72, 71, 72, 68, 67, 65, 63, 62, 59, 60, nil],
+                bass: [48, nil, nil, nil, 44, nil, 41, nil, 43, nil, 47, nil, 48, 47, 48, 55,
+                       56, 55, 53, 51, 50, 48, 50, 43, 44, nil, 41, nil, 43, nil, 48, nil]
+            )
+
+        case .bachWtc2FMinor:
+            // WTC II, Fugue No. 12 in F Minor (BWV 881)
+            return Self.makeSteps(
+                [nil, 60, 65, 68, 67, 65, 64, 65, 60, nil, 61, 60, 58, 56, 55, 53,
+                 60, 65, 68, 72, 70, 68, 67, 65, 64, 67, 72, 70, 68, 67, 65, nil],
+                bass: [41, nil, 48, nil, 44, nil, 48, nil, 41, nil, 49, nil, 46, nil, 48, nil,
+                       41, nil, 44, nil, 46, nil, 48, nil, 48, nil, 43, nil, 48, nil, 41, nil]
+            )
+
+        case .bachChaconne:
+            // Violin Partita No. 2 in D Minor, Chaconne (BWV 1004)
+            return Self.makeSteps(
+                [62, nil, 69, 65, 64, nil, 67, 64, 65, nil, 70, 69, 67, 65, 64, 61,
+                 62, 65, 69, 74, 73, 74, 70, 69, 67, 65, 64, 67, 65, 64, 62, nil],
+                bass: [38, nil, nil, nil, 49, nil, nil, nil, 50, nil, nil, nil, 46, nil, nil, nil,
+                       43, nil, nil, nil, 45, nil, nil, nil, 46, nil, 43, nil, 45, nil, 38, nil]
+            )
+
+        case .bachPartita3Preludio:
+            // Violin Partita No. 3 in E Major, Preludio (BWV 1006)
+            return Self.makeSteps(
+                [76, 75, 76, 71, 68, 71, 76, 75, 76, 71, 68, 71, 76, 78, 80, 81,
+                 83, 81, 80, 78, 76, 75, 73, 71, 73, 75, 76, 78, 76, 71, 68, 76],
+                bass: [40, nil, nil, nil, 47, nil, 40, nil, nil, nil, 47, nil, 40, nil, 44, nil,
+                       47, nil, 44, nil, 40, nil, 49, nil, 45, nil, 47, nil, 40, nil, 47, nil]
+            )
+
+        case .bachDoubleViolin:
+            // Concerto for Two Violins in D Minor, Vivace (BWV 1043)
+            return Self.makeSteps(
+                [62, 64, 65, 67, 69, 65, 62, 70, 69, 67, 65, 64, 62, 69, 74, 69,
+                 72, 70, 69, 67, 65, 67, 69, 65, 67, 65, 64, 62, 61, 64, 62, nil],
+                bass: [38, nil, 45, nil, 50, nil, 46, nil, 45, nil, 43, nil, 50, 52, 53, 55,
+                       57, 53, 50, 58, 57, 55, 53, 52, 50, nil, 45, nil, 45, nil, 38, nil]
+            )
+
+        case .bachBrandenburg3:
+            // Brandenburg Concerto No. 3 in G Major (BWV 1048)
+            return Self.makeSteps(
+                [67, 66, 67, 62, 67, 66, 67, 62, 67, 69, 71, 69, 67, 66, 67, 69,
+                 71, 72, 74, 72, 71, 69, 67, 69, 71, 67, 74, 71, 69, 66, 67, nil],
+                bass: [43, nil, 43, 50, 43, nil, 43, 50, 43, nil, 47, nil, 48, nil, 50, nil,
+                       43, nil, 47, nil, 48, nil, 50, nil, 43, nil, 47, nil, 50, nil, 43, nil]
+            )
+
+        case .bachBrandenburg5:
+            // Brandenburg Concerto No. 5 in D Major, Allegro (BWV 1050)
+            return Self.makeSteps(
+                [62, 66, 69, 74, 73, 71, 69, 67, 66, 69, 74, 78, 76, 74, 73, 71,
+                 69, 73, 76, 81, 79, 78, 76, 74, 73, 74, 76, 73, 74, 69, 66, 62],
+                bass: [38, nil, 45, nil, 50, nil, 45, nil, 38, nil, 42, nil, 47, nil, 43, nil,
+                       45, nil, 49, nil, 43, nil, 42, nil, 45, nil, 45, nil, 38, nil, 38, nil]
+            )
+
+        case .bachHarpsichordDMin:
+            // Harpsichord Concerto No. 1 in D Minor (BWV 1052)
+            return Self.makeSteps(
+                [62, 64, 65, 67, 69, 65, 62, 61, 64, 67, 70, 69, 67, 65, 64, 62,
+                 69, 70, 74, 70, 69, 67, 65, 64, 65, 69, 74, 70, 69, 61, 62, nil],
+                bass: [38, 40, 41, 43, 45, 41, 38, 37, 40, 43, 46, 45, 43, 41, 40, 38,
+                       45, nil, 46, nil, 43, nil, 41, nil, 38, nil, 46, nil, 45, nil, 38, nil]
+            )
+
+        case .bachMusicalOffering:
+            // The Musical Offering — Royal Theme / Ricercar in C Minor (BWV 1079)
+            return Self.makeSteps(
+                [60, nil, 63, nil, 67, nil, 68, nil, 59, nil, nil, nil, 67, nil, 66, nil,
+                 65, nil, 64, nil, 63, nil, 62, 61, 60, nil, 59, nil, 60, 62, 60, nil],
+                bass: [48, nil, nil, nil, 51, nil, 44, nil, 43, nil, nil, nil, 48, nil, 46, nil,
+                       44, nil, 43, nil, 41, nil, 43, nil, 44, nil, 43, nil, 48, nil, 48, nil]
+            )
+
+        case .bachPassacaglia:
+            // Passacaglia and Fugue in C Minor (BWV 582)
+            return Self.makeSteps(
+                [67, nil, 72, nil, 74, 75, 72, nil, 74, nil, 75, 74, 72, 71, 72, nil,
+                 75, nil, 74, 72, 70, nil, 68, 67, 65, nil, 63, 62, 60, 59, 60, nil],
+                bass: [43, nil, 48, nil, 50, nil, 51, nil, 53, nil, 55, nil, 56, nil, 53, nil,
+                       55, nil, 48, nil, 50, nil, 43, nil, 48, nil, 41, nil, 43, nil, 36, nil]
+            )
+
+        case .bachGreatGMinor:
+            // Great Fantasia and Fugue in G Minor (BWV 542)
+            return Self.makeSteps(
+                [62, 67, 70, 69, 67, 66, 67, 62, 63, 62, 60, 58, 57, 62, 66, 69,
+                 70, 69, 67, 65, 63, 67, 70, 74, 72, 70, 69, 67, 66, 69, 67, nil],
+                bass: [43, nil, 46, nil, 50, nil, 43, nil, 48, nil, 43, nil, 50, nil, 38, nil,
+                       43, nil, 46, nil, 48, nil, 43, nil, 48, nil, 50, nil, 38, nil, 43, nil]
+            )
+
+        case .bachIchRufZuDir:
+            // Chorale Prelude "Ich ruf zu dir, Herr Jesu Christ" in F Minor (BWV 639)
+            return Self.makeSteps(
+                [72, nil, 68, nil, 67, nil, 65, nil, 64, nil, 65, 67, 68, nil, 70, nil,
+                 68, nil, 67, 65, 67, nil, 65, 63, 61, nil, 60, nil, 65, nil, nil, nil],
+                bass: [41, 41, 41, 41, 44, 44, 41, 41, 48, 48, 41, 41, 44, 44, 46, 46,
+                       44, 44, 46, 46, 48, 48, 44, 44, 49, 49, 48, 48, 41, 41, 41, nil]
+            )
+
+        case .bachMinuetG:
+            // Minuet in G Major (Notebook for Anna Magdalena Bach, BWV Anh. 114)
+            return Self.makeSteps(
+                [74, nil, 67, 69, 71, 72, 74, nil, 67, nil, 67, nil, 76, nil, 72, 74,
+                 76, 78, 79, nil, 67, nil, 67, nil, 72, nil, 74, 72, 71, 69, 67, nil],
+                bass: [43, nil, nil, nil, 47, nil, 50, nil, 47, nil, 43, nil, 48, nil, nil, nil,
+                       52, nil, 43, nil, 47, nil, 50, nil, 48, nil, 50, nil, 47, 50, 43, nil]
             )
 
         // MARK: 5 Classic IDM (Aphex Twin)
