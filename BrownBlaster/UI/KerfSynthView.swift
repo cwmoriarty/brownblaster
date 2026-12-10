@@ -376,83 +376,11 @@ struct KerfSynthView: View {
     }
 
     private func sequencerViewport(compact: Bool) -> some View {
-        let barH = (compact ? 23 : 26) * scale
         let tabH = (compact ? 20 : 22) * scale
         let stripH = (compact ? 22 : 25) * scale
         let categoryPresets = KerfPatternPreset.presets(in: selectedCategory)
 
         return VStack(spacing: (compact ? 5.5 : 6.5) * scale) {
-            // Top transport bar: < | Pattern Name | >  and  - / + BPM
-            HStack(spacing: 4.5 * scale) {
-                Button {
-                    feedback.impactOccurred(intensity: 0.45)
-                    engine.stepKerfPattern(delta: -1)
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 8.5 * scale, weight: .bold))
-                        .foregroundStyle(BraunPalette.charcoal)
-                        .frame(width: 24 * scale, height: barH)
-                }
-                .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5 * scale))
-                .accessibilityLabel("Previous melody pattern")
-
-                Text(engine.kerfPattern.name.uppercased())
-                    .font(BraunTypography.keycap(size: (compact ? 7.8 : 8.4) * scale, weight: .bold))
-                    .tracking(0.35)
-                    .foregroundStyle(BraunPalette.orange)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.65)
-                    .padding(.horizontal, 8 * scale)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: barH)
-                    .background(
-                        RoundedRectangle(cornerRadius: 5 * scale, style: .continuous)
-                            .fill(BraunPalette.wellRecess.opacity(0.65))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 5 * scale, style: .continuous)
-                                    .strokeBorder(BraunPalette.border.opacity(0.85), lineWidth: 0.75)
-                            )
-                    )
-                    .accessibilityLabel("Active pattern \(engine.kerfPattern.name)")
-
-                Button {
-                    feedback.impactOccurred(intensity: 0.45)
-                    engine.stepKerfPattern(delta: 1)
-                } label: {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 8.5 * scale, weight: .bold))
-                        .foregroundStyle(BraunPalette.charcoal)
-                        .frame(width: 24 * scale, height: barH)
-                }
-                .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5 * scale))
-                .accessibilityLabel("Next melody pattern")
-
-                Button {
-                    feedback.impactOccurred(intensity: 0.45)
-                    engine.kerfBPM -= 4
-                } label: {
-                    Image(systemName: "minus")
-                        .font(.system(size: 9.5 * scale, weight: .bold))
-                        .foregroundStyle(BraunPalette.charcoal)
-                        .frame(width: 24 * scale, height: barH)
-                }
-                .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5 * scale))
-                .accessibilityLabel("Decrease tempo")
-
-                Button {
-                    feedback.impactOccurred(intensity: 0.45)
-                    engine.kerfBPM += 4
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 9.5 * scale, weight: .bold))
-                        .foregroundStyle(BraunPalette.charcoal)
-                        .frame(width: 24 * scale, height: barH)
-                }
-                .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5 * scale))
-                .accessibilityLabel("Increase tempo")
-            }
-            .frame(height: barH)
-
             // 32/64-step melodic + counterpoint/bass LCD piano roll (live Turing Machine steps when mutated)
             KerfMelodyRollView(
                 pattern: engine.kerfPattern,
@@ -462,8 +390,8 @@ struct KerfSynthView: View {
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            // Category selector tabs: BACH · IDM · GAMES · TV
-            HStack(spacing: 4.5 * scale) {
+            // Category selector tabs: BACH · IDM·TEC · VGM · PC · TV
+            HStack(spacing: 4.0 * scale) {
                 ForEach(KerfPatternCategory.allCases) { category in
                     let isSelected = selectedCategory == category
                     Button {
@@ -475,9 +403,11 @@ struct KerfSynthView: View {
                         }
                     } label: {
                         Text(category.label)
-                            .font(BraunTypography.keycap(size: 7.4 * scale, weight: isSelected ? .bold : .semibold))
-                            .tracking(0.45)
+                            .font(BraunTypography.keycap(size: 7.2 * scale, weight: isSelected ? .bold : .semibold))
+                            .tracking(0.35)
                             .foregroundStyle(isSelected ? BraunPalette.orange : BraunPalette.charcoal.opacity(0.80))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.65)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                     .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 4.5 * scale, isActive: isSelected))

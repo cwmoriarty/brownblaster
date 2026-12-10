@@ -14,12 +14,13 @@ import kotlin.math.sin
 import kotlin.math.tan
 import kotlin.math.tanh
 
-// MARK: - Sequencer Pattern Library (8 Bach + 16 IDM/Techno + 20 VGM + 9 TV = 53)
+// MARK: - Sequencer Pattern Library (8 Bach + 16 IDM/Techno + 27 VGM/Atari + 16 PC + 9 TV = 76)
 
 enum class KerfPatternCategory(val label: String) {
     BACH("BACH"),
     IDM("IDM·TEC"),
     GAMES("VGM"),
+    PC("PC"),
     TV("TV"),
 }
 
@@ -65,8 +66,16 @@ enum class KerfPatternPreset(
     UNDERWORLD_BORN_SLIPPY(KerfPatternCategory.IDM, "Underworld · Born Slippy", "SLIPPY", 140f),
     DAFT_PUNK_DA_FUNK(KerfPatternCategory.IDM, "Daft Punk · Da Funk", "DA FUNK", 111f),
 
-    // 20 Classic Video Game Melodies (VGM)
+    // 27 Classic Video Game & Atari Melodies (VGM)
     GAME_MARIO_OVERWORLD(KerfPatternCategory.GAMES, "Mario · Overworld", "MARIO", 100f),
+    GAME_ATARI_PITFALL2(KerfPatternCategory.GAMES, "Atari · Pitfall II", "PITFALL2", 126f),
+    GAME_ATARI_FROGGER(KerfPatternCategory.GAMES, "Atari · Frogger", "FROGGER", 132f),
+    GAME_ATARI_MOON_PATROL(KerfPatternCategory.GAMES, "Atari · Moon Patrol", "MOON PTR", 122f),
+    GAME_ATARI_DIG_DUG(KerfPatternCategory.GAMES, "Atari · Dig Dug", "DIG DUG", 134f),
+    GAME_ATARI_PAPERBOY(KerfPatternCategory.GAMES, "Atari · Paperboy", "PAPERBOY", 136f),
+    GAME_ATARI_MARBLE_MADNESS(KerfPatternCategory.GAMES, "Atari · Marble Madness", "MARBLE M", 128f),
+    GAME_ATARI_GAUNTLET(KerfPatternCategory.GAMES, "Atari · Gauntlet", "GAUNTLET", 118f),
+    GAME_ATARI_POLE_POSITION(KerfPatternCategory.GAMES, "Atari · Pole Position", "POLE POS", 132f),
     GAME_MARIO_UNDERGROUND(KerfPatternCategory.GAMES, "Mario · Underground", "UNDERGRD", 104f),
     GAME_ZELDA_OVERWORLD(KerfPatternCategory.GAMES, "Zelda · Overworld", "ZELDA", 118f),
     GAME_ZELDA_LOST_WOODS(KerfPatternCategory.GAMES, "Zelda · Lost Woods", "LOST WDS", 126f),
@@ -81,11 +90,28 @@ enum class KerfPatternPreset(
     GAME_LAVENDER_TOWN(KerfPatternCategory.GAMES, "Pokemon · Lavender", "LAVENDER", 112f),
     GAME_MINECRAFT_SWEDEN(KerfPatternCategory.GAMES, "Minecraft · Sweden", "SWEDEN", 74f),
     GAME_MORTAL_KOMBAT(KerfPatternCategory.GAMES, "Mortal Kombat · Theme", "KOMBAT", 134f),
-    GAME_DOOM_E1M1(KerfPatternCategory.GAMES, "DOOM · E1M1 Gate", "DOOM", 138f),
     GAME_GUILE_THEME(KerfPatternCategory.GAMES, "Street Fighter · Guile", "GUILE", 116f),
     GAME_HALO_CHANT(KerfPatternCategory.GAMES, "Halo · Main Theme", "HALO", 86f),
     GAME_MEGALOVANIA(KerfPatternCategory.GAMES, "Undertale · Megalovania", "MEGALO", 120f),
     GAME_KIRBY_GREENS(KerfPatternCategory.GAMES, "Kirby · Green Greens", "KIRBY", 124f),
+
+    // 16 Classic PC, Apogee / DOS & Commodore 64 Melodies (PC)
+    PC_DOOM_E1M1(KerfPatternCategory.PC, "DOOM · E1M1 Gate", "DOOM", 138f),
+    PC_KEEN4_SHADOWLANDS(KerfPatternCategory.PC, "Commander Keen 4", "KEEN 4", 128f),
+    PC_DUKE_NUKEM_GRABBAG(KerfPatternCategory.PC, "Duke Nukem 3D · Grabbag", "DUKE 3D", 126f),
+    PC_WOLFENSTEIN_3D(KerfPatternCategory.PC, "Wolfenstein 3D", "WOLF 3D", 124f),
+    PC_RISE_OF_THE_TRIAD(KerfPatternCategory.PC, "Apogee · Rise of the Triad", "ROTT", 132f),
+    PC_RAPTOR_APOGEE(KerfPatternCategory.PC, "Apogee · Raptor", "RAPTOR", 130f),
+    PC_COSMO_APOGEE(KerfPatternCategory.PC, "Apogee · Cosmo's Cosmic", "COSMO", 124f),
+    PC_CRYSTAL_CAVES_APOGEE(KerfPatternCategory.PC, "Apogee · Crystal Caves", "CRYSTAL", 126f),
+    PC_JAZZ_JACKRABBIT(KerfPatternCategory.PC, "Jazz Jackrabbit", "JAZZ JR", 136f),
+    PC_MONKEY_ISLAND(KerfPatternCategory.PC, "Monkey Island · Theme", "MONKEY I", 114f),
+    PC_LAST_NINJA2_C64(KerfPatternCategory.PC, "C64 · Last Ninja 2", "L. NINJA", 118f),
+    PC_COMMANDO_C64(KerfPatternCategory.PC, "C64 · Commando", "COMMANDO", 132f),
+    PC_MONTY_ON_THE_RUN_C64(KerfPatternCategory.PC, "C64 · Monty on the Run", "MONTY64", 136f),
+    PC_GIANA_SISTERS_C64(KerfPatternCategory.PC, "C64 · Giana Sisters", "GIANA64", 124f),
+    PC_TURRICAN2_C64(KerfPatternCategory.PC, "C64 · Turrican II", "TURRICAN", 126f),
+    PC_INTL_KARATE_C64(KerfPatternCategory.PC, "C64 · Intl Karate", "INTL KAR", 118f),
 
     // 9 Classic TV Show Melodies
     TV_TWIN_PEAKS(KerfPatternCategory.TV, "Twin Peaks · Main", "TWIN PKS", 88f),
@@ -105,7 +131,8 @@ enum class KerfPatternPreset(
             KerfPatternCategory.BACH -> "bCH${ordinal + 1}"
             KerfPatternCategory.IDM -> String.format(Locale.US, "I-%02d", ordinal - 7)
             KerfPatternCategory.GAMES -> String.format(Locale.US, "G-%02d", ordinal - 23)
-            KerfPatternCategory.TV -> String.format(Locale.US, "t-%02d", ordinal - 43)
+            KerfPatternCategory.PC -> String.format(Locale.US, "P-%02d", ordinal - 50)
+            KerfPatternCategory.TV -> String.format(Locale.US, "t-%02d", ordinal - 66)
         }
 
     val pitchClasses: Set<Int> by lazy {
@@ -349,6 +376,62 @@ enum class KerfPatternPreset(
                     48, null, null, 43, null, null, 40, null, null, 45, null, 47, null, 46, 45, null),
             )
 
+            GAME_ATARI_PITFALL2 -> makeSteps(
+                listOf(64, 67, 72, null, 69, 67, 64, null, 62, 64, 65, 67, 69, 67, 64, 60,
+                    64, 67, 72, 74, 72, 69, 67, null, 65, 67, 69, 67, 64, 62, 60, null),
+                listOf(48, null, 55, null, 48, null, 55, null, 43, null, 50, null, 48, null, 55, null,
+                    48, null, 55, null, 41, null, 48, null, 43, null, 50, null, 48, null, 48, null),
+            )
+
+            GAME_ATARI_FROGGER -> makeSteps(
+                listOf(72, null, 67, 67, 64, null, 67, 69, 67, null, 64, null, 60, 62, 64, 67,
+                    72, null, 67, 67, 64, null, 67, 69, 72, null, 69, 67, 64, 62, 60, null),
+                listOf(48, null, 55, null, 48, null, 55, null, 41, null, 48, null, 43, null, 50, null,
+                    48, null, 55, null, 48, null, 55, null, 41, null, 43, null, 48, null, 48, null),
+            )
+
+            GAME_ATARI_MOON_PATROL -> makeSteps(
+                listOf(67, null, 70, null, 72, 74, 72, 70, 67, null, 65, 67, 70, null, 67, null,
+                    74, null, 72, 70, 67, null, 70, 72, 74, 72, 70, 67, 65, null, 67, null),
+                listOf(43, 43, 46, 48, 50, 48, 46, 45, 43, 43, 46, 48, 50, 48, 46, 45,
+                    43, 43, 46, 48, 50, 48, 46, 45, 43, 43, 46, 48, 50, 46, 43, null),
+            )
+
+            GAME_ATARI_DIG_DUG -> makeSteps(
+                listOf(67, null, 67, 67, 64, null, 67, 69, 67, null, 64, 62, 64, null, 67, null,
+                    67, null, 67, 67, 69, null, 71, 74, 71, null, 69, 67, 64, 62, 67, null),
+                listOf(43, null, 50, null, 48, null, 55, null, 43, null, 50, null, 45, null, 50, null,
+                    43, null, 50, null, 48, null, 55, null, 50, null, 45, null, 43, null, 43, null),
+            )
+
+            GAME_ATARI_PAPERBOY -> makeSteps(
+                listOf(67, 69, 72, null, 74, 72, 69, 67, 64, null, 67, 69, 72, null, 69, null,
+                    67, 69, 72, null, 76, 74, 72, 69, 67, null, 69, 71, 72, null, 72, null),
+                listOf(48, 48, null, 48, 53, 53, null, 53, 43, 43, null, 43, 48, 48, 55, null,
+                    48, 48, null, 48, 53, 53, null, 53, 55, 55, 50, 43, 48, null, 48, null),
+            )
+
+            GAME_ATARI_MARBLE_MADNESS -> makeSteps(
+                listOf(62, 65, 69, 67, 65, 64, 62, 60, 62, 65, 69, 72, 70, 69, 67, 65,
+                    62, 65, 69, 74, 72, 70, 69, 67, 65, 67, 69, 65, 64, 61, 62, null),
+                listOf(38, 50, 38, 50, 38, 50, 36, 48, 38, 50, 38, 50, 46, 58, 45, 57,
+                    38, 50, 38, 50, 43, 55, 43, 55, 41, 53, 45, 57, 38, null, 38, null),
+            )
+
+            GAME_ATARI_GAUNTLET -> makeSteps(
+                listOf(62, null, 69, null, 67, 65, 64, 65, 67, null, 69, null, 70, null, 69, null,
+                    67, null, 65, 64, 62, null, 65, 67, 69, null, 67, 65, 64, 61, 62, null),
+                listOf(38, null, 38, 45, 38, null, 38, 45, 43, null, 43, 50, 46, null, 45, null,
+                    43, null, 43, 50, 38, null, 38, 45, 46, null, 43, null, 45, null, 38, null),
+            )
+
+            GAME_ATARI_POLE_POSITION -> makeSteps(
+                listOf(67, null, null, null, 67, null, null, null, 67, null, null, null, 72, null, 74, 76,
+                    79, 76, 74, 72, 74, 76, 72, null, 69, 72, 74, 76, 72, null, 72, null),
+                listOf(43, null, null, null, 43, null, null, null, 43, null, null, null, 48, 48, 55, 55,
+                    48, 48, 55, 55, 41, 41, 48, 48, 43, 43, 50, 50, 48, null, 48, null),
+            )
+
             GAME_MARIO_UNDERGROUND -> makeSteps(
                 listOf(60, 72, 57, 69, 58, 70, null, null, null, null, null, null, null, null, null, null,
                     53, 65, 50, 62, 51, 63, null, null, null, null, 63, 62, 61, 60, null, null),
@@ -447,13 +530,6 @@ enum class KerfPatternPreset(
                     43, null, 43, null, 43, null, 43, null, 41, null, 41, null, 41, null, 43, null),
             )
 
-            GAME_DOOM_E1M1 -> makeSteps(
-                listOf(52, 52, 64, 52, 52, 62, 52, 52, 60, 52, 52, 58, 52, 52, 59, 60,
-                    52, 52, 64, 52, 52, 62, 52, 52, 60, 52, 52, 58, null, null, null, null),
-                listOf(40, 40, 52, 40, 40, 50, 40, 40, 48, 40, 40, 46, 40, 40, 47, 48,
-                    40, 40, 52, 40, 40, 50, 40, 40, 48, 40, 40, 46, null, null, null, null),
-            )
-
             GAME_GUILE_THEME -> makeSteps(
                 listOf(75, null, 75, 74, null, 74, 75, null, null, 74, 75, null, 77, null, 75, null,
                     74, null, 74, 72, null, 72, 74, null, null, 70, 72, null, 75, null, 74, null),
@@ -482,7 +558,124 @@ enum class KerfPatternPreset(
                     43, null, 50, null, 48, null, 55, null, 50, null, 45, null, 43, null, 43, null),
             )
 
-            // 12 Classic TV Show Melodies
+            // 16 Classic PC, Apogee / DOS & Commodore 64 Melodies
+            PC_DOOM_E1M1 -> makeSteps(
+                listOf(52, 52, 64, 52, 52, 62, 52, 52, 60, 52, 52, 58, 52, 52, 59, 60,
+                    52, 52, 64, 52, 52, 62, 52, 52, 60, 52, 52, 58, null, null, null, null),
+                listOf(40, 40, 52, 40, 40, 50, 40, 40, 48, 40, 40, 46, 40, 40, 47, 48,
+                    40, 40, 52, 40, 40, 50, 40, 40, 48, 40, 40, 46, null, null, null, null),
+            )
+
+            PC_KEEN4_SHADOWLANDS -> makeSteps(
+                listOf(64, null, 67, 69, 70, 69, 67, null, 64, null, 62, 64, 67, null, 64, null,
+                    71, null, 70, 69, 67, null, 69, 71, 76, null, 74, 71, 69, 67, 64, null),
+                listOf(40, null, 43, null, 45, null, 47, null, 50, null, 47, null, 45, null, 43, null,
+                    45, null, 48, null, 50, null, 52, null, 47, null, 45, null, 43, null, 40, null),
+            )
+
+            PC_DUKE_NUKEM_GRABBAG -> makeSteps(
+                listOf(62, null, 65, 67, 62, null, 65, 68, 67, null, 62, 65, 67, 65, 62, null,
+                    74, null, 72, 70, 69, null, 67, 65, 67, null, 65, 62, 60, 62, 62, null),
+                listOf(38, 38, 41, 43, 38, 38, 41, 44, 43, 43, 38, 41, 43, 41, 38, null,
+                    38, 38, 48, 46, 45, 45, 43, 41, 43, 43, 41, 38, 36, 38, 38, null),
+            )
+
+            PC_WOLFENSTEIN_3D -> makeSteps(
+                listOf(62, null, 65, 69, 65, null, 62, null, 67, null, 70, 69, 67, null, 65, null,
+                    69, null, 70, 74, 72, null, 70, 69, 67, 65, 64, 61, 62, null, 62, null),
+                listOf(38, 50, 38, 50, 38, 50, 38, 50, 43, 55, 43, 55, 45, 57, 41, 53,
+                    38, 50, 46, 58, 48, 60, 46, 58, 43, 55, 45, 57, 38, null, 38, null),
+            )
+
+            PC_RISE_OF_THE_TRIAD -> makeSteps(
+                listOf(69, 69, 72, 74, 76, null, 74, 72, 69, null, 67, 69, 72, null, 71, null,
+                    69, 69, 72, 74, 76, 79, 76, 74, 72, 71, 69, 67, 69, null, 69, null),
+                listOf(45, 45, 45, 45, 48, 48, 50, 50, 45, 45, 43, 43, 48, 48, 47, 47,
+                    45, 45, 45, 45, 41, 41, 43, 43, 48, 47, 45, 43, 45, null, 45, null),
+            )
+
+            PC_RAPTOR_APOGEE -> makeSteps(
+                listOf(64, 64, 67, 69, 71, null, 69, 67, 66, null, 64, 62, 64, null, 59, null,
+                    64, 64, 67, 71, 74, null, 71, 69, 67, 66, 64, 62, 64, null, 64, null),
+                listOf(40, 40, 40, 40, 43, 43, 45, 45, 47, 47, 40, 38, 40, 40, 35, 35,
+                    40, 40, 40, 40, 48, 48, 50, 50, 43, 42, 40, 38, 40, null, 40, null),
+            )
+
+            PC_COSMO_APOGEE -> makeSteps(
+                listOf(67, 71, 74, null, 76, 74, 71, 67, 69, 72, 76, null, 74, 72, 69, null,
+                    67, 71, 74, 79, 76, 74, 71, 69, 67, 69, 71, 74, 67, null, 67, null),
+                listOf(43, null, 50, null, 43, null, 50, null, 48, null, 55, null, 50, null, 57, null,
+                    43, null, 50, null, 48, null, 55, null, 50, null, 45, null, 43, null, 43, null),
+            )
+
+            PC_CRYSTAL_CAVES_APOGEE -> makeSteps(
+                listOf(60, 64, 67, 72, 71, 67, 64, null, 62, 65, 69, 74, 72, 69, 65, null,
+                    64, 67, 72, 76, 74, 72, 69, 67, 65, 64, 62, 67, 60, null, 60, null),
+                listOf(48, null, 55, null, 48, null, 55, null, 50, null, 57, null, 41, null, 48, null,
+                    48, null, 55, null, 45, null, 52, null, 41, null, 43, null, 48, null, 48, null),
+            )
+
+            PC_JAZZ_JACKRABBIT -> makeSteps(
+                listOf(69, 72, 76, null, 74, 72, 69, 67, 69, 72, 76, 79, 76, null, 74, null,
+                    72, 74, 76, 79, 81, 79, 76, 74, 72, 69, 67, 64, 69, null, 69, null),
+                listOf(45, 57, 45, 57, 43, 55, 43, 55, 41, 53, 41, 53, 43, 55, 43, 55,
+                    45, 57, 45, 57, 48, 60, 50, 62, 43, 55, 40, 52, 45, null, 45, null),
+            )
+
+            PC_MONKEY_ISLAND -> makeSteps(
+                listOf(72, null, 70, 68, 67, null, 65, 63, 62, null, 63, 67, 72, null, null, null,
+                    75, null, 74, 72, 70, null, 68, 67, 65, null, 63, 62, 60, null, null, null),
+                listOf(48, null, null, 55, 48, null, 55, null, 43, null, null, 50, 48, null, 55, null,
+                    44, null, null, 51, 46, null, 53, null, 41, null, 43, null, 48, null, 48, null),
+            )
+
+            PC_LAST_NINJA2_C64 -> makeSteps(
+                listOf(71, null, 76, null, 78, null, 79, 78, 76, null, 74, null, 71, null, null, null,
+                    71, null, 76, null, 78, null, 79, 81, 79, null, 78, null, 76, null, null, null,
+                    79, null, 78, 76, 74, null, 71, 74, 76, null, 74, 71, 69, null, 67, null,
+                    71, null, 74, 76, 78, null, 74, 71, 69, null, 66, null, 64, null, null, null),
+                listOf(40, 40, 43, 45, 47, 45, 43, 42, 40, 40, 43, 45, 47, 45, 43, 42,
+                    48, 48, 50, 52, 55, 52, 50, 48, 47, 47, 50, 52, 47, 45, 43, 42,
+                    43, 43, 47, 50, 45, 45, 48, 52, 40, 40, 43, 47, 45, 45, 43, 42,
+                    48, 48, 50, 52, 47, 47, 45, 42, 40, 40, 47, 42, 40, null, 40, null),
+            )
+
+            PC_COMMANDO_C64 -> makeSteps(
+                listOf(62, 62, 65, 69, 67, 65, 64, 65, 67, 69, 70, 69, 67, 65, 64, 62,
+                    69, 69, 70, 74, 72, 70, 69, 67, 65, 67, 69, 65, 64, 61, 62, null),
+                listOf(38, 50, 38, 50, 38, 50, 38, 50, 43, 55, 43, 55, 45, 57, 45, 57,
+                    46, 58, 46, 58, 48, 60, 48, 60, 41, 53, 45, 57, 38, null, 38, null),
+            )
+
+            PC_MONTY_ON_THE_RUN_C64 -> makeSteps(
+                listOf(72, 75, 79, 77, 75, 74, 72, 70, 68, 67, 65, 63, 62, 67, 72, null,
+                    72, 75, 79, 82, 80, 79, 77, 75, 74, 72, 70, 67, 72, null, 72, null),
+                listOf(36, 48, 36, 48, 36, 48, 34, 46, 32, 44, 34, 46, 31, 43, 36, 48,
+                    36, 48, 36, 48, 41, 53, 41, 53, 43, 55, 43, 55, 36, null, 36, null),
+            )
+
+            PC_GIANA_SISTERS_C64 -> makeSteps(
+                listOf(67, null, 72, 76, 74, null, 72, 71, 69, null, 67, 65, 69, 72, 71, null,
+                    67, null, 72, 76, 79, null, 76, 74, 72, null, 71, 69, 72, null, 72, null),
+                listOf(48, 55, 48, 55, 43, 50, 43, 50, 45, 52, 41, 48, 43, 50, 43, 50,
+                    48, 55, 48, 55, 41, 48, 41, 48, 43, 50, 43, 50, 48, null, 48, null),
+            )
+
+            PC_TURRICAN2_C64 -> makeSteps(
+                listOf(69, null, 72, 74, 76, null, 79, 76, 74, null, 72, 71, 69, null, 64, null,
+                    69, null, 72, 76, 79, null, 81, 79, 76, null, 74, 71, 69, null, 69, null),
+                listOf(45, 57, 45, 57, 45, 57, 45, 57, 43, 55, 43, 55, 41, 53, 40, 52,
+                    45, 57, 45, 57, 48, 60, 48, 60, 43, 55, 40, 52, 45, null, 45, null),
+            )
+
+            PC_INTL_KARATE_C64 -> makeSteps(
+                listOf(69, null, 72, 74, 76, null, 79, 76, 74, null, 72, 69, 67, null, 69, null,
+                    76, null, 79, 76, 74, null, 72, 74, 76, 74, 72, 69, 67, 64, 69, null),
+                listOf(45, null, 45, 52, 45, null, 55, 52, 43, null, 43, 50, 45, null, 52, null,
+                    45, null, 45, 52, 43, null, 43, 50, 41, null, 43, null, 45, null, 45, null),
+            )
+
+            // 9 Classic TV Show Melodies
             TV_TWIN_PEAKS -> makeSteps(
                 listOf(65, null, 69, null, 72, null, 74, null, 76, null, 77, null, 76, null, 72, null,
                     69, null, 72, null, 74, null, 72, null, 69, null, 67, null, 65, null, null, null),

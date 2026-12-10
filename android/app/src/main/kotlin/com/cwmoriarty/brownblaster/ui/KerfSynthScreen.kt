@@ -867,11 +867,8 @@ private fun KerfSequencerViewport(
 ) {
     val palette = LocalBraunColors.current
     val haptic = LocalHapticFeedback.current
-    val barH = ((if (compact) 23f else 26f) * scale).dp
     val tabH = ((if (compact) 20f else 22f) * scale).dp
     val stripH = ((if (compact) 22f else 25f) * scale).dp
-    val btnW = (24f * scale).dp
-    val titleShape = RoundedCornerShape((5f * scale).dp)
     val categoryPresets = remember(selectedCategory) { KerfPatternPreset.presetsIn(selectedCategory) }
     val stripScroll = rememberScrollState()
 
@@ -879,110 +876,6 @@ private fun KerfSequencerViewport(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(((if (compact) 5.5f else 6.5f) * scale).dp),
     ) {
-        // Top transport bar: < | Pattern Title | >  and  - / + BPM
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(barH),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy((4.5f * scale).dp),
-        ) {
-            BraunKeycap(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    actions.onStepPattern(-1)
-                },
-                cornerRadius = (5f * scale).dp,
-                modifier = Modifier
-                    .width(btnW)
-                    .fillMaxHeight()
-                    .semantics {
-                        contentDescription = "Previous melody pattern"
-                        role = Role.Button
-                    },
-            ) {
-                BraunChevronGlyph(pointLeft = true, color = palette.charcoal, modifier = Modifier.size((9f * scale).dp))
-            }
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clip(titleShape)
-                    .background(palette.wellRecess.copy(alpha = 0.65f))
-                    .border(0.75.dp, palette.border.copy(alpha = 0.85f), titleShape)
-                    .padding(horizontal = (7f * scale).dp)
-                    .semantics {
-                        contentDescription = "Active pattern ${uiState.kerfPattern.displayName}"
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = uiState.kerfPattern.displayName.uppercase(Locale.US),
-                    style = TextStyle(
-                        fontSize = ((if (compact) 7.5f else 8.2f) * scale).sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.35.sp,
-                        color = palette.orange,
-                    ),
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            BraunKeycap(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    actions.onStepPattern(1)
-                },
-                cornerRadius = (5f * scale).dp,
-                modifier = Modifier
-                    .width(btnW)
-                    .fillMaxHeight()
-                    .semantics {
-                        contentDescription = "Next melody pattern"
-                        role = Role.Button
-                    },
-            ) {
-                BraunChevronGlyph(pointLeft = false, color = palette.charcoal, modifier = Modifier.size((9f * scale).dp))
-            }
-
-            BraunKeycap(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    actions.onSetBpm(uiState.kerfBpm - 4f)
-                },
-                cornerRadius = (5f * scale).dp,
-                modifier = Modifier
-                    .width(btnW)
-                    .fillMaxHeight()
-                    .semantics {
-                        contentDescription = "Decrease tempo"
-                        role = Role.Button
-                    },
-            ) {
-                BraunMinusGlyph(color = palette.charcoal, modifier = Modifier.size((10f * scale).dp))
-            }
-
-            BraunKeycap(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    actions.onSetBpm(uiState.kerfBpm + 4f)
-                },
-                cornerRadius = (5f * scale).dp,
-                modifier = Modifier
-                    .width(btnW)
-                    .fillMaxHeight()
-                    .semantics {
-                        contentDescription = "Increase tempo"
-                        role = Role.Button
-                    },
-            ) {
-                BraunPlusGlyph(color = palette.charcoal, modifier = Modifier.size((10f * scale).dp))
-            }
-        }
-
         // 32/64-step melodic + counterpoint/bass LCD roll (live Turing Machine steps when mutated)
         KerfMelodyRollView(
             pattern = uiState.kerfPattern,
@@ -994,12 +887,12 @@ private fun KerfSequencerViewport(
                 .fillMaxWidth(),
         )
 
-        // Category selector tabs: BACH · IDM · GAMES · TV
+        // Category selector tabs: BACH · IDM·TEC · VGM · PC · TV
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(tabH),
-            horizontalArrangement = Arrangement.spacedBy((4.5f * scale).dp),
+            horizontalArrangement = Arrangement.spacedBy((4.0f * scale).dp),
         ) {
             for (category in KerfPatternCategory.entries) {
                 val isSelected = selectedCategory == category
@@ -1021,13 +914,14 @@ private fun KerfSequencerViewport(
                     Text(
                         text = category.label,
                         style = TextStyle(
-                            fontSize = (7.4f * scale).sp,
+                            fontSize = (7.0f * scale).sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                            letterSpacing = 0.45.sp,
+                            letterSpacing = 0.35.sp,
                             color = if (isSelected) palette.orange else palette.charcoal.copy(alpha = 0.80f),
                         ),
                         maxLines = 1,
                         softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }

@@ -71,15 +71,29 @@ class KerfSynthDspTest {
     }
 
     @Test
-    fun all53PatternsAll16PlaitsEnginesDecaySweepAndReorderedEightFxProduceBalancedFiniteAudio() {
+    fun all76PatternsAll16PlaitsEnginesDecaySweepAndReorderedEightFxProduceBalancedFiniteAudio() {
         val all = KerfPatternPreset.entries
-        assertEquals("Expected 53 total patterns", 53, all.size)
+        assertEquals("Expected 76 total patterns", 76, all.size)
         assertEquals("Expected 8 Bach fugues", 8, KerfPatternPreset.presetsIn(KerfPatternCategory.BACH).size)
         assertEquals("Expected 16 IDM·TEC patterns", 16, KerfPatternPreset.presetsIn(KerfPatternCategory.IDM).size)
-        assertEquals("Expected 20 VGM patterns", 20, KerfPatternPreset.presetsIn(KerfPatternCategory.GAMES).size)
+        assertEquals("Expected 27 VGM/Atari patterns", 27, KerfPatternPreset.presetsIn(KerfPatternCategory.GAMES).size)
+        assertEquals("Expected 16 PC patterns", 16, KerfPatternPreset.presetsIn(KerfPatternCategory.PC).size)
         assertEquals("Expected 9 TV patterns", 9, KerfPatternPreset.presetsIn(KerfPatternCategory.TV).size)
         assertEquals("VGM", KerfPatternCategory.GAMES.label)
         assertEquals("IDM·TEC", KerfPatternCategory.IDM.label)
+        assertEquals("PC", KerfPatternCategory.PC.label)
+
+        val vgmLabels = KerfPatternPreset.presetsIn(KerfPatternCategory.GAMES).map { it.shortLabel }.toSet()
+        for (atari in listOf("PITFALL2", "FROGGER", "MOON PTR", "DIG DUG", "PAPERBOY", "MARBLE M", "GAUNTLET", "POLE POS")) {
+            assertTrue("Missing Atari VGM melody: $atari", atari in vgmLabels)
+        }
+        assertTrue("DOOM should live in PC, not VGM", "DOOM" !in vgmLabels)
+
+        val pcLabels = KerfPatternPreset.presetsIn(KerfPatternCategory.PC).map { it.shortLabel }.toSet()
+        for (pc in listOf("DOOM", "KEEN 4", "DUKE 3D", "WOLF 3D", "ROTT", "RAPTOR", "COSMO", "CRYSTAL", "L. NINJA", "COMMANDO", "MONTY64", "GIANA64", "TURRICAN", "INTL KAR")) {
+            assertTrue("Missing PC/Apogee/C64 melody: $pc", pc in pcLabels)
+        }
+        assertEquals("All 76 LCD codes must be unique", all.size, all.map { it.lcdCode }.toSet().size)
 
         val forbidden = listOf("Seinfeld", "Thrones", "Office")
         for (preset in all) {

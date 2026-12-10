@@ -3,13 +3,14 @@ import Synchronization
 
 // All real-time audio types opt out of the module's default MainActor isolation.
 
-// MARK: - Sequencer Pattern Library (8 Bach + 16 IDM/Techno + 20 VGM + 9 TV = 53)
+// MARK: - Sequencer Pattern Library (8 Bach + 16 IDM/Techno + 27 VGM/Atari + 16 PC + 9 TV = 76)
 
 nonisolated enum KerfPatternCategory: Int, CaseIterable, Identifiable, Sendable {
     case bach = 0
     case idm = 1
     case games = 2
-    case tv = 3
+    case pc = 3
+    case tv = 4
 
     var id: Int { rawValue }
 
@@ -18,6 +19,7 @@ nonisolated enum KerfPatternCategory: Int, CaseIterable, Identifiable, Sendable 
         case .bach:  return "BACH"
         case .idm:   return "IDM·TEC"
         case .games: return "VGM"
+        case .pc:    return "PC"
         case .tv:    return "TV"
         }
     }
@@ -74,38 +76,63 @@ nonisolated enum KerfPatternPreset: Int, CaseIterable, Identifiable, Sendable {
     case underworldBornSlippy = 22
     case daftPunkDaFunk = 23
 
-    // 20 Classic Video Game Melodies (VGM)
+    // 27 Classic Video Game & Atari Melodies (VGM)
     case gameMarioOverworld = 24
-    case gameMarioUnderground = 25
-    case gameZeldaOverworld = 26
-    case gameZeldaLostWoods = 27
-    case gameTetris = 28
-    case gamePacMan = 29
-    case gameSonicGreenHill = 30
-    case gameMetroidBrinstar = 31
-    case gameCastlevania = 32
-    case gameMegaManWily = 33
-    case gameFinalFantasy = 34
-    case gameChronoTrigger = 35
-    case gameLavenderTown = 36
-    case gameMinecraftSweden = 37
-    case gameMortalKombat = 38
-    case gameDoomE1M1 = 39
-    case gameGuileTheme = 40
-    case gameHaloChant = 41
-    case gameMegalovania = 42
-    case gameKirbyGreens = 43
+    case gameAtariPitfall2 = 25
+    case gameAtariFrogger = 26
+    case gameAtariMoonPatrol = 27
+    case gameAtariDigDug = 28
+    case gameAtariPaperboy = 29
+    case gameAtariMarbleMadness = 30
+    case gameAtariGauntlet = 31
+    case gameAtariPolePosition = 32
+    case gameMarioUnderground = 33
+    case gameZeldaOverworld = 34
+    case gameZeldaLostWoods = 35
+    case gameTetris = 36
+    case gamePacMan = 37
+    case gameSonicGreenHill = 38
+    case gameMetroidBrinstar = 39
+    case gameCastlevania = 40
+    case gameMegaManWily = 41
+    case gameFinalFantasy = 42
+    case gameChronoTrigger = 43
+    case gameLavenderTown = 44
+    case gameMinecraftSweden = 45
+    case gameMortalKombat = 46
+    case gameGuileTheme = 47
+    case gameHaloChant = 48
+    case gameMegalovania = 49
+    case gameKirbyGreens = 50
+
+    // 16 Classic PC, Apogee / DOS & Commodore 64 Melodies (PC)
+    case pcDoomE1M1 = 51
+    case pcKeen4Shadowlands = 52
+    case pcDukeNukemGrabbag = 53
+    case pcWolfenstein3D = 54
+    case pcRiseOfTheTriad = 55
+    case pcRaptorApogee = 56
+    case pcCosmoApogee = 57
+    case pcCrystalCavesApogee = 58
+    case pcJazzJackrabbit = 59
+    case pcMonkeyIsland = 60
+    case pcLastNinja2C64 = 61
+    case pcCommandoC64 = 62
+    case pcMontyOnTheRunC64 = 63
+    case pcGianaSistersC64 = 64
+    case pcTurrican2C64 = 65
+    case pcIntlKarateC64 = 66
 
     // 9 Classic TV Show Melodies
-    case tvTwinPeaks = 44
-    case tvStrangerThings = 45
-    case tvXFiles = 46
-    case tvDoctorWho = 47
-    case tvSimpsons = 48
-    case tvSuccession = 49
-    case tvPinkPanther = 50
-    case tvMissionImpossible = 51
-    case tvKnightRider = 52
+    case tvTwinPeaks = 67
+    case tvStrangerThings = 68
+    case tvXFiles = 69
+    case tvDoctorWho = 70
+    case tvSimpsons = 71
+    case tvSuccession = 72
+    case tvPinkPanther = 73
+    case tvMissionImpossible = 74
+    case tvKnightRider = 75
 
     var id: Int { rawValue }
 
@@ -113,7 +140,8 @@ nonisolated enum KerfPatternPreset: Int, CaseIterable, Identifiable, Sendable {
         switch rawValue {
         case 0...7:   return .bach
         case 8...23:  return .idm
-        case 24...43: return .games
+        case 24...50: return .games
+        case 51...66: return .pc
         default:      return .tv
         }
     }
@@ -150,26 +178,50 @@ nonisolated enum KerfPatternPreset: Int, CaseIterable, Identifiable, Sendable {
         case .underworldBornSlippy:  return "Underworld · Born Slippy"
         case .daftPunkDaFunk:        return "Daft Punk · Da Funk"
 
-        case .gameMarioOverworld:    return "Mario · Overworld"
-        case .gameMarioUnderground:  return "Mario · Underground"
-        case .gameZeldaOverworld:    return "Zelda · Overworld"
-        case .gameZeldaLostWoods:    return "Zelda · Lost Woods"
-        case .gameTetris:            return "Tetris · Korobeiniki"
-        case .gamePacMan:            return "Pac-Man · Theme"
-        case .gameSonicGreenHill:    return "Sonic · Green Hill"
-        case .gameMetroidBrinstar:   return "Metroid · Brinstar"
-        case .gameCastlevania:       return "Castlevania · Vampire"
-        case .gameMegaManWily:       return "Mega Man · Dr. Wily"
-        case .gameFinalFantasy:      return "Final Fantasy · Prelude"
-        case .gameChronoTrigger:     return "Chrono · Corridors"
-        case .gameLavenderTown:      return "Pokemon · Lavender"
-        case .gameMinecraftSweden:   return "Minecraft · Sweden"
-        case .gameMortalKombat:      return "Mortal Kombat · Theme"
-        case .gameDoomE1M1:          return "DOOM · E1M1 Gate"
-        case .gameGuileTheme:        return "Street Fighter · Guile"
-        case .gameHaloChant:         return "Halo · Main Theme"
-        case .gameMegalovania:       return "Undertale · Megalovania"
-        case .gameKirbyGreens:       return "Kirby · Green Greens"
+        case .gameMarioOverworld:     return "Mario · Overworld"
+        case .gameAtariPitfall2:      return "Atari · Pitfall II"
+        case .gameAtariFrogger:       return "Atari · Frogger"
+        case .gameAtariMoonPatrol:    return "Atari · Moon Patrol"
+        case .gameAtariDigDug:        return "Atari · Dig Dug"
+        case .gameAtariPaperboy:      return "Atari · Paperboy"
+        case .gameAtariMarbleMadness: return "Atari · Marble Madness"
+        case .gameAtariGauntlet:      return "Atari · Gauntlet"
+        case .gameAtariPolePosition:  return "Atari · Pole Position"
+        case .gameMarioUnderground:   return "Mario · Underground"
+        case .gameZeldaOverworld:     return "Zelda · Overworld"
+        case .gameZeldaLostWoods:     return "Zelda · Lost Woods"
+        case .gameTetris:             return "Tetris · Korobeiniki"
+        case .gamePacMan:             return "Pac-Man · Theme"
+        case .gameSonicGreenHill:     return "Sonic · Green Hill"
+        case .gameMetroidBrinstar:    return "Metroid · Brinstar"
+        case .gameCastlevania:        return "Castlevania · Vampire"
+        case .gameMegaManWily:        return "Mega Man · Dr. Wily"
+        case .gameFinalFantasy:       return "Final Fantasy · Prelude"
+        case .gameChronoTrigger:      return "Chrono · Corridors"
+        case .gameLavenderTown:       return "Pokemon · Lavender"
+        case .gameMinecraftSweden:    return "Minecraft · Sweden"
+        case .gameMortalKombat:       return "Mortal Kombat · Theme"
+        case .gameGuileTheme:         return "Street Fighter · Guile"
+        case .gameHaloChant:          return "Halo · Main Theme"
+        case .gameMegalovania:        return "Undertale · Megalovania"
+        case .gameKirbyGreens:        return "Kirby · Green Greens"
+
+        case .pcDoomE1M1:             return "DOOM · E1M1 Gate"
+        case .pcKeen4Shadowlands:     return "Commander Keen 4"
+        case .pcDukeNukemGrabbag:     return "Duke Nukem 3D · Grabbag"
+        case .pcWolfenstein3D:        return "Wolfenstein 3D"
+        case .pcRiseOfTheTriad:       return "Apogee · Rise of the Triad"
+        case .pcRaptorApogee:         return "Apogee · Raptor"
+        case .pcCosmoApogee:          return "Apogee · Cosmo's Cosmic"
+        case .pcCrystalCavesApogee:   return "Apogee · Crystal Caves"
+        case .pcJazzJackrabbit:       return "Jazz Jackrabbit"
+        case .pcMonkeyIsland:         return "Monkey Island · Theme"
+        case .pcLastNinja2C64:        return "C64 · Last Ninja 2"
+        case .pcCommandoC64:          return "C64 · Commando"
+        case .pcMontyOnTheRunC64:     return "C64 · Monty on the Run"
+        case .pcGianaSistersC64:      return "C64 · Giana Sisters"
+        case .pcTurrican2C64:         return "C64 · Turrican II"
+        case .pcIntlKarateC64:        return "C64 · Intl Karate"
 
         case .tvTwinPeaks:           return "Twin Peaks · Main"
         case .tvStrangerThings:      return "Stranger Things"
@@ -211,26 +263,50 @@ nonisolated enum KerfPatternPreset: Int, CaseIterable, Identifiable, Sendable {
         case .underworldBornSlippy:  return "SLIPPY"
         case .daftPunkDaFunk:        return "DA FUNK"
 
-        case .gameMarioOverworld:    return "MARIO"
-        case .gameMarioUnderground:  return "UNDERGRD"
-        case .gameZeldaOverworld:    return "ZELDA"
-        case .gameZeldaLostWoods:    return "LOST WDS"
-        case .gameTetris:            return "TETRIS"
-        case .gamePacMan:            return "PAC-MAN"
-        case .gameSonicGreenHill:    return "SONIC"
-        case .gameMetroidBrinstar:   return "METROID"
-        case .gameCastlevania:       return "VAMPIRE"
-        case .gameMegaManWily:       return "WILY"
-        case .gameFinalFantasy:      return "FF HARP"
-        case .gameChronoTrigger:     return "CHRONO"
-        case .gameLavenderTown:      return "LAVENDER"
-        case .gameMinecraftSweden:   return "SWEDEN"
-        case .gameMortalKombat:      return "KOMBAT"
-        case .gameDoomE1M1:          return "DOOM"
-        case .gameGuileTheme:        return "GUILE"
-        case .gameHaloChant:         return "HALO"
-        case .gameMegalovania:       return "MEGALO"
-        case .gameKirbyGreens:       return "KIRBY"
+        case .gameMarioOverworld:     return "MARIO"
+        case .gameAtariPitfall2:      return "PITFALL2"
+        case .gameAtariFrogger:       return "FROGGER"
+        case .gameAtariMoonPatrol:    return "MOON PTR"
+        case .gameAtariDigDug:        return "DIG DUG"
+        case .gameAtariPaperboy:      return "PAPERBOY"
+        case .gameAtariMarbleMadness: return "MARBLE M"
+        case .gameAtariGauntlet:      return "GAUNTLET"
+        case .gameAtariPolePosition:  return "POLE POS"
+        case .gameMarioUnderground:   return "UNDERGRD"
+        case .gameZeldaOverworld:     return "ZELDA"
+        case .gameZeldaLostWoods:     return "LOST WDS"
+        case .gameTetris:             return "TETRIS"
+        case .gamePacMan:             return "PAC-MAN"
+        case .gameSonicGreenHill:     return "SONIC"
+        case .gameMetroidBrinstar:    return "METROID"
+        case .gameCastlevania:        return "VAMPIRE"
+        case .gameMegaManWily:        return "WILY"
+        case .gameFinalFantasy:       return "FF HARP"
+        case .gameChronoTrigger:      return "CHRONO"
+        case .gameLavenderTown:       return "LAVENDER"
+        case .gameMinecraftSweden:    return "SWEDEN"
+        case .gameMortalKombat:       return "KOMBAT"
+        case .gameGuileTheme:         return "GUILE"
+        case .gameHaloChant:          return "HALO"
+        case .gameMegalovania:        return "MEGALO"
+        case .gameKirbyGreens:        return "KIRBY"
+
+        case .pcDoomE1M1:             return "DOOM"
+        case .pcKeen4Shadowlands:     return "KEEN 4"
+        case .pcDukeNukemGrabbag:     return "DUKE 3D"
+        case .pcWolfenstein3D:        return "WOLF 3D"
+        case .pcRiseOfTheTriad:       return "ROTT"
+        case .pcRaptorApogee:         return "RAPTOR"
+        case .pcCosmoApogee:          return "COSMO"
+        case .pcCrystalCavesApogee:   return "CRYSTAL"
+        case .pcJazzJackrabbit:       return "JAZZ JR"
+        case .pcMonkeyIsland:         return "MONKEY I"
+        case .pcLastNinja2C64:        return "L. NINJA"
+        case .pcCommandoC64:          return "COMMANDO"
+        case .pcMontyOnTheRunC64:     return "MONTY64"
+        case .pcGianaSistersC64:      return "GIANA64"
+        case .pcTurrican2C64:         return "TURRICAN"
+        case .pcIntlKarateC64:        return "INTL KAR"
 
         case .tvTwinPeaks:           return "TWIN PKS"
         case .tvStrangerThings:      return "STRANGER"
@@ -249,7 +325,8 @@ nonisolated enum KerfPatternPreset: Int, CaseIterable, Identifiable, Sendable {
         case .bach:  return "bCH\(rawValue + 1)"
         case .idm:   return String(format: "I-%02d", rawValue - 7)
         case .games: return String(format: "G-%02d", rawValue - 23)
-        case .tv:    return String(format: "t-%02d", rawValue - 43)
+        case .pc:    return String(format: "P-%02d", rawValue - 50)
+        case .tv:    return String(format: "t-%02d", rawValue - 66)
         }
     }
 
@@ -281,26 +358,50 @@ nonisolated enum KerfPatternPreset: Int, CaseIterable, Identifiable, Sendable {
         case .underworldBornSlippy:  return 140
         case .daftPunkDaFunk:        return 111
 
-        case .gameMarioOverworld:    return 100
-        case .gameMarioUnderground:  return 104
-        case .gameZeldaOverworld:    return 118
-        case .gameZeldaLostWoods:    return 126
-        case .gameTetris:            return 132
-        case .gamePacMan:            return 116
-        case .gameSonicGreenHill:    return 118
-        case .gameMetroidBrinstar:   return 110
-        case .gameCastlevania:       return 124
-        case .gameMegaManWily:       return 134
-        case .gameFinalFantasy:      return 106
-        case .gameChronoTrigger:     return 96
-        case .gameLavenderTown:      return 112
-        case .gameMinecraftSweden:   return 74
-        case .gameMortalKombat:      return 134
-        case .gameDoomE1M1:          return 138
-        case .gameGuileTheme:        return 116
-        case .gameHaloChant:         return 86
-        case .gameMegalovania:       return 120
-        case .gameKirbyGreens:       return 124
+        case .gameMarioOverworld:     return 100
+        case .gameAtariPitfall2:      return 126
+        case .gameAtariFrogger:       return 132
+        case .gameAtariMoonPatrol:    return 122
+        case .gameAtariDigDug:        return 134
+        case .gameAtariPaperboy:      return 136
+        case .gameAtariMarbleMadness: return 128
+        case .gameAtariGauntlet:      return 118
+        case .gameAtariPolePosition:  return 132
+        case .gameMarioUnderground:   return 104
+        case .gameZeldaOverworld:     return 118
+        case .gameZeldaLostWoods:     return 126
+        case .gameTetris:             return 132
+        case .gamePacMan:             return 116
+        case .gameSonicGreenHill:     return 118
+        case .gameMetroidBrinstar:    return 110
+        case .gameCastlevania:        return 124
+        case .gameMegaManWily:        return 134
+        case .gameFinalFantasy:       return 106
+        case .gameChronoTrigger:      return 96
+        case .gameLavenderTown:       return 112
+        case .gameMinecraftSweden:    return 74
+        case .gameMortalKombat:       return 134
+        case .gameGuileTheme:         return 116
+        case .gameHaloChant:          return 86
+        case .gameMegalovania:        return 120
+        case .gameKirbyGreens:        return 124
+
+        case .pcDoomE1M1:             return 138
+        case .pcKeen4Shadowlands:     return 128
+        case .pcDukeNukemGrabbag:     return 126
+        case .pcWolfenstein3D:        return 124
+        case .pcRiseOfTheTriad:       return 132
+        case .pcRaptorApogee:         return 130
+        case .pcCosmoApogee:          return 124
+        case .pcCrystalCavesApogee:   return 126
+        case .pcJazzJackrabbit:       return 136
+        case .pcMonkeyIsland:         return 114
+        case .pcLastNinja2C64:        return 118
+        case .pcCommandoC64:          return 132
+        case .pcMontyOnTheRunC64:     return 136
+        case .pcGianaSistersC64:      return 124
+        case .pcTurrican2C64:         return 126
+        case .pcIntlKarateC64:        return 118
 
         case .tvTwinPeaks:           return 88
         case .tvStrangerThings:      return 84
@@ -603,6 +704,78 @@ nonisolated enum KerfPatternPreset: Int, CaseIterable, Identifiable, Sendable {
                        48, nil, nil, 43, nil, nil, 40, nil, nil, 45, nil, 47, nil, 46, 45, nil]
             )
 
+        case .gameAtariPitfall2:
+            // Atari 2600 Pitfall II: Lost Caverns (David Crane DPC chip theme)
+            return Self.makeSteps(
+                [64, 67, 72, nil, 69, 67, 64, nil, 62, 64, 65, 67, 69, 67, 64, 60,
+                 64, 67, 72, 74, 72, 69, 67, nil, 65, 67, 69, 67, 64, 62, 60, nil],
+                bass: [48, nil, 55, nil, 48, nil, 55, nil, 43, nil, 50, nil, 48, nil, 55, nil,
+                       48, nil, 55, nil, 41, nil, 48, nil, 43, nil, 50, nil, 48, nil, 48, nil]
+            )
+
+        case .gameAtariFrogger:
+            // Atari 2600 / Arcade Frogger main hop melody
+            return Self.makeSteps(
+                [72, nil, 67, 67, 64, nil, 67, 69, 67, nil, 64, nil, 60, 62, 64, 67,
+                 72, nil, 67, 67, 64, nil, 67, 69, 72, nil, 69, 67, 64, 62, 60, nil],
+                bass: [48, nil, 55, nil, 48, nil, 55, nil, 41, nil, 48, nil, 43, nil, 50, nil,
+                       48, nil, 55, nil, 48, nil, 55, nil, 41, nil, 43, nil, 48, nil, 48, nil]
+            )
+
+        case .gameAtariMoonPatrol:
+            // Atari 2600 / Arcade Moon Patrol iconic walking bass & lead
+            return Self.makeSteps(
+                [67, nil, 70, nil, 72, 74, 72, 70, 67, nil, 65, 67, 70, nil, 67, nil,
+                 74, nil, 72, 70, 67, nil, 70, 72, 74, 72, 70, 67, 65, nil, 67, nil],
+                bass: [43, 43, 46, 48, 50, 48, 46, 45, 43, 43, 46, 48, 50, 48, 46, 45,
+                       43, 43, 46, 48, 50, 48, 46, 45, 43, 43, 46, 48, 50, 46, 43, nil]
+            )
+
+        case .gameAtariDigDug:
+            // Atari / Namco Dig Dug bouncy walking theme
+            return Self.makeSteps(
+                [67, nil, 67, 67, 64, nil, 67, 69, 67, nil, 64, 62, 64, nil, 67, nil,
+                 67, nil, 67, 67, 69, nil, 71, 74, 71, nil, 69, 67, 64, 62, 67, nil],
+                bass: [43, nil, 50, nil, 48, nil, 55, nil, 43, nil, 50, nil, 45, nil, 50, nil,
+                       43, nil, 50, nil, 48, nil, 55, nil, 50, nil, 45, nil, 43, nil, 43, nil]
+            )
+
+        case .gameAtariPaperboy:
+            // Atari Games Paperboy upbeat arcade synth lead
+            return Self.makeSteps(
+                [67, 69, 72, nil, 74, 72, 69, 67, 64, nil, 67, 69, 72, nil, 69, nil,
+                 67, 69, 72, nil, 76, 74, 72, 69, 67, nil, 69, 71, 72, nil, 72, nil],
+                bass: [48, 48, nil, 48, 53, 53, nil, 53, 43, 43, nil, 43, 48, 48, 55, nil,
+                       48, 48, nil, 48, 53, 53, nil, 53, 55, 55, 50, 43, 48, nil, 48, nil]
+            )
+
+        case .gameAtariMarbleMadness:
+            // Atari Games Marble Madness YM2151 angular FM synth theme
+            return Self.makeSteps(
+                [62, 65, 69, 67, 65, 64, 62, 60, 62, 65, 69, 72, 70, 69, 67, 65,
+                 62, 65, 69, 74, 72, 70, 69, 67, 65, 67, 69, 65, 64, 61, 62, nil],
+                bass: [38, 50, 38, 50, 38, 50, 36, 48, 38, 50, 38, 50, 46, 58, 45, 57,
+                       38, 50, 38, 50, 43, 55, 43, 55, 41, 53, 45, 57, 38, nil, 38, nil]
+            )
+
+        case .gameAtariGauntlet:
+            // Atari Games Gauntlet heroic arcade dungeon theme
+            return Self.makeSteps(
+                [62, nil, 69, nil, 67, 65, 64, 65, 67, nil, 69, nil, 70, nil, 69, nil,
+                 67, nil, 65, 64, 62, nil, 65, 67, 69, nil, 67, 65, 64, 61, 62, nil],
+                bass: [38, nil, 38, 45, 38, nil, 38, 45, 43, nil, 43, 50, 46, nil, 45, nil,
+                       43, nil, 43, 50, 38, nil, 38, 45, 46, nil, 43, nil, 45, nil, 38, nil]
+            )
+
+        case .gameAtariPolePosition:
+            // Atari Pole Position start fanfare & racing groove
+            return Self.makeSteps(
+                [67, nil, nil, nil, 67, nil, nil, nil, 67, nil, nil, nil, 72, nil, 74, 76,
+                 79, 76, 74, 72, 74, 76, 72, nil, 69, 72, 74, 76, 72, nil, 72, nil],
+                bass: [43, nil, nil, nil, 43, nil, nil, nil, 43, nil, nil, nil, 48, 48, 55, 55,
+                       48, 48, 55, 55, 41, 41, 48, 48, 43, 43, 50, 50, 48, nil, 48, nil]
+            )
+
         case .gameMarioUnderground:
             return Self.makeSteps(
                 [60, 72, 57, 69, 58, 70, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
@@ -715,14 +888,6 @@ nonisolated enum KerfPatternPreset: Int, CaseIterable, Identifiable, Sendable {
                        43, nil, 43, nil, 43, nil, 43, nil, 41, nil, 41, nil, 41, nil, 43, nil]
             )
 
-        case .gameDoomE1M1:
-            return Self.makeSteps(
-                [52, 52, 64, 52, 52, 62, 52, 52, 60, 52, 52, 58, 52, 52, 59, 60,
-                 52, 52, 64, 52, 52, 62, 52, 52, 60, 52, 52, 58, nil, nil, nil, nil],
-                bass: [40, 40, 52, 40, 40, 50, 40, 40, 48, 40, 40, 46, 40, 40, 47, 48,
-                       40, 40, 52, 40, 40, 50, 40, 40, 48, 40, 40, 46, nil, nil, nil, nil]
-            )
-
         case .gameGuileTheme:
             return Self.makeSteps(
                 [75, nil, 75, 74, nil, 74, 75, nil, nil, 74, 75, nil, 77, nil, 75, nil,
@@ -755,7 +920,156 @@ nonisolated enum KerfPatternPreset: Int, CaseIterable, Identifiable, Sendable {
                        43, nil, 50, nil, 48, nil, 55, nil, 50, nil, 45, nil, 43, nil, 43, nil]
             )
 
-        // MARK: 12 Classic TV Show Melodies
+        // MARK: 16 Classic PC, Apogee / DOS & Commodore 64 Melodies
+        case .pcDoomE1M1:
+            // DOOM (1993) — E1M1 At Doom's Gate (Bobby Prince)
+            return Self.makeSteps(
+                [52, 52, 64, 52, 52, 62, 52, 52, 60, 52, 52, 58, 52, 52, 59, 60,
+                 52, 52, 64, 52, 52, 62, 52, 52, 60, 52, 52, 58, nil, nil, nil, nil],
+                bass: [40, 40, 52, 40, 40, 50, 40, 40, 48, 40, 40, 46, 40, 40, 47, 48,
+                       40, 40, 52, 40, 40, 50, 40, 40, 48, 40, 40, 46, nil, nil, nil, nil]
+            )
+
+        case .pcKeen4Shadowlands:
+            // Commander Keen 4 (1991, id / Apogee) — Eat Your Veggies / Shadowlands blues shuffle (Bobby Prince)
+            return Self.makeSteps(
+                [64, nil, 67, 69, 70, 69, 67, nil, 64, nil, 62, 64, 67, nil, 64, nil,
+                 71, nil, 70, 69, 67, nil, 69, 71, 76, nil, 74, 71, 69, 67, 64, nil],
+                bass: [40, nil, 43, nil, 45, nil, 47, nil, 50, nil, 47, nil, 45, nil, 43, nil,
+                       45, nil, 48, nil, 50, nil, 52, nil, 47, nil, 45, nil, 43, nil, 40, nil]
+            )
+
+        case .pcDukeNukemGrabbag:
+            // Duke Nukem 3D (1996, 3D Realms / Apogee) — Grabbag (Lee Jackson)
+            return Self.makeSteps(
+                [62, nil, 65, 67, 62, nil, 65, 68, 67, nil, 62, 65, 67, 65, 62, nil,
+                 74, nil, 72, 70, 69, nil, 67, 65, 67, nil, 65, 62, 60, 62, 62, nil],
+                bass: [38, 38, 41, 43, 38, 38, 41, 44, 43, 43, 38, 41, 43, 41, 38, nil,
+                       38, 38, 48, 46, 45, 45, 43, 41, 43, 43, 41, 38, 36, 38, 38, nil]
+            )
+
+        case .pcWolfenstein3D:
+            // Wolfenstein 3D (1992, id / Apogee) — Get Them Before They Get You (Bobby Prince)
+            return Self.makeSteps(
+                [62, nil, 65, 69, 65, nil, 62, nil, 67, nil, 70, 69, 67, nil, 65, nil,
+                 69, nil, 70, 74, 72, nil, 70, 69, 67, 65, 64, 61, 62, nil, 62, nil],
+                bass: [38, 50, 38, 50, 38, 50, 38, 50, 43, 55, 43, 55, 45, 57, 41, 53,
+                       38, 50, 46, 58, 48, 60, 46, 58, 43, 55, 45, 57, 38, nil, 38, nil]
+            )
+
+        case .pcRiseOfTheTriad:
+            // Rise of the Triad (1994, Apogee) — Going Down the Fast Way (Lee Jackson)
+            return Self.makeSteps(
+                [69, 69, 72, 74, 76, nil, 74, 72, 69, nil, 67, 69, 72, nil, 71, nil,
+                 69, 69, 72, 74, 76, 79, 76, 74, 72, 71, 69, 67, 69, nil, 69, nil],
+                bass: [45, 45, 45, 45, 48, 48, 50, 50, 45, 45, 43, 43, 48, 48, 47, 47,
+                       45, 45, 45, 45, 41, 41, 43, 43, 48, 47, 45, 43, 45, nil, 45, nil]
+            )
+
+        case .pcRaptorApogee:
+            // Raptor: Call of the Shadows (1994, Apogee) — Hangar OPL2 metal theme (Matt Murphy)
+            return Self.makeSteps(
+                [64, 64, 67, 69, 71, nil, 69, 67, 66, nil, 64, 62, 64, nil, 59, nil,
+                 64, 64, 67, 71, 74, nil, 71, 69, 67, 66, 64, 62, 64, nil, 64, nil],
+                bass: [40, 40, 40, 40, 43, 43, 45, 45, 47, 47, 40, 38, 40, 40, 35, 35,
+                       40, 40, 40, 40, 48, 48, 50, 50, 43, 42, 40, 38, 40, nil, 40, nil]
+            )
+
+        case .pcCosmoApogee:
+            // Cosmo's Cosmic Adventure (1992, Apogee) — Bouncy AdLib platformer theme (Bobby Prince)
+            return Self.makeSteps(
+                [67, 71, 74, nil, 76, 74, 71, 67, 69, 72, 76, nil, 74, 72, 69, nil,
+                 67, 71, 74, 79, 76, 74, 71, 69, 67, 69, 71, 74, 67, nil, 67, nil],
+                bass: [43, nil, 50, nil, 43, nil, 50, nil, 48, nil, 55, nil, 50, nil, 57, nil,
+                       43, nil, 50, nil, 48, nil, 55, nil, 50, nil, 45, nil, 43, nil, 43, nil]
+            )
+
+        case .pcCrystalCavesApogee:
+            // Crystal Caves / Secret Agent (1991, Apogee) — Classic DOS retro platformer motif
+            return Self.makeSteps(
+                [60, 64, 67, 72, 71, 67, 64, nil, 62, 65, 69, 74, 72, 69, 65, nil,
+                 64, 67, 72, 76, 74, 72, 69, 67, 65, 64, 62, 67, 60, nil, 60, nil],
+                bass: [48, nil, 55, nil, 48, nil, 55, nil, 50, nil, 57, nil, 41, nil, 48, nil,
+                       48, nil, 55, nil, 45, nil, 52, nil, 41, nil, 43, nil, 48, nil, 48, nil]
+            )
+
+        case .pcJazzJackrabbit:
+            // Jazz Jackrabbit (1994, Epic MegaGames) — Diamondus DOS tracker lead (Robert Allen)
+            return Self.makeSteps(
+                [69, 72, 76, nil, 74, 72, 69, 67, 69, 72, 76, 79, 76, nil, 74, nil,
+                 72, 74, 76, 79, 81, 79, 76, 74, 72, 69, 67, 64, 69, nil, 69, nil],
+                bass: [45, 57, 45, 57, 43, 55, 43, 55, 41, 53, 41, 53, 43, 55, 43, 55,
+                       45, 57, 45, 57, 48, 60, 50, 62, 43, 55, 40, 52, 45, nil, 45, nil]
+            )
+
+        case .pcMonkeyIsland:
+            // The Secret of Monkey Island (1990, LucasArts) — Main Theme (Michael Land)
+            return Self.makeSteps(
+                [72, nil, 70, 68, 67, nil, 65, 63, 62, nil, 63, 67, 72, nil, nil, nil,
+                 75, nil, 74, 72, 70, nil, 68, 67, 65, nil, 63, 62, 60, nil, nil, nil],
+                bass: [48, nil, nil, 55, 48, nil, 55, nil, 43, nil, nil, 50, 48, nil, 55, nil,
+                       44, nil, nil, 51, 46, nil, 53, nil, 41, nil, 43, nil, 48, nil, 48, nil]
+            )
+
+        case .pcLastNinja2C64:
+            // Commodore 64 Last Ninja 2 (1988) — Central Park 64-step SID anthem (Matt Gray)
+            return Self.makeSteps(
+                [71, nil, 76, nil, 78, nil, 79, 78, 76, nil, 74, nil, 71, nil, nil, nil,
+                 71, nil, 76, nil, 78, nil, 79, 81, 79, nil, 78, nil, 76, nil, nil, nil,
+                 79, nil, 78, 76, 74, nil, 71, 74, 76, nil, 74, 71, 69, nil, 67, nil,
+                 71, nil, 74, 76, 78, nil, 74, 71, 69, nil, 66, nil, 64, nil, nil, nil],
+                bass: [40, 40, 43, 45, 47, 45, 43, 42, 40, 40, 43, 45, 47, 45, 43, 42,
+                       48, 48, 50, 52, 55, 52, 50, 48, 47, 47, 50, 52, 47, 45, 43, 42,
+                       43, 43, 47, 50, 45, 45, 48, 52, 40, 40, 43, 47, 45, 45, 43, 42,
+                       48, 48, 50, 52, 47, 47, 45, 42, 40, 40, 47, 42, 40, nil, 40, nil]
+            )
+
+        case .pcCommandoC64:
+            // Commodore 64 Commando (1985) — High Score / Main SID march (Rob Hubbard)
+            return Self.makeSteps(
+                [62, 62, 65, 69, 67, 65, 64, 65, 67, 69, 70, 69, 67, 65, 64, 62,
+                 69, 69, 70, 74, 72, 70, 69, 67, 65, 67, 69, 65, 64, 61, 62, nil],
+                bass: [38, 50, 38, 50, 38, 50, 38, 50, 43, 55, 43, 55, 45, 57, 45, 57,
+                       46, 58, 46, 58, 48, 60, 48, 60, 41, 53, 45, 57, 38, nil, 38, nil]
+            )
+
+        case .pcMontyOnTheRunC64:
+            // Commodore 64 Monty on the Run (1985) — Main SID lead (Rob Hubbard)
+            return Self.makeSteps(
+                [72, 75, 79, 77, 75, 74, 72, 70, 68, 67, 65, 63, 62, 67, 72, nil,
+                 72, 75, 79, 82, 80, 79, 77, 75, 74, 72, 70, 67, 72, nil, 72, nil],
+                bass: [36, 48, 36, 48, 36, 48, 34, 46, 32, 44, 34, 46, 31, 43, 36, 48,
+                       36, 48, 36, 48, 41, 53, 41, 53, 43, 55, 43, 55, 36, nil, 36, nil]
+            )
+
+        case .pcGianaSistersC64:
+            // Commodore 64 The Great Giana Sisters (1987) — Title SID theme (Chris Hülsbeck)
+            return Self.makeSteps(
+                [67, nil, 72, 76, 74, nil, 72, 71, 69, nil, 67, 65, 69, 72, 71, nil,
+                 67, nil, 72, 76, 79, nil, 76, 74, 72, nil, 71, 69, 72, nil, 72, nil],
+                bass: [48, 55, 48, 55, 43, 50, 43, 50, 45, 52, 41, 48, 43, 50, 43, 50,
+                       48, 55, 48, 55, 41, 48, 41, 48, 43, 50, 43, 50, 48, nil, 48, nil]
+            )
+
+        case .pcTurrican2C64:
+            // Commodore 64 / Amiga Turrican II (1991) — Main Theme (Chris Hülsbeck)
+            return Self.makeSteps(
+                [69, nil, 72, 74, 76, nil, 79, 76, 74, nil, 72, 71, 69, nil, 64, nil,
+                 69, nil, 72, 76, 79, nil, 81, 79, 76, nil, 74, 71, 69, nil, 69, nil],
+                bass: [45, 57, 45, 57, 45, 57, 45, 57, 43, 55, 43, 55, 41, 53, 40, 52,
+                       45, 57, 45, 57, 48, 60, 48, 60, 43, 55, 40, 52, 45, nil, 45, nil]
+            )
+
+        case .pcIntlKarateC64:
+            // Commodore 64 International Karate (1985) — Pentatonic SID groove (Rob Hubbard)
+            return Self.makeSteps(
+                [69, nil, 72, 74, 76, nil, 79, 76, 74, nil, 72, 69, 67, nil, 69, nil,
+                 76, nil, 79, 76, 74, nil, 72, 74, 76, 74, 72, 69, 67, 64, 69, nil],
+                bass: [45, nil, 45, 52, 45, nil, 55, 52, 43, nil, 43, 50, 45, nil, 52, nil,
+                       45, nil, 45, 52, 43, nil, 43, 50, 41, nil, 43, nil, 45, nil, 45, nil]
+            )
+
+        // MARK: 9 Classic TV Show Melodies
         case .tvTwinPeaks:
             return Self.makeSteps(
                 [65, nil, 69, nil, 72, nil, 74, nil, 76, nil, 77, nil, 76, nil, 72, nil,

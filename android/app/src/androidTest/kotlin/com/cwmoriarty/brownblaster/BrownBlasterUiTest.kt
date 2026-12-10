@@ -221,13 +221,18 @@ class BrownBlasterUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("LCK").assertIsDisplayed()
 
-        // Tap speaker grille -> verify 4 pattern categories (BACH, IDM·TEC, VGM, TV)
+        // Tap speaker grille -> verify superfluous top bar is gone & 5 categories exist (BACH, IDM·TEC, VGM, PC, TV)
         val grille = composeRule.onNodeWithContentDescription("Speaker grille")
         grille.performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Previous melody pattern").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Next melody pattern").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Decrease tempo").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Increase tempo").assertDoesNotExist()
         composeRule.onNodeWithText("BACH").assertIsDisplayed()
         composeRule.onNodeWithText("IDM·TEC").assertIsDisplayed()
         composeRule.onNodeWithText("VGM").assertIsDisplayed()
+        composeRule.onNodeWithText("PC").assertIsDisplayed()
         composeRule.onNodeWithText("GAMES").assertDoesNotExist()
         composeRule.onNodeWithText("TV").assertIsDisplayed()
         composeRule.onNodeWithText("BACH").performClick()
@@ -240,11 +245,21 @@ class BrownBlasterUiTest {
         composeRule.onNodeWithText("MODEL").assertExists()
         composeRule.onNodeWithText("KERNKRFT").assertExists()
 
-        // Switch to VGM and select Mario
+        // Switch to VGM -> verify Atari classics (Pitfall II, Frogger) and Mario
         composeRule.onNodeWithText("VGM").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithText("PITFALL2").assertExists()
+        composeRule.onNodeWithText("FROGGER").assertExists()
         composeRule.onNodeWithText("MARIO").performClick()
         composeRule.waitForIdle()
+
+        // Switch to PC -> verify DOOM, Commander Keen 4, Apogee & C64 titles
+        composeRule.onNodeWithText("PC").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("DOOM").assertExists()
+        composeRule.onNodeWithText("KEEN 4").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("L. NINJA").assertExists()
 
         // Switch to TV -> verify Twin Peaks exists and Seinfeld / Thrones / Office were removed
         composeRule.onNodeWithText("TV").performClick()
