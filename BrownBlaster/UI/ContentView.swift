@@ -773,14 +773,8 @@ private struct OutputDevicePickerSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    currentRouteCard
-                    systemAudioSection
-                    if router.castProvider.isAvailable {
-                        castSection
-                    }
-                }
-                .padding(16)
+                OutputDevicePickerContent(router: router)
+                    .padding(16)
             }
             .background(BraunPalette.chassis.ignoresSafeArea())
             .navigationTitle("Connect to a Device")
@@ -801,6 +795,20 @@ private struct OutputDevicePickerSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationBackground(BraunPalette.chassis)
+    }
+}
+
+struct OutputDevicePickerContent: View {
+    var router: AudioOutputRouter
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            currentRouteCard
+            systemAudioSection
+            if router.castProvider.isAvailable {
+                castSection
+            }
+        }
     }
 
     private var currentRouteCard: some View {

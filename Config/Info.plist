@@ -9,6 +9,8 @@
 		<string>_googlecast._tcp</string>
 		<string>_19158F09._googlecast._tcp</string>
 	</array>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>BrownBlaster uses Bluetooth to connect wireless MIDI keyboards and controllers to the synthesizer.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>BrownBlaster uses your local Wi-Fi network to discover and stream brown noise settings to Google Cast speakers.</string>
 	<key>UIBackgroundModes</key>

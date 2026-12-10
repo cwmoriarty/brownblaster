@@ -318,6 +318,8 @@ nonisolated private struct KerfAllpass {
 
 nonisolated private struct KerfVoice {
     var active: Bool = false
+    var midiNote: Int = -1
+    var heldByMidi: Bool = false
     var phaseA: Double = 0
     var phaseB: Double = 0
     var freqHz: Double = 146.83
@@ -332,14 +334,18 @@ nonisolated private struct KerfVoice {
     var age: UInt64 = 0
 
     mutating func trigger(
+        midiNote: Int,
         freqHz: Double,
         velocity: Double,
         morphBoost: Double,
         cutActive: Bool,
+        heldByMidi: Bool,
         pan: Double,
         age: UInt64
     ) {
         self.active = true
+        self.midiNote = midiNote
+        self.heldByMidi = heldByMidi
         self.freqHz = freqHz
         self.velocity = velocity
         self.envStage = 1
@@ -353,6 +359,8 @@ nonisolated private struct KerfVoice {
 
     mutating func reset() {
         active = false
+        midiNote = -1
+        heldByMidi = false
         env = 0
         envStage = 0
         exciterEnv = 0
@@ -362,8 +370,14 @@ nonisolated private struct KerfVoice {
 nonisolated final class KerfDSP: @unchecked Sendable {
     static let blockSize = KerfBlockSculptor.tableSize
     static let stepCount = 8
-    static let voiceCount = 4
+    static let voiceCount = 8
     static let resonatorCount = 12
+    private static let midiQueueCapacity = 32
+    private static let midiQueueMask = midiQueueCapacity - 1
+
+    // Pre-cached immutable step arrays for zero-allocation audio thread reads
+    private static let cachedPatternSteps: [[KerfMelodyStep]] = KerfPatternPreset.allCases.map { $0.melodySteps }
+    private static let cachedPatternDivisions: [Double] = KerfPatternPreset.allCases.map { $0.stepsPerBeat }
 
     // Default musical 8-byte binary sequence (rich rhythmic pattern on unlock)
     // Bits: 0..2 = note(0..7), 3 = octave(+12), 4 = accent, 5 = gate, 6 = wave morph, 7 = cut stutter
@@ -379,23 +393,27 @@ nonisolated final class KerfDSP: @unchecked Sendable {
     ]
 
     let sampleRate: Double
+    let fxChain: KerfFXChain
 
     // Lock-free parameters written from MainActor, read on audio render thread
     private let blockBits: UnsafeMutablePointer<Atomic<UInt32>>
     private let seqBytes: UnsafeMutablePointer<Atomic<UInt8>>
     private let waveFamilyRaw = Atomic<Int>(KerfWaveFamily.bend.rawValue)
     private let scaleRaw = Atomic<Int>(KerfScale.minorPent.rawValue)
+    private let patternRaw = Atomic<Int>(KerfPatternPreset.binaryMatrix.rawValue)
     private let strikeBits = Atomic<UInt32>(Float(0.48).bitPattern)
     private let boreBits = Atomic<UInt32>(Float(0.58).bitPattern)
     private let driftBits = Atomic<UInt32>(Float(0.42).bitPattern)
     private let bpmBits = Atomic<UInt32>(Float(112.0).bitPattern)
+    private let pitchBendBits = Atomic<UInt32>(Float(0.0).bitPattern)
     private let seqRunning = Atomic<Bool>(true)
     private let currentStepAtom = Atomic<Int>(0)
 
-    // Lock-free manual note trigger ring (up to 16 pending triggers)
-    private let noteTriggerDegree = Atomic<Int>(-1)
-    private let noteTriggerSeq = Atomic<UInt64>(0)
-    private var lastConsumedTriggerSeq: UInt64 = 0
+    // Lock-free 32-event MIDI queue (packed UInt32: bit16 = isNoteOn, bits8..15 = midiNote, bits0..7 = velocity 0..127)
+    private let midiQueue: UnsafeMutablePointer<Atomic<UInt32>>
+    private let midiWriteHead = Atomic<UInt64>(0)
+    private var midiReadHead: UInt64 = 0
+    private var lastPatternRaw: Int = KerfPatternPreset.binaryMatrix.rawValue
 
     // Audio-thread-only DSP state
     private var voices: [KerfVoice]
@@ -434,6 +452,7 @@ nonisolated final class KerfDSP: @unchecked Sendable {
 
     init(sampleRate: Double = 48_000.0) {
         self.sampleRate = sampleRate
+        self.fxChain = KerfFXChain(sampleRate: sampleRate)
         self.blockBits = .allocate(capacity: Self.blockSize)
         let initBlock = KerfBlockSculptor.defaultBlock()
         self.localBlock = [Double](repeating: 0, count: Self.blockSize)
@@ -445,6 +464,11 @@ nonisolated final class KerfDSP: @unchecked Sendable {
         self.seqBytes = .allocate(capacity: Self.stepCount)
         for i in 0..<Self.stepCount {
             seqBytes.advanced(by: i).initialize(to: Atomic<UInt8>(Self.defaultSequenceBytes[i]))
+        }
+
+        self.midiQueue = .allocate(capacity: Self.midiQueueCapacity)
+        for i in 0..<Self.midiQueueCapacity {
+            midiQueue.advanced(by: i).initialize(to: Atomic<UInt32>(0))
         }
 
         self.voices = [KerfVoice](repeating: KerfVoice(), count: Self.voiceCount)
@@ -473,6 +497,8 @@ nonisolated final class KerfDSP: @unchecked Sendable {
         blockBits.deallocate()
         seqBytes.deinitialize(count: Self.stepCount)
         seqBytes.deallocate()
+        midiQueue.deinitialize(count: Self.midiQueueCapacity)
+        midiQueue.deallocate()
         for ap in dispL { ap.deallocate() }
         for ap in dispR { ap.deallocate() }
         for ap in plateL { ap.deallocate() }
@@ -507,6 +533,10 @@ nonisolated final class KerfDSP: @unchecked Sendable {
         scaleRaw.store(scale.rawValue, ordering: .relaxed)
     }
 
+    func setPattern(_ pattern: KerfPatternPreset) {
+        patternRaw.store(pattern.rawValue, ordering: .relaxed)
+    }
+
     func setStrike(_ value: Float) {
         strikeBits.store(min(max(value, 0), 1).bitPattern, ordering: .relaxed)
     }
@@ -523,13 +553,37 @@ nonisolated final class KerfDSP: @unchecked Sendable {
         bpmBits.store(min(max(bpm, 56), 184).bitPattern, ordering: .relaxed)
     }
 
+    func setPitchBend(semitones: Float) {
+        pitchBendBits.store(min(max(semitones, -2.0), 2.0).bitPattern, ordering: .relaxed)
+    }
+
     func setSequencerRunning(_ running: Bool) {
         seqRunning.store(running, ordering: .relaxed)
     }
 
     func triggerPadNote(degree: Int) {
-        noteTriggerDegree.store(min(max(degree, 0), 11), ordering: .relaxed)
-        _ = noteTriggerSeq.wrappingAdd(1, ordering: .releasing)
+        let scale = KerfScale(rawValue: scaleRaw.load(ordering: .relaxed)) ?? .minorPent
+        let clamped = min(max(degree, 0), 11)
+        let midi = 50 + scale.intervals12[clamped]
+        enqueueMidiNoteOn(midi: midi, velocity: 0.92, sustain: false)
+    }
+
+    /// Thread-safe lock-free MIDI Note On (safe from UI, strum strip, or CoreMIDI thread).
+    func enqueueMidiNoteOn(midi: Int, velocity: Float = 0.90, sustain: Bool = false) {
+        let m = UInt32(min(max(midi, 12), 115))
+        let v = UInt32(min(max(Int((velocity * 127.0).rounded()), 1), 127))
+        let sustainBit: UInt32 = sustain ? (1 << 17) : 0
+        let packed: UInt32 = (1 << 16) | sustainBit | (m << 8) | v
+        let idx = midiWriteHead.wrappingAdd(1, ordering: .acquiringAndReleasing).oldValue
+        midiQueue[Int(idx) & Self.midiQueueMask].store(packed, ordering: .releasing)
+    }
+
+    /// Thread-safe lock-free MIDI Note Off.
+    func enqueueMidiNoteOff(midi: Int) {
+        let m = UInt32(min(max(midi, 12), 115))
+        let packed: UInt32 = (m << 8)
+        let idx = midiWriteHead.wrappingAdd(1, ordering: .acquiringAndReleasing).oldValue
+        midiQueue[Int(idx) & Self.midiQueueMask].store(packed, ordering: .releasing)
     }
 
     var currentPlayingStep: Int {
@@ -545,12 +599,14 @@ nonisolated final class KerfDSP: @unchecked Sendable {
         for i in 0..<plateR.count { plateR[i].clear() }
         delayL.update(repeating: 0, count: delayLenL)
         delayR.update(repeating: 0, count: delayLenR)
+        fxChain.clearAudioState()
         tubeFbL = 0; tubeFbR = 0
         lpToneL = 0; lpToneR = 0
         dcX1L = 0; dcY1L = 0; dcX1R = 0; dcY1R = 0
         seqSampleAccum = 0
         seqStepIndex = 0
         currentStepAtom.store(0, ordering: .relaxed)
+        midiReadHead = midiWriteHead.load(ordering: .acquiring)
     }
 
     // MARK: - Audio Render Thread
@@ -649,6 +705,29 @@ nonisolated final class KerfDSP: @unchecked Sendable {
         return oldestIdx
     }
 
+    private func triggerMidiNote(
+        midi: Int,
+        velocity: Double,
+        morphBoost: Double,
+        cutActive: Bool,
+        heldByMidi: Bool
+    ) {
+        let idx = allocateVoice()
+        voiceAgeCounter &+= 1
+        let freq = 440.0 * pow(2.0, Double(midi - 69) / 12.0)
+        let panSpread = ((Double(idx % 4) - 1.5) * 0.24)
+        voices[idx].trigger(
+            midiNote: midi,
+            freqHz: freq,
+            velocity: velocity,
+            morphBoost: morphBoost,
+            cutActive: cutActive,
+            heldByMidi: heldByMidi,
+            pan: panSpread,
+            age: voiceAgeCounter
+        )
+    }
+
     private func triggerNote(
         scale: KerfScale,
         degree: Int,
@@ -657,17 +736,14 @@ nonisolated final class KerfDSP: @unchecked Sendable {
         morphBoost: Double,
         cutActive: Bool
     ) {
-        let idx = allocateVoice()
-        voiceAgeCounter &+= 1
-        let freq = scale.frequencyHz(degree: degree, rootMidi: 50, octaveOffset: octaveOffset)
-        let panSpread = (Double(idx) - 1.5) * 0.28
-        voices[idx].trigger(
-            freqHz: freq,
+        let clamped = min(max(degree, 0), 11)
+        let midi = 50 + scale.intervals12[clamped] + octaveOffset * 12
+        triggerMidiNote(
+            midi: midi,
             velocity: velocity,
             morphBoost: morphBoost,
             cutActive: cutActive,
-            pan: panSpread,
-            age: voiceAgeCounter
+            heldByMidi: false
         )
     }
 
@@ -695,63 +771,111 @@ nonisolated final class KerfDSP: @unchecked Sendable {
         let scale = KerfScale(rawValue: scaleRaw.load(ordering: .relaxed)) ?? .minorPent
         let family = KerfWaveFamily(rawValue: waveFamilyRaw.load(ordering: .relaxed)) ?? .bend
 
-        // Handle manual note trigger from UI touch pads
-        let trigSeq = noteTriggerSeq.load(ordering: .acquiring)
-        if trigSeq != lastConsumedTriggerSeq {
-            lastConsumedTriggerSeq = trigSeq
-            let deg = noteTriggerDegree.load(ordering: .relaxed)
-            if deg >= 0 {
-                triggerNote(
-                    scale: scale,
-                    degree: deg,
-                    octaveOffset: 0,
-                    velocity: 0.95,
-                    morphBoost: 0.25,
-                    cutActive: false
+        // Drain lock-free MIDI / keyboard / strum event ring
+        let writeHead = midiWriteHead.load(ordering: .acquiring)
+        while midiReadHead < writeHead {
+            let packed = midiQueue[Int(midiReadHead) & Self.midiQueueMask].load(ordering: .acquiring)
+            midiReadHead &+= 1
+            let isNoteOn = (packed & (1 << 16)) != 0
+            let sustain = (packed & (1 << 17)) != 0
+            let midi = Int((packed >> 8) & 0xFF)
+            let vel = Double(packed & 0xFF) / 127.0
+            if isNoteOn {
+                triggerMidiNote(
+                    midi: midi,
+                    velocity: max(0.15, vel),
+                    morphBoost: 0.22,
+                    cutActive: false,
+                    heldByMidi: sustain
                 )
+            } else {
+                for i in 0..<Self.voiceCount {
+                    if voices[i].active && voices[i].midiNote == midi {
+                        voices[i].heldByMidi = false
+                    }
+                }
             }
         }
 
-        // Advance binary step sequencer (16th-note pulse at BPM)
+        // Advance sequencer (either 8-step binary matrix OR 32-step Bach/IDM melodic preset)
+        let pRaw = patternRaw.load(ordering: .relaxed)
+        if pRaw != lastPatternRaw {
+            lastPatternRaw = pRaw
+            seqStepIndex = 0
+            seqSampleAccum = 0
+        }
         if seqRunning.load(ordering: .relaxed) {
             let bpm = Double(Float(bitPattern: bpmBits.load(ordering: .relaxed)))
-            let samplesPerStep = (sampleRate * 60.0) / (max(40.0, bpm) * 2.0) // 8th-note groove
+            let div = (pRaw >= 0 && pRaw < Self.cachedPatternDivisions.count)
+                ? Self.cachedPatternDivisions[pRaw]
+                : 2.0
+            let samplesPerStep = (sampleRate * 60.0) / (max(40.0, bpm) * div)
             if seqSampleAccum <= 0 {
-                let byte = seqBytes[seqStepIndex].load(ordering: .relaxed)
-                currentStepAtom.store(seqStepIndex, ordering: .relaxed)
-                if byte != 0 {
-                    let deg = Int(byte & 0b0000_0111)
-                    let oct = (byte & 0b0000_1000) != 0 ? 1 : 0
-                    let accent = (byte & 0b0001_0000) != 0
-                    let gate = (byte & 0b0010_0000) != 0
-                    let morph = (byte & 0b0100_0000) != 0
-                    let cut = (byte & 0b1000_0000) != 0
-                    let vel = accent ? 1.0 : (gate ? 0.76 : 0.45)
-                    triggerNote(
-                        scale: scale,
-                        degree: deg,
-                        octaveOffset: oct,
-                        velocity: vel,
-                        morphBoost: morph ? 0.65 : 0.0,
-                        cutActive: cut
-                    )
+                if pRaw == KerfPatternPreset.binaryMatrix.rawValue || pRaw < 0 || pRaw >= Self.cachedPatternSteps.count {
+                    let step = seqStepIndex % Self.stepCount
+                    let byte = seqBytes[step].load(ordering: .relaxed)
+                    currentStepAtom.store(step, ordering: .relaxed)
+                    if byte != 0 {
+                        let deg = Int(byte & 0b0000_0111)
+                        let oct = (byte & 0b0000_1000) != 0 ? 1 : 0
+                        let accent = (byte & 0b0001_0000) != 0
+                        let gate = (byte & 0b0010_0000) != 0
+                        let morph = (byte & 0b0100_0000) != 0
+                        let cut = (byte & 0b1000_0000) != 0
+                        let vel = accent ? 1.0 : (gate ? 0.76 : 0.45)
+                        triggerNote(
+                            scale: scale,
+                            degree: deg,
+                            octaveOffset: oct,
+                            velocity: vel,
+                            morphBoost: morph ? 0.65 : 0.0,
+                            cutActive: cut
+                        )
+                    }
+                    seqStepIndex = (step + 1) % Self.stepCount
+                } else {
+                    let steps = Self.cachedPatternSteps[pRaw]
+                    let step = seqStepIndex % max(1, steps.count)
+                    currentStepAtom.store(step, ordering: .relaxed)
+                    let ev = steps[step]
+                    if let note = ev.note {
+                        triggerMidiNote(
+                            midi: note,
+                            velocity: Double(ev.velocity),
+                            morphBoost: ev.morph ? 0.55 : 0.0,
+                            cutActive: ev.cut,
+                            heldByMidi: false
+                        )
+                    }
+                    if let bass = ev.bassNote {
+                        triggerMidiNote(
+                            midi: bass,
+                            velocity: Double(ev.velocity) * 0.78,
+                            morphBoost: 0.0,
+                            cutActive: false,
+                            heldByMidi: false
+                        )
+                    }
+                    seqStepIndex = (step + 1) % max(1, steps.count)
                 }
-                seqStepIndex = (seqStepIndex + 1) % Self.stepCount
                 seqSampleAccum += samplesPerStep
             }
             seqSampleAccum -= 1.0
         }
 
-        // Slow organic drift LFO
+        // Slow organic drift LFO + MIDI pitch bend
         lfoPhase += (0.18 + smoothDrift * 0.55) / sampleRate
         if lfoPhase >= 1.0 { lfoPhase -= 1.0 }
         let driftLFO = sin(lfoPhase * 2.0 * Double.pi)
-        let driftDetune = 1.0 + (0.002 + smoothDrift * 0.011) * driftLFO
+        let bendSemi = Double(Float(bitPattern: pitchBendBits.load(ordering: .relaxed)))
+        let bendMult = bendSemi == 0 ? 1.0 : pow(2.0, bendSemi / 12.0)
+        let driftDetune = (1.0 + (0.002 + smoothDrift * 0.011) * driftLFO) * bendMult
 
         // Envelope timing controlled by STRIKE: high Strike = crisp percussive pluck, low Strike = warm pad
         let attackRate = 1.0 / ((0.065 - smoothStrike * 0.062) * sampleRate)
         let decayTau = (1.65 - smoothStrike * 1.32) * sampleRate
         let decayCoeff = exp(-1.0 / max(200.0, decayTau))
+        let holdDecayCoeff = exp(-1.0 / (2.8 * sampleRate))
         let exciterDecay = exp(-1.0 / (0.006 * sampleRate))
 
         var dryL = 0.0
@@ -768,7 +892,7 @@ nonisolated final class KerfDSP: @unchecked Sendable {
                     voices[i].envStage = 2
                 }
             } else {
-                voices[i].env *= decayCoeff
+                voices[i].env *= voices[i].heldByMidi ? holdDecayCoeff : decayCoeff
                 if voices[i].env < 0.0005 {
                     voices[i].active = false
                     voices[i].env = 0
@@ -869,12 +993,15 @@ nonisolated final class KerfDSP: @unchecked Sendable {
             mixR = mixR * (1.0 - wet * 0.25) + (tapR * 0.36 + revR * 0.64) * wet
         }
 
-        // DC blocker (~10 Hz highpass) + calibrated output trim
-        let outL = mixL - dcX1L + 0.9985 * dcY1L
-        dcX1L = mixL; dcY1L = outL
-        let outR = mixR - dcX1R + 0.9985 * dcY1R
-        dcX1R = mixR; dcY1R = outR
+        // Reorderable 8-FX stereo rack (Distortion, Reverb, Reverse Bloom, Delay, Phaser, Flanger, Bitcrush, Chorus)
+        let (fxL, fxR) = fxChain.process(left: mixL, right: mixR)
 
-        return (outL * 0.92, outR * 0.92)
+        // DC blocker (~10 Hz highpass) + calibrated output trim
+        let outL = fxL - dcX1L + 0.9985 * dcY1L
+        dcX1L = fxL; dcY1L = outL
+        let outR = fxR - dcX1R + 0.9985 * dcY1R
+        dcX1R = fxR; dcY1R = outR
+
+        return (outL * 0.90, outR * 0.90)
     }
 }

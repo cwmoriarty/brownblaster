@@ -65,4 +65,63 @@ class KerfSynthDspTest {
         val silentPeak = buf.maxOf { abs(it) }
         assertEquals("Exiting Kerf with all bands OFF must return to exact 0.0f", 0.0f, silentPeak, 0.0f)
     }
+
+    @Test
+    fun allBachAndIdmPatternsAndReorderedEightFxProduceBalancedFiniteAudio() {
+        val dsp = KerfDsp(BrownBandCurve.SAMPLE_RATE)
+
+        for (preset in KerfPatternPreset.entries) {
+            dsp.resetAudioState()
+            dsp.setPattern(preset)
+            dsp.setBpm(preset.defaultBpm)
+            dsp.setSequencerRunning(true)
+
+            var sumSq = 0.0
+            var peak = 0.0
+            val frames = 24_000
+            repeat(frames) {
+                dsp.renderFrame()
+                assertTrue("Left finite (${preset.displayName})", dsp.lastLeft.isFinite())
+                assertTrue("Right finite (${preset.displayName})", dsp.lastRight.isFinite())
+                sumSq += 0.5 * (dsp.lastLeft * dsp.lastLeft + dsp.lastRight * dsp.lastRight)
+                peak = maxOf(peak, abs(dsp.lastLeft), abs(dsp.lastRight))
+            }
+            val rms = sqrt(sumSq / frames)
+            assertTrue("Expected audible RMS for ${preset.displayName}, got $rms", rms in 0.01..1.2)
+            assertTrue("Expected bounded peak for ${preset.displayName}, got $peak", peak < 4.0)
+        }
+
+        // All 8 FX enabled in forward and reversed order + polyphonic MIDI chord & pitch bend
+        val allEnabled = KerfFXType.entries.map { fx ->
+            KerfFXSlotState(fx, true, fx.defaultP1, fx.defaultP2, fx.defaultP3)
+        }
+        for (slots in listOf(allEnabled, allEnabled.reversed())) {
+            dsp.resetAudioState()
+            dsp.setPattern(KerfPatternPreset.BACH_C_MINOR_FUGUE)
+            dsp.fxChain.syncSlots(slots)
+            dsp.enqueueMidiNoteOn(60, 0.9f, sustain = true)
+            dsp.enqueueMidiNoteOn(64, 0.85f, sustain = true)
+            dsp.enqueueMidiNoteOn(67, 0.85f, sustain = true)
+            dsp.setPitchBend(0.5f)
+
+            var sumSq = 0.0
+            var peak = 0.0
+            repeat(48_000) { f ->
+                if (f == 24_000) {
+                    dsp.enqueueMidiNoteOff(60)
+                    dsp.enqueueMidiNoteOff(64)
+                    dsp.enqueueMidiNoteOff(67)
+                    dsp.setPitchBend(0.0f)
+                }
+                dsp.renderFrame()
+                assertTrue("FX left finite", dsp.lastLeft.isFinite())
+                assertTrue("FX right finite", dsp.lastRight.isFinite())
+                sumSq += 0.5 * (dsp.lastLeft * dsp.lastLeft + dsp.lastRight * dsp.lastRight)
+                peak = maxOf(peak, abs(dsp.lastLeft), abs(dsp.lastRight))
+            }
+            val rms = sqrt(sumSq / 48_000)
+            assertTrue("Expected audible 8-FX RMS, got $rms", rms in 0.01..1.5)
+            assertTrue("Expected bounded 8-FX peak, got $peak", peak < 6.0)
+        }
+    }
 }

@@ -73,6 +73,7 @@ import com.cwmoriarty.brownblaster.audio.BrownBandCurve
 import com.cwmoriarty.brownblaster.audio.BrownBlasterUiState
 import com.cwmoriarty.brownblaster.audio.CastDevice
 import com.cwmoriarty.brownblaster.audio.CastState
+import com.cwmoriarty.brownblaster.audio.KerfMidiUiState
 import com.cwmoriarty.brownblaster.audio.OutputRouteKind
 import com.cwmoriarty.brownblaster.audio.SpectrumAnalyzer
 import kotlinx.coroutines.delay
@@ -101,12 +102,16 @@ fun BrownBlasterScreen(
     onDisconnectCast: () -> Unit,
     onEnterKerfMode: () -> Unit = {},
     kerfActions: KerfActions = KerfActions(),
+    midiState: KerfMidiUiState = KerfMidiUiState(),
+    midiActions: KerfMidiActions = KerfMidiActions(),
     initialSpectrumMode: Boolean = false,
 ) {
     val palette = LocalBraunColors.current
     val haptic = LocalHapticFeedback.current
     var isSpectrumMode by remember { mutableStateOf(initialSpectrumMode) }
     var isShowingOutputSheet by remember { mutableStateOf(false) }
+    var isShowingKerfFXSheet by remember { mutableStateOf(false) }
+    var isShowingMidiSheet by remember { mutableStateOf(false) }
 
     // Hidden Kerf unlock state:
     // Trigger A: all 12 EQ sliders at OFF + hold 60 (~1.1s)
@@ -219,6 +224,7 @@ fun BrownBlasterScreen(
                         KerfSynthScreen(
                             uiState = uiState,
                             routeState = routeState,
+                            isMidiConnected = midiState.isConnected,
                             widthDp = usableW,
                             heightDp = usableH,
                             isWide = isWide,
@@ -226,9 +232,13 @@ fun BrownBlasterScreen(
                             onTogglePlayback = onTogglePlayback,
                             onSetVolume = onSetVolume,
                             onCycleThemeMode = onCycleThemeMode,
-                            onOpenOutputSheet = {
+                            onOpenFXOutputSheet = {
                                 onRefreshRoutes()
-                                isShowingOutputSheet = true
+                                isShowingKerfFXSheet = true
+                            },
+                            onOpenMidiSheet = {
+                                midiActions.onRefreshDevices()
+                                isShowingMidiSheet = true
                             },
                             actions = kerfActions,
                         )
@@ -312,6 +322,62 @@ fun BrownBlasterScreen(
                     onDisconnectCast()
                     onRefreshRoutes()
                 },
+            )
+        }
+    }
+
+    if (isShowingKerfFXSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        LaunchedEffect(Unit) {
+            onRefreshRoutes()
+            onStartCastDiscovery()
+        }
+        ModalBottomSheet(
+            onDismissRequest = { isShowingKerfFXSheet = false },
+            sheetState = sheetState,
+            containerColor = palette.chassis,
+            contentColor = palette.charcoal,
+            dragHandle = null,
+        ) {
+            KerfFXOutputSheetContent(
+                uiState = uiState,
+                routeState = routeState,
+                castState = castState,
+                onDismiss = { isShowingKerfFXSheet = false },
+                onToggleFX = kerfActions.onToggleFX,
+                onSetFXParam = kerfActions.onSetFXParam,
+                onMoveFX = kerfActions.onMoveFX,
+                onResetFX = kerfActions.onResetFX,
+                onOpenSystemAudioPicker = onOpenSystemAudioPicker,
+                onConnectCast = { device ->
+                    onConnectCast(device)
+                    onRefreshRoutes()
+                },
+                onDisconnectCast = {
+                    onDisconnectCast()
+                    onRefreshRoutes()
+                },
+            )
+        }
+    }
+
+    if (isShowingMidiSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = {
+                midiActions.onClearLearn()
+                midiActions.onStopBleScan()
+                isShowingMidiSheet = false
+            },
+            sheetState = sheetState,
+            containerColor = palette.chassis,
+            contentColor = palette.charcoal,
+            dragHandle = null,
+        ) {
+            KerfBluetoothMidiSheetContent(
+                midiState = midiState,
+                actions = midiActions,
+                onDismiss = { isShowingMidiSheet = false },
             )
         }
     }
@@ -1459,6 +1525,32 @@ private fun OutputDevicePickerSheet(
             )
         }
 
+        OutputDevicePickerContent(
+            routeState = routeState,
+            castState = castState,
+            onOpenSystemAudioPicker = onOpenSystemAudioPicker,
+            onConnectCast = onConnectCast,
+            onDisconnectCast = onDisconnectCast,
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+    }
+}
+
+@Composable
+fun OutputDevicePickerContent(
+    routeState: AudioRouteState,
+    castState: CastState,
+    onOpenSystemAudioPicker: () -> Unit,
+    onConnectCast: (CastDevice) -> Unit,
+    onDisconnectCast: () -> Unit,
+) {
+    val palette = LocalBraunColors.current
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
         // Current output card
         BraunPanel(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -1688,8 +1780,6 @@ private fun OutputDevicePickerSheet(
                 }
             }
         }
-
-        Spacer(modifier = Modifier.height(14.dp))
     }
 }
 

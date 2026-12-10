@@ -69,6 +69,8 @@ data class BrownBlasterUiState(
     val kerfDrift: Float = 0.42f,
     val kerfBpm: Float = 112.0f,
     val kerfSequencerRunning: Boolean = true,
+    val kerfPattern: KerfPatternPreset = KerfPatternPreset.BINARY_MATRIX,
+    val kerfFXSlots: List<KerfFXSlotState> = KerfFXSlotState.defaults(),
     val kerfSequence: List<Int> = KerfDsp.defaultSequenceBytes.toList(),
     val kerfCurrentStep: Int = 0,
     val kerfStatusFlash: String? = null,
@@ -78,6 +80,9 @@ data class BrownBlasterUiState(
 ) {
     val allBandsAtMinimum: Boolean
         get() = bandGains.all { it <= BrownBandCurve.MUTE_THRESHOLD_DB }
+
+    val activeKerfFXCount: Int
+        get() = kerfFXSlots.count { it.isEnabled }
 }
 
 class BrownNoiseEngine(context: Context) {
@@ -101,6 +106,7 @@ class BrownNoiseEngine(context: Context) {
 
     private val dsp = BrownNoiseDsp(initialGainsDB = initialGains, sampleRate = BrownBandCurve.SAMPLE_RATE)
     private val spectrumAnalyzer = SpectrumAnalyzer(sampleRate = BrownBandCurve.SAMPLE_RATE)
+    val midiManager = KerfMidiManager(appContext, dsp.kerfDsp)
 
     val castProvider = GoogleCastProvider(appContext) { connected ->
         scope.launch {
@@ -133,7 +139,12 @@ class BrownNoiseEngine(context: Context) {
     private var kerfSequenceArray = KerfDsp.defaultSequenceBytes.copyOf()
     private val kerfTrailList = mutableListOf<KerfGesturePoint>()
     private var kerfGesturePlaybackIndex = 0
+    private var kerfMidiSculptU = 0.5f
     private var sleepDeadlineElapsedMs: Long? = null
+
+    init {
+        configureMidiCallbacks()
+    }
     private var isSleepFadingOut = false
     private var wasPlayingBeforeFocusLoss = false
     private var duckMultiplier = 1.0f
@@ -328,8 +339,11 @@ class BrownNoiseEngine(context: Context) {
         dsp.kerfDsp.setBore(st.kerfBore)
         dsp.kerfDsp.setDrift(st.kerfDrift)
         dsp.kerfDsp.setBpm(st.kerfBpm)
+        dsp.kerfDsp.setPattern(st.kerfPattern)
         dsp.kerfDsp.setSequencerRunning(st.kerfSequencerRunning)
+        dsp.kerfDsp.fxChain.syncSlots(st.kerfFXSlots)
         dsp.setKerfEnabled(true)
+        midiManager.startIfNeeded()
         _uiState.update { it.copy(isKerfMode = true) }
         flashKerfLcd("CrF")
         startKerfUiTick()
@@ -483,16 +497,50 @@ class BrownNoiseEngine(context: Context) {
 
     fun toggleKerfPin(step: Int, bit: Int) {
         if (step !in kerfSequenceArray.indices || bit !in 0..7) return
+        if (_uiState.value.kerfPattern != KerfPatternPreset.BINARY_MATRIX) {
+            dsp.kerfDsp.setPattern(KerfPatternPreset.BINARY_MATRIX)
+            _uiState.update { it.copy(kerfPattern = KerfPatternPreset.BINARY_MATRIX) }
+        }
         kerfSequenceArray[step] = (kerfSequenceArray[step] xor (1 shl bit)) and 0xFF
         dsp.kerfDsp.setSequenceBytes(kerfSequenceArray)
         _uiState.update { it.copy(kerfSequence = kerfSequenceArray.toList()) }
     }
 
     fun clearKerfSequence() {
+        if (_uiState.value.kerfPattern != KerfPatternPreset.BINARY_MATRIX) {
+            dsp.kerfDsp.setPattern(KerfPatternPreset.BINARY_MATRIX)
+            _uiState.update { it.copy(kerfPattern = KerfPatternPreset.BINARY_MATRIX) }
+        }
         kerfSequenceArray = IntArray(KerfDsp.STEP_COUNT)
         dsp.kerfDsp.setSequenceBytes(kerfSequenceArray)
         _uiState.update { it.copy(kerfSequence = kerfSequenceArray.toList()) }
         flashKerfLcd("CLr")
+    }
+
+    fun selectKerfPattern(pattern: KerfPatternPreset, applyDefaultTempo: Boolean = true) {
+        dsp.kerfDsp.setPattern(pattern)
+        if (applyDefaultTempo) {
+            dsp.kerfDsp.setBpm(pattern.defaultBpm)
+        }
+        if (!_uiState.value.kerfSequencerRunning) {
+            dsp.kerfDsp.setSequencerRunning(true)
+        }
+        _uiState.update { cur ->
+            cur.copy(
+                kerfPattern = pattern,
+                kerfBpm = if (applyDefaultTempo) pattern.defaultBpm else cur.kerfBpm,
+                kerfSequencerRunning = true,
+            )
+        }
+        flashKerfLcd(pattern.lcdCode)
+    }
+
+    fun stepKerfPattern(delta: Int) {
+        val all = KerfPatternPreset.entries
+        val count = all.size
+        val nextIdx = ((_uiState.value.kerfPattern.ordinal + delta) % count + count) % count
+        val next = all[nextIdx]
+        selectKerfPattern(next, applyDefaultTempo = next != KerfPatternPreset.BINARY_MATRIX)
     }
 
     fun triggerKerfNote(degree: Int) {
@@ -500,6 +548,147 @@ class BrownNoiseEngine(context: Context) {
             start()
         }
         dsp.kerfDsp.triggerPadNote(degree)
+    }
+
+    fun triggerKerfMidiNote(midi: Int, velocity: Float = 0.90f, sustain: Boolean = false) {
+        if (!_uiState.value.isPlaying) {
+            start()
+        }
+        dsp.kerfDsp.enqueueMidiNoteOn(midi = midi, velocity = velocity, sustain = sustain)
+    }
+
+    fun releaseKerfMidiNote(midi: Int) {
+        dsp.kerfDsp.enqueueMidiNoteOff(midi = midi)
+    }
+
+    fun toggleKerfFX(type: KerfFXType) {
+        val slots = _uiState.value.kerfFXSlots.toMutableList()
+        val idx = slots.indexOfFirst { it.type == type }
+        if (idx < 0) return
+        val nextEnabled = !slots[idx].isEnabled
+        slots[idx] = slots[idx].copy(isEnabled = nextEnabled)
+        dsp.kerfDsp.fxChain.setEnabled(type, nextEnabled)
+        _uiState.update { it.copy(kerfFXSlots = slots) }
+    }
+
+    fun setKerfFXEnabled(type: KerfFXType, enabled: Boolean) {
+        val slots = _uiState.value.kerfFXSlots.toMutableList()
+        val idx = slots.indexOfFirst { it.type == type }
+        if (idx < 0 || slots[idx].isEnabled == enabled) return
+        slots[idx] = slots[idx].copy(isEnabled = enabled)
+        dsp.kerfDsp.fxChain.setEnabled(type, enabled)
+        _uiState.update { it.copy(kerfFXSlots = slots) }
+    }
+
+    fun setKerfFXParam(type: KerfFXType, knob: Int, value: Float) {
+        val slots = _uiState.value.kerfFXSlots.toMutableList()
+        val idx = slots.indexOfFirst { it.type == type }
+        if (idx < 0) return
+        slots[idx] = slots[idx].withKnob(knob, value)
+        dsp.kerfDsp.fxChain.setParam(type, knob, value)
+        _uiState.update { it.copy(kerfFXSlots = slots) }
+    }
+
+    fun moveKerfFX(fromIndex: Int, toIndex: Int) {
+        val slots = _uiState.value.kerfFXSlots.toMutableList()
+        if (fromIndex == toIndex || fromIndex !in slots.indices || toIndex !in slots.indices) return
+        val moved = slots.removeAt(fromIndex)
+        slots.add(toIndex, moved)
+        dsp.kerfDsp.fxChain.setOrder(slots.map { it.type })
+        _uiState.update { it.copy(kerfFXSlots = slots) }
+    }
+
+    fun resetKerfFXChain() {
+        val defaults = KerfFXSlotState.defaults()
+        dsp.kerfDsp.fxChain.syncSlots(defaults)
+        dsp.kerfDsp.fxChain.clearAudioState()
+        _uiState.update { it.copy(kerfFXSlots = defaults) }
+    }
+
+    private fun configureMidiCallbacks() {
+        midiManager.onNoteActivity = {
+            if (!_uiState.value.isKerfMode) {
+                enterKerfMode()
+            } else if (!_uiState.value.isPlaying) {
+                start()
+            }
+        }
+        midiManager.onProgramChange = { program ->
+            val all = KerfPatternPreset.entries
+            selectKerfPattern(all[program % all.size], applyDefaultTempo = true)
+        }
+        midiManager.onControlChange = { target, value ->
+            applyMidiControl(target, value)
+        }
+    }
+
+    private fun applyMidiControl(target: KerfMidiTarget, value: Float) {
+        when (target) {
+            KerfMidiTarget.VOLUME -> setVolume(value)
+            KerfMidiTarget.STRIKE -> setKerfStrike(value)
+            KerfMidiTarget.BORE -> setKerfBore(value)
+            KerfMidiTarget.DRIFT -> setKerfDrift(value)
+            KerfMidiTarget.BPM -> setKerfBpm((56f + value * 128f).roundToInt().toFloat())
+            KerfMidiTarget.WAVE_FAMILY -> {
+                val all = KerfWaveFamily.entries
+                val idx = (value * all.size).toInt().coerceIn(0, all.lastIndex)
+                if (_uiState.value.kerfWaveFamily != all[idx]) setKerfWaveFamily(all[idx])
+            }
+            KerfMidiTarget.SCALE -> {
+                val all = KerfScale.entries
+                val idx = (value * all.size).toInt().coerceIn(0, all.lastIndex)
+                val next = all[idx]
+                if (_uiState.value.kerfScale != next) {
+                    dsp.kerfDsp.setScale(next)
+                    _uiState.update { it.copy(kerfScale = next) }
+                    flashKerfLcd(next.lcdCode)
+                }
+            }
+            KerfMidiTarget.PATTERN -> {
+                val all = KerfPatternPreset.entries
+                val idx = (value * all.size).toInt().coerceIn(0, all.lastIndex)
+                if (_uiState.value.kerfPattern != all[idx]) selectKerfPattern(all[idx])
+            }
+            KerfMidiTarget.SEQUENCER_RUN -> {
+                val shouldRun = value >= 0.5f
+                if (_uiState.value.kerfSequencerRunning != shouldRun) toggleKerfSequencer()
+            }
+            KerfMidiTarget.BLOCK_SCULPT_POS -> kerfMidiSculptU = value
+            KerfMidiTarget.BLOCK_SCULPT_DEPTH -> sculptKerfBlock(kerfMidiSculptU, value * 2f - 1f, 0.25f)
+
+            KerfMidiTarget.FX_DISTORTION_ON -> setKerfFXEnabled(KerfFXType.DISTORTION, value >= 0.5f)
+            KerfMidiTarget.FX_DISTORTION_P1 -> setKerfFXParam(KerfFXType.DISTORTION, 0, value)
+            KerfMidiTarget.FX_DISTORTION_P2 -> setKerfFXParam(KerfFXType.DISTORTION, 1, value)
+            KerfMidiTarget.FX_DISTORTION_P3 -> setKerfFXParam(KerfFXType.DISTORTION, 2, value)
+            KerfMidiTarget.FX_REVERB_ON -> setKerfFXEnabled(KerfFXType.REVERB, value >= 0.5f)
+            KerfMidiTarget.FX_REVERB_P1 -> setKerfFXParam(KerfFXType.REVERB, 0, value)
+            KerfMidiTarget.FX_REVERB_P2 -> setKerfFXParam(KerfFXType.REVERB, 1, value)
+            KerfMidiTarget.FX_REVERB_P3 -> setKerfFXParam(KerfFXType.REVERB, 2, value)
+            KerfMidiTarget.FX_REVERSE_BLOOM_ON -> setKerfFXEnabled(KerfFXType.REVERSE_BLOOM, value >= 0.5f)
+            KerfMidiTarget.FX_REVERSE_BLOOM_P1 -> setKerfFXParam(KerfFXType.REVERSE_BLOOM, 0, value)
+            KerfMidiTarget.FX_REVERSE_BLOOM_P2 -> setKerfFXParam(KerfFXType.REVERSE_BLOOM, 1, value)
+            KerfMidiTarget.FX_REVERSE_BLOOM_P3 -> setKerfFXParam(KerfFXType.REVERSE_BLOOM, 2, value)
+            KerfMidiTarget.FX_DELAY_ON -> setKerfFXEnabled(KerfFXType.DELAY, value >= 0.5f)
+            KerfMidiTarget.FX_DELAY_P1 -> setKerfFXParam(KerfFXType.DELAY, 0, value)
+            KerfMidiTarget.FX_DELAY_P2 -> setKerfFXParam(KerfFXType.DELAY, 1, value)
+            KerfMidiTarget.FX_DELAY_P3 -> setKerfFXParam(KerfFXType.DELAY, 2, value)
+            KerfMidiTarget.FX_PHASER_ON -> setKerfFXEnabled(KerfFXType.PHASER, value >= 0.5f)
+            KerfMidiTarget.FX_PHASER_P1 -> setKerfFXParam(KerfFXType.PHASER, 0, value)
+            KerfMidiTarget.FX_PHASER_P2 -> setKerfFXParam(KerfFXType.PHASER, 1, value)
+            KerfMidiTarget.FX_PHASER_P3 -> setKerfFXParam(KerfFXType.PHASER, 2, value)
+            KerfMidiTarget.FX_FLANGER_ON -> setKerfFXEnabled(KerfFXType.FLANGER, value >= 0.5f)
+            KerfMidiTarget.FX_FLANGER_P1 -> setKerfFXParam(KerfFXType.FLANGER, 0, value)
+            KerfMidiTarget.FX_FLANGER_P2 -> setKerfFXParam(KerfFXType.FLANGER, 1, value)
+            KerfMidiTarget.FX_FLANGER_P3 -> setKerfFXParam(KerfFXType.FLANGER, 2, value)
+            KerfMidiTarget.FX_BITCRUSH_ON -> setKerfFXEnabled(KerfFXType.BITCRUSH, value >= 0.5f)
+            KerfMidiTarget.FX_BITCRUSH_P1 -> setKerfFXParam(KerfFXType.BITCRUSH, 0, value)
+            KerfMidiTarget.FX_BITCRUSH_P2 -> setKerfFXParam(KerfFXType.BITCRUSH, 1, value)
+            KerfMidiTarget.FX_BITCRUSH_P3 -> setKerfFXParam(KerfFXType.BITCRUSH, 2, value)
+            KerfMidiTarget.FX_CHORUS_ON -> setKerfFXEnabled(KerfFXType.CHORUS, value >= 0.5f)
+            KerfMidiTarget.FX_CHORUS_P1 -> setKerfFXParam(KerfFXType.CHORUS, 0, value)
+            KerfMidiTarget.FX_CHORUS_P2 -> setKerfFXParam(KerfFXType.CHORUS, 1, value)
+            KerfMidiTarget.FX_CHORUS_P3 -> setKerfFXParam(KerfFXType.CHORUS, 2, value)
+        }
     }
 
     fun randomizeKerfPatch() {

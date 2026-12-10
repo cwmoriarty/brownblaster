@@ -88,20 +88,42 @@ class BrownBlasterUiTest {
         }
         composeRule.waitForIdle()
 
-        // Verify hidden Braun Kerf synthesizer interface is active
+        // Verify hidden Braun Kerf synthesizer interface with chromatic keyboard + vertical strum
         composeRule.onNodeWithText("KRF").assertIsDisplayed()
         composeRule.onNodeWithText("KERF SYNTH").assertIsDisplayed()
         composeRule.onNodeWithText("CARVE").assertIsDisplayed()
         composeRule.onNodeWithText("STRIKE").assertIsDisplayed()
         composeRule.onNodeWithText("BORE").assertIsDisplayed()
         composeRule.onNodeWithText("DRIFT").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Chromatic keyboard with accidentals").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Vertical strum plate").assertIsDisplayed()
 
-        // Toggle speaker grille to binary pin-matrix sequencer and back
+        // Toggle speaker grille to sequencer, load Bach fugue & IDM melody, return to block
         val grille = composeRule.onNodeWithContentDescription("Speaker grille")
         grille.performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("BINARY MATRIX").assertIsDisplayed()
+        composeRule.onNodeWithText("BWV 847").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("AVRIL").performClick()
+        composeRule.waitForIdle()
         grille.performClick()
+        composeRule.waitForIdle()
+
+        // Open FX & Output sheet via "Out" and verify FX rack + Connect to a Device
+        composeRule.onNodeWithContentDescription("FX rack and audio output").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("FX & Output").assertIsDisplayed()
+        composeRule.onNodeWithText("Distortion").assertIsDisplayed()
+        composeRule.onNodeWithText("Reverb").assertIsDisplayed()
+        composeRule.onNodeWithText("Done").performClick()
+        composeRule.waitForIdle()
+
+        // Open Bluetooth MIDI sheet and dismiss
+        composeRule.onNodeWithContentDescription("Bluetooth MIDI").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Bluetooth MIDI").assertIsDisplayed()
+        composeRule.onNodeWithText("Done").performClick()
         composeRule.waitForIdle()
 
         // Cycle scale, randomize patch, select Mask wave family

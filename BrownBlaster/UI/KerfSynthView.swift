@@ -14,6 +14,8 @@ struct KerfSynthView: View {
     let onOpenOutputSheet: () -> Void
 
     @State private var isMatrixMode = false
+    @State private var isShowingFXSheet = false
+    @State private var isShowingMIDISheet = false
     @State private var feedback = UIImpactFeedbackGenerator(style: .light)
     @State private var heavyFeedback = UIImpactFeedbackGenerator(style: .medium)
     @State private var bpmDragStart: Float? = nil
@@ -27,6 +29,12 @@ struct KerfSynthView: View {
             }
         }
         .frame(width: width, height: height)
+        .sheet(isPresented: $isShowingFXSheet) {
+            KerfFXOutputSheet(engine: engine, router: router)
+        }
+        .sheet(isPresented: $isShowingMIDISheet) {
+            KerfBluetoothMIDISheet(engine: engine)
+        }
     }
 
     // MARK: - Responsive Layouts
@@ -150,6 +158,37 @@ struct KerfSynthView: View {
                     Spacer(minLength: 4)
                 }
 
+                // Bluetooth MIDI button (opens BLE MIDI pairing + full synth/FX CC mapper)
+                Button {
+                    feedback.impactOccurred(intensity: 0.5)
+                    engine.midiManager.startIfNeeded()
+                    isShowingMIDISheet = true
+                } label: {
+                    ZStack(alignment: .topTrailing) {
+                        HStack(spacing: 2.5 * scale) {
+                            Image(systemName: "dot.radiowaves.left.and.right")
+                                .font(.system(size: 8.5 * scale, weight: .bold))
+                            Text("MIDI")
+                                .font(BraunTypography.keycap(size: 7.4 * scale, weight: .bold))
+                                .tracking(0.3)
+                        }
+                        .foregroundStyle(engine.midiManager.isConnected ? BraunPalette.orange : BraunPalette.charcoal.opacity(0.82))
+                        .padding(.horizontal, 6 * scale)
+                        .frame(height: 24 * scale)
+
+                        if engine.midiManager.isConnected {
+                            Circle()
+                                .fill(BraunPalette.amberLED)
+                                .frame(width: 4.5 * scale, height: 4.5 * scale)
+                                .shadow(color: BraunPalette.amberLED.opacity(0.85), radius: 2.5 * scale)
+                                .offset(x: -2.5 * scale, y: 2.5 * scale)
+                        }
+                    }
+                }
+                .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5.5 * scale, isActive: engine.midiManager.isConnected))
+                .accessibilityLabel("Bluetooth MIDI")
+                .accessibilityValue(engine.midiManager.isConnected ? "Connected" : "Not connected")
+
                 BraunThemeToggleButton(mode: $themeMode, scale: scale)
             }
             .padding(.horizontal, 12 * scale)
@@ -178,7 +217,8 @@ struct KerfSynthView: View {
 
     private func blockViewport(compact: Bool) -> some View {
         let toolH = (compact ? 23 : 26) * scale
-        let padH = (compact ? 30 : 34) * scale
+        let keyboardH = (compact ? 48 : 58) * scale
+        let strumW = (compact ? 34 : 40) * scale
 
         return VStack(spacing: (compact ? 6 : 7) * scale) {
             // 5 Kerf sculpting tools + gesture loop toggle + block reset icon
@@ -229,42 +269,131 @@ struct KerfSynthView: View {
             }
             .frame(height: toolH)
 
-            // Recessed Braun LCD Carvable Block surface
-            KerfCarvingBlockCanvas(
-                block: engine.kerfBlock,
-                activeTool: engine.kerfTool,
-                gestureTrail: engine.kerfGestureTrail,
-                cursor: engine.kerfGestureCursor,
-                isLooping: engine.kerfGestureLoopEnabled,
-                scale: scale,
-                onBeginStroke: { engine.beginKerfSculptStroke() },
-                onSculpt: { u, v, dx in engine.sculptKerfBlock(u: u, v: v, deltaX: dx) },
-                onEndStroke: { engine.endKerfSculptStroke() }
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Main sculpted surface + chromatic keyboard beside vertical strum plate
+            HStack(spacing: (compact ? 6 : 7) * scale) {
+                VStack(spacing: (compact ? 5.5 : 7) * scale) {
+                    KerfCarvingBlockCanvas(
+                        block: engine.kerfBlock,
+                        activeTool: engine.kerfTool,
+                        gestureTrail: engine.kerfGestureTrail,
+                        cursor: engine.kerfGestureCursor,
+                        isLooping: engine.kerfGestureLoopEnabled,
+                        scale: scale,
+                        onBeginStroke: { engine.beginKerfSculptStroke() },
+                        onSculpt: { u, v, dx in engine.sculptKerfBlock(u: u, v: v, deltaX: dx) },
+                        onEndStroke: { engine.endKerfSculptStroke() }
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            // 8 tactile Braun note pads (tap or glissando slide to play scale notes directly)
-            KerfScalePadStrip(
-                labels: engine.kerfScale.padLabels,
-                scale: scale
-            ) { degree in
-                engine.triggerKerfNote(degree: degree)
+                    // 8 main chromatic notes + 5 dark accidental keys above
+                    KerfChromaticKeyboard(
+                        scale: scale,
+                        onNoteOn: { midi in engine.triggerKerfMidiNote(midi, velocity: 0.92, sustain: true) },
+                        onNoteOff: { midi in engine.releaseKerfMidiNote(midi) }
+                    )
+                    .frame(height: keyboardH)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                // Vertical capacitive Braun strum plate running top-to-bottom
+                KerfVerticalStrumStrip(
+                    activeScale: engine.kerfScale,
+                    scale: scale
+                ) { midi, velocity in
+                    engine.triggerKerfMidiNote(midi, velocity: velocity, sustain: false)
+                }
+                .frame(width: strumW)
+                .frame(maxHeight: .infinity)
             }
-            .frame(height: padH)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
     private func matrixViewport(compact: Bool) -> some View {
-        let barH = (compact ? 22 : 25) * scale
+        let barH = (compact ? 23 : 26) * scale
 
         return VStack(spacing: (compact ? 6 : 7) * scale) {
-            HStack(spacing: 5 * scale) {
-                Text("BINARY MATRIX")
-                    .font(BraunTypography.moduleTitle(size: 8.4 * scale))
-                    .tracking(0.8)
-                    .foregroundStyle(BraunPalette.mutedLabel)
+            HStack(spacing: 4.5 * scale) {
+                // Previous / Preset Picker / Next for Binary Matrix, Bach Fugues, and Classic IDM
+                Button {
+                    feedback.impactOccurred(intensity: 0.45)
+                    engine.stepKerfPattern(delta: -1)
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 8.5 * scale, weight: .bold))
+                        .foregroundStyle(BraunPalette.charcoal)
+                        .frame(width: 22 * scale, height: barH)
+                }
+                .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5 * scale))
+                .accessibilityLabel("Previous sequencer pattern")
 
-                Spacer()
+                Menu {
+                    Button("Binary Matrix (Custom)") {
+                        engine.selectKerfPattern(.binaryMatrix, applyDefaultTempo: false)
+                    }
+                    Section("Bach Fugues") {
+                        ForEach([
+                            KerfPatternPreset.bachCMinorFugue,
+                            .bachLittleGMinor,
+                            .bachDMinorToccata,
+                            .bachInvention13,
+                        ]) { preset in
+                            Button(preset.name) {
+                                engine.selectKerfPattern(preset)
+                            }
+                        }
+                    }
+                    Section("Classic IDM") {
+                        ForEach([
+                            KerfPatternPreset.aphexAvril,
+                            .aphexXtal,
+                            .aphexAlberto,
+                            .aphexFlim,
+                            .aphexHeliosphan,
+                        ]) { preset in
+                            Button(preset.name) {
+                                engine.selectKerfPattern(preset)
+                            }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4 * scale) {
+                        Text(engine.kerfPattern.name.uppercased())
+                            .font(BraunTypography.keycap(size: (compact ? 7.6 : 8.2) * scale, weight: .bold))
+                            .tracking(0.35)
+                            .foregroundStyle(engine.kerfPattern == .binaryMatrix ? BraunPalette.charcoal : BraunPalette.orange)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 7 * scale, weight: .bold))
+                            .foregroundStyle(BraunPalette.mutedLabel)
+                    }
+                    .padding(.horizontal, 7 * scale)
+                    .frame(height: barH)
+                    .background(
+                        BraunKeycapSurface(
+                            cornerRadius: 5 * scale,
+                            isPressed: false,
+                            isActive: engine.kerfPattern != .binaryMatrix
+                        )
+                    )
+                }
+                .accessibilityLabel("Sequencer pattern")
+                .accessibilityValue(engine.kerfPattern.name)
+
+                Button {
+                    feedback.impactOccurred(intensity: 0.45)
+                    engine.stepKerfPattern(delta: 1)
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 8.5 * scale, weight: .bold))
+                        .foregroundStyle(BraunPalette.charcoal)
+                        .frame(width: 22 * scale, height: barH)
+                }
+                .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5 * scale))
+                .accessibilityLabel("Next sequencer pattern")
+
+                Spacer(minLength: 2)
 
                 Button {
                     feedback.impactOccurred(intensity: 0.45)
@@ -273,7 +402,7 @@ struct KerfSynthView: View {
                     Image(systemName: "minus")
                         .font(.system(size: 9.5 * scale, weight: .bold))
                         .foregroundStyle(BraunPalette.charcoal)
-                        .frame(width: 26 * scale, height: barH)
+                        .frame(width: 24 * scale, height: barH)
                 }
                 .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5 * scale))
                 .accessibilityLabel("Decrease tempo")
@@ -285,7 +414,7 @@ struct KerfSynthView: View {
                     Image(systemName: "plus")
                         .font(.system(size: 9.5 * scale, weight: .bold))
                         .foregroundStyle(BraunPalette.charcoal)
-                        .frame(width: 26 * scale, height: barH)
+                        .frame(width: 24 * scale, height: barH)
                 }
                 .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5 * scale))
                 .accessibilityLabel("Increase tempo")
@@ -297,21 +426,51 @@ struct KerfSynthView: View {
                     Image(systemName: "trash")
                         .font(.system(size: 9.5 * scale, weight: .semibold))
                         .foregroundStyle(BraunPalette.charcoal.opacity(0.78))
-                        .frame(width: 26 * scale, height: barH)
+                        .frame(width: 24 * scale, height: barH)
                 }
                 .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5 * scale))
                 .accessibilityLabel("Clear binary matrix")
             }
             .frame(height: barH)
 
-            KerfPinMatrixView(
-                sequence: engine.kerfSequence,
-                activeStep: engine.isPlaying && engine.kerfSequencerRunning ? engine.kerfCurrentStep : -1,
-                scale: scale
-            ) { step, bit in
-                engine.toggleKerfPin(step: step, bit: bit)
+            if engine.kerfPattern == .binaryMatrix {
+                KerfPinMatrixView(
+                    sequence: engine.kerfSequence,
+                    activeStep: engine.isPlaying && engine.kerfSequencerRunning ? (engine.kerfCurrentStep % KerfDSP.stepCount) : -1,
+                    scale: scale
+                ) { step, bit in
+                    engine.toggleKerfPin(step: step, bit: bit)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                KerfMelodyRollView(
+                    pattern: engine.kerfPattern,
+                    activeStep: engine.isPlaying && engine.kerfSequencerRunning ? engine.kerfCurrentStep : -1,
+                    scale: scale
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            // One-tap preset strip (Binary Matrix + 4 Bach Fugues + 5 Classic IDM melodies)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4.5 * scale) {
+                    ForEach(KerfPatternPreset.allCases) { preset in
+                        let selected = preset == engine.kerfPattern
+                        Button {
+                            feedback.impactOccurred(intensity: 0.5)
+                            engine.selectKerfPattern(preset, applyDefaultTempo: preset != .binaryMatrix)
+                        } label: {
+                            Text(preset.shortLabel)
+                                .font(BraunTypography.keycap(size: 7.4 * scale, weight: selected ? .bold : .semibold))
+                                .foregroundStyle(selected ? BraunPalette.orange : BraunPalette.charcoal.opacity(0.84))
+                                .padding(.horizontal, 7 * scale)
+                                .frame(height: (compact ? 21 : 24) * scale)
+                        }
+                        .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5 * scale, isActive: selected))
+                    }
+                }
+            }
+            .frame(height: (compact ? 23 : 26) * scale)
         }
     }
 
@@ -595,36 +754,38 @@ struct KerfSynthView: View {
 
     private func outputShortcutColumn(isPortrait: Bool) -> some View {
         let keyH = (isPortrait ? 32 : 25) * scale
+        let isFXOrExternal = engine.activeKerfFXCount > 0 || router.activeRoute != .phone
 
         return Button {
             feedback.impactOccurred(intensity: 0.5)
             router.refreshRoute()
-            onOpenOutputSheet()
+            isShowingFXSheet = true
         } label: {
             VStack(spacing: 4 * scale) {
                 Capsule()
-                    .fill(router.activeRoute == .phone ? BraunPalette.inactiveLED : BraunPalette.amberLED)
+                    .fill(isFXOrExternal ? BraunPalette.amberLED : BraunPalette.inactiveLED)
                     .frame(width: 13 * scale, height: 3.0 * scale)
                     .overlay(Capsule().strokeBorder(Color.black.opacity(0.18), lineWidth: 0.45))
+                    .shadow(color: isFXOrExternal ? BraunPalette.amberLED.opacity(0.75) : .clear, radius: isFXOrExternal ? 3.2 * scale : 0)
 
-                Image(systemName: router.activeRoute.symbolName)
-                    .font(.system(size: (isPortrait ? 13 : 11.5) * scale, weight: .medium))
-                    .foregroundStyle(BraunPalette.charcoal.opacity(0.84))
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: (isPortrait ? 13 : 11.5) * scale, weight: isFXOrExternal ? .semibold : .medium))
+                    .foregroundStyle(isFXOrExternal ? BraunPalette.orange : BraunPalette.charcoal.opacity(0.84))
                     .frame(maxWidth: .infinity)
                     .frame(height: keyH)
-                    .background(BraunKeycapSurface(cornerRadius: 5.5 * scale, isPressed: false, isActive: false))
+                    .background(BraunKeycapSurface(cornerRadius: 5.5 * scale, isPressed: false, isActive: isFXOrExternal))
 
                 Text("Out")
-                    .font(BraunTypography.scaleLabel(size: 7.6 * scale, weight: .medium))
-                    .foregroundStyle(BraunPalette.mutedLabel)
+                    .font(BraunTypography.scaleLabel(size: 7.6 * scale, weight: isFXOrExternal ? .semibold : .medium))
+                    .foregroundStyle(isFXOrExternal ? BraunPalette.charcoal : BraunPalette.mutedLabel)
                     .lineLimit(1)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
         }
         .buttonStyle(KerfPressStyle())
-        .accessibilityLabel("Audio output")
-        .accessibilityValue(router.activeDeviceName)
+        .accessibilityLabel("FX rack and audio output")
+        .accessibilityValue("\(engine.activeKerfFXCount) effects active, \(router.activeDeviceName)")
     }
 
     private func moduleLabel(_ text: String) -> some View {
@@ -871,60 +1032,370 @@ private struct KerfCarvingBlockCanvas: View {
     }
 }
 
-// MARK: - 8 Playable Tactile Braun Scale Pads (Tap or Glissando Slide)
+// MARK: - Chromatic Braun Keyboard (8 Main Natural Keys + 5 Dark Accidentals Above)
 
-private struct KerfScalePadStrip: View {
-    let labels: [String]
+private struct KerfChromaticKeyboard: View {
     let scale: CGFloat
-    let onTrigger: (Int) -> Void
+    let onNoteOn: (Int) -> Void
+    let onNoteOff: (Int) -> Void
 
-    @State private var activePad: Int? = nil
+    private static let naturalKeys: [(label: String, midi: Int)] = [
+        ("C", 60), ("D", 62), ("E", 64), ("F", 65),
+        ("G", 67), ("A", 69), ("B", 71), ("C5", 72),
+    ]
+    // Positioned directly over the seams between C-D, D-E, F-G, G-A, A-B
+    private static let accidentalKeys: [(label: String, midi: Int, seamIndex: CGFloat)] = [
+        ("C#", 61, 1.0),
+        ("D#", 63, 2.0),
+        ("F#", 66, 4.0),
+        ("G#", 68, 5.0),
+        ("A#", 70, 6.0),
+    ]
+
+    @State private var activeMidi: Int? = nil
     @State private var feedback = UIImpactFeedbackGenerator(style: .light)
 
     var body: some View {
-        let count = max(1, labels.count)
-        let spacing = 4 * scale
+        let naturalCount = Self.naturalKeys.count
+        let spacing = 3.0 * scale
 
         GeometryReader { geo in
-            HStack(spacing: spacing) {
-                ForEach(0..<count, id: \.self) { idx in
-                    let pressed = activePad == idx
-                    Text(labels[idx])
-                        .font(BraunTypography.keycap(size: 8.6 * scale, weight: pressed ? .bold : .semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(pressed ? BraunPalette.orange : BraunPalette.charcoal.opacity(0.86))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(
+            let totalW = max(1, geo.size.width)
+            let totalH = max(1, geo.size.height)
+            let colW = totalW / CGFloat(naturalCount)
+            let accW = colW * 0.66
+            let accH = totalH * 0.56
+
+            ZStack(alignment: .topLeading) {
+                // Bottom 8 main natural Braun keycaps
+                HStack(spacing: spacing) {
+                    ForEach(Self.naturalKeys, id: \.midi) { key in
+                        let pressed = activeMidi == key.midi
+                        ZStack(alignment: .bottom) {
                             BraunKeycapSurface(
                                 cornerRadius: 5 * scale,
                                 isPressed: pressed,
                                 isActive: pressed
                             )
-                        )
+
+                            Text(key.label)
+                                .font(BraunTypography.keycap(size: 7.8 * scale, weight: pressed ? .bold : .semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(pressed ? BraunPalette.orange : BraunPalette.charcoal.opacity(0.84))
+                                .padding(.bottom, 4 * scale)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .offset(y: pressed ? 1.0 : 0)
-                        .animation(.easeOut(duration: 0.06), value: pressed)
+                        .animation(.easeOut(duration: 0.05), value: pressed)
+                    }
+                }
+                .frame(width: totalW, height: totalH)
+
+                // Upper 5 dark anodized matte accidental keys (C#, D#, F#, G#, A#)
+                ForEach(Self.accidentalKeys, id: \.midi) { acc in
+                    let pressed = activeMidi == acc.midi
+                    let centerX = acc.seamIndex * colW
+                    let shape = RoundedRectangle(cornerRadius: 4.2 * scale, style: .continuous)
+
+                    ZStack {
+                        shape
+                            .fill(
+                                LinearGradient(
+                                    colors: pressed
+                                        ? [BraunPalette.thumbMid, BraunPalette.thumbBottom]
+                                        : [BraunPalette.thumbCrown, BraunPalette.thumbTop, BraunPalette.thumbBottom],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                            .overlay(
+                                shape.strokeBorder(
+                                    pressed ? BraunPalette.orange : Color.white.opacity(0.18),
+                                    lineWidth: pressed ? 1.15 : 0.7
+                                )
+                            )
+                            .shadow(
+                                color: BraunPalette.controlShadow.opacity(pressed ? 0.35 : 0.72),
+                                radius: (pressed ? 1.2 : 3.2) * scale,
+                                x: (pressed ? 0.2 : 0.8) * scale,
+                                y: (pressed ? 0.8 : 2.6) * scale
+                            )
+
+                        Text(acc.label)
+                            .font(BraunTypography.keycap(size: 6.4 * scale, weight: .bold))
+                            .foregroundStyle(pressed ? BraunPalette.orangeBright : Color.white.opacity(0.76))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                    }
+                    .frame(width: accW, height: accH)
+                    .position(x: centerX, y: accH * 0.5 + (pressed ? 1.0 : 0))
+                    .animation(.easeOut(duration: 0.05), value: pressed)
                 }
             }
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
-                        let colW = max(1, geo.size.width / CGFloat(count))
-                        let idx = min(max(Int(floor(value.location.x / colW)), 0), count - 1)
-                        if activePad != idx {
-                            activePad = idx
+                        let pt = value.location
+                        let hitMidi = resolveMidi(at: pt, colW: colW, accW: accW, accH: accH)
+                        if activeMidi != hitMidi {
+                            if let prev = activeMidi {
+                                onNoteOff(prev)
+                            }
+                            activeMidi = hitMidi
                             feedback.impactOccurred(intensity: 0.5)
-                            onTrigger(idx)
+                            onNoteOn(hitMidi)
                         }
                     }
                     .onEnded { _ in
-                        activePad = nil
+                        if let prev = activeMidi {
+                            onNoteOff(prev)
+                        }
+                        activeMidi = nil
                     }
             )
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Playable scale keys")
-        .accessibilityHint("Tap or slide to play notes")
+        .accessibilityLabel("Chromatic keyboard with accidentals")
+        .accessibilityHint("Tap or slide across main notes and sharps above to play")
+    }
+
+    private func resolveMidi(at point: CGPoint, colW: CGFloat, accW: CGFloat, accH: CGFloat) -> Int {
+        // Upper accidental keys win inside the top 58% of keyboard height
+        if point.y <= accH + 2 {
+            let halfHit = accW * 0.56
+            for acc in Self.accidentalKeys {
+                let cx = acc.seamIndex * colW
+                if abs(point.x - cx) <= halfHit {
+                    return acc.midi
+                }
+            }
+        }
+        let idx = min(max(Int(floor(point.x / max(1, colW))), 0), Self.naturalKeys.count - 1)
+        return Self.naturalKeys[idx].midi
+    }
+}
+
+// MARK: - Vertical Braun Capacitive Strum Plate
+
+private struct KerfVerticalStrumStrip: View {
+    let activeScale: KerfScale
+    let scale: CGFloat
+    let onStrumNote: (Int, Float) -> Void
+
+    private static let stringCount = 12
+
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var activeString: Int? = nil
+    @State private var lastY: CGFloat? = nil
+    @State private var feedback = UIImpactFeedbackGenerator(style: .light)
+
+    var body: some View {
+        let radius = 7 * scale
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+
+        GeometryReader { geo in
+            let w = max(1, geo.size.width)
+            let h = max(1, geo.size.height)
+            let headerH = 14 * scale
+            let padY = 6 * scale
+            let trackH = max(1, h - headerH - padY)
+
+            ZStack(alignment: .top) {
+                // Recessed anodized Braun harp channel
+                shape
+                    .fill(
+                        LinearGradient(
+                            colors: [BraunPalette.lcdTop, BraunPalette.lcdMid, BraunPalette.lcdBottom],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                        .shadow(.inner(color: BraunPalette.innerShadow, radius: 4.0 * scale, x: 1.0 * scale, y: 2.2 * scale))
+                    )
+                    .overlay(
+                        shape.strokeBorder(
+                            LinearGradient(
+                                colors: [BraunPalette.lcdBorder, BraunPalette.lcdBorder.opacity(0.72), BraunPalette.wellRimLight],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 1.1
+                        )
+                    )
+
+                VStack(spacing: 0) {
+                    Text("STRM")
+                        .font(BraunTypography.moduleTitle(size: 6.4 * scale))
+                        .tracking(0.55)
+                        .foregroundStyle(BraunPalette.mutedLabel.opacity(0.88))
+                        .frame(height: headerH)
+
+                    // 12 precision horizontal metallic strum frets (high pitch at top, low at bottom)
+                    VStack(spacing: 0) {
+                        ForEach(0..<Self.stringCount, id: \.self) { row in
+                            let degree = (Self.stringCount - 1) - row
+                            let isLit = activeString == degree
+                            let isRoot = (degree == 0 || degree == 5 || degree == 7 || degree == 11)
+                            let barH = (isLit ? 3.2 : (isRoot ? 2.1 : 1.5)) * scale
+
+                            ZStack {
+                                if isLit {
+                                    Capsule()
+                                        .fill(BraunPalette.orange.opacity(0.24))
+                                        .frame(width: w - 6 * scale, height: max(8 * scale, trackH / CGFloat(Self.stringCount)))
+                                }
+
+                                Capsule()
+                                    .fill(
+                                        isLit
+                                            ? BraunPalette.orange
+                                            : BraunPalette.lcdSegmentOn(for: colorScheme).opacity(isRoot ? 0.56 : 0.28)
+                                    )
+                                    .frame(width: w - (isRoot ? 9 : 13) * scale, height: barH)
+                                    .shadow(
+                                        color: isLit ? BraunPalette.orange.opacity(0.8) : .clear,
+                                        radius: isLit ? 4 * scale : 0
+                                    )
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
+                    }
+                    .padding(.bottom, padY)
+                }
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        let relY = value.location.y - headerH
+                        let norm = min(max(relY / trackH, 0), 0.999)
+                        let row = Int(floor(norm * CGFloat(Self.stringCount)))
+                        let degree = (Self.stringCount - 1) - row
+                        if activeString != degree {
+                            let speed = abs(value.location.y - (lastY ?? value.location.y))
+                            let vel = Float(min(max(0.58 + speed * 0.018, 0.58), 1.0))
+                            activeString = degree
+                            feedback.impactOccurred(intensity: CGFloat(vel * 0.6))
+                            let midi = 48 + activeScale.intervals12[min(max(degree, 0), 11)]
+                            onStrumNote(midi, vel)
+                        }
+                        lastY = value.location.y
+                    }
+                    .onEnded { _ in
+                        activeString = nil
+                        lastY = nil
+                    }
+            )
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Vertical strum plate")
+        .accessibilityHint("Slide vertically up or down to strum notes in the active scale")
+    }
+}
+
+// MARK: - Bach & Classic IDM Pattern Piano-Roll Visualizer
+
+private struct KerfMelodyRollView: View {
+    let pattern: KerfPatternPreset
+    let activeStep: Int
+    let scale: CGFloat
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let steps = pattern.melodySteps
+        let shape = RoundedRectangle(cornerRadius: 7 * scale, style: .continuous)
+
+        // Recessed Braun LCD 32-step melodic + counterpoint roll
+        ZStack {
+            shape
+                .fill(
+                    LinearGradient(
+                        colors: [BraunPalette.lcdTop, BraunPalette.lcdMid, BraunPalette.lcdBottom],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    .shadow(.inner(color: BraunPalette.innerShadow, radius: 4.0 * scale, x: 1.0 * scale, y: 2.2 * scale))
+                )
+
+            Canvas { context, size in
+                let ink = BraunPalette.lcdSegmentOn(for: colorScheme)
+                let padX = 8 * scale
+                let padY = 8 * scale
+                let plotW = max(1, size.width - padX * 2)
+                let plotH = max(1, size.height - padY * 2)
+                let count = max(1, steps.count)
+                let colW = plotW / CGFloat(count)
+
+                // Subtle measure grid (every 4 steps)
+                for col in stride(from: 0, through: count, by: 4) {
+                    let x = padX + CGFloat(col) * colW
+                    var line = Path()
+                    line.move(to: CGPoint(x: x, y: padY))
+                    line.addLine(to: CGPoint(x: x, y: size.height - padY))
+                    context.stroke(
+                        line,
+                        with: .color(ink.opacity(col % 8 == 0 ? 0.20 : 0.09)),
+                        style: StrokeStyle(lineWidth: 0.7 * scale)
+                    )
+                }
+
+                // Active playhead column highlight
+                if activeStep >= 0 && activeStep < count {
+                    let px = padX + CGFloat(activeStep) * colW
+                    let colRect = CGRect(x: px, y: padY, width: colW, height: plotH)
+                    context.fill(
+                        Path(colRect),
+                        with: .color(BraunPalette.orange.opacity(colorScheme == .dark ? 0.18 : 0.14))
+                    )
+                }
+
+                // Determine pitch span cleanly
+                let allNotes = steps.flatMap { [$0.note, $0.bassNote].compactMap { $0 } }
+                let minMidi = CGFloat((allNotes.min() ?? 42) - 2)
+                let maxMidi = CGFloat((allNotes.max() ?? 78) + 2)
+                let span = max(12, maxMidi - minMidi)
+
+                for (idx, step) in steps.enumerated() {
+                    let isLit = idx == activeStep
+                    let x = padX + CGFloat(idx) * colW + colW * 0.12
+                    let w = max(2.2 * scale, colW * 0.76)
+
+                    if let bass = step.bassNote {
+                        let norm = (CGFloat(bass) - minMidi) / span
+                        let y = padY + (1.0 - norm) * plotH
+                        let rect = CGRect(x: x, y: y - 2.2 * scale, width: w, height: 4.4 * scale)
+                        context.fill(
+                            Path(roundedRect: rect, cornerRadius: 1.8 * scale),
+                            with: .color(isLit ? BraunPalette.orangeBright : ink.opacity(0.45))
+                        )
+                    }
+
+                    if let note = step.note {
+                        let norm = (CGFloat(note) - minMidi) / span
+                        let y = padY + (1.0 - norm) * plotH
+                        let rect = CGRect(x: x, y: y - 2.8 * scale, width: w, height: 5.6 * scale)
+                        context.fill(
+                            Path(roundedRect: rect, cornerRadius: 2.2 * scale),
+                            with: .color(isLit ? BraunPalette.orange : ink.opacity(0.86))
+                        )
+                    }
+                }
+            }
+            .clipShape(shape)
+
+            shape
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [BraunPalette.lcdBorder, BraunPalette.lcdBorder.opacity(0.72), BraunPalette.wellRimLight],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1.1
+                )
+                .allowsHitTesting(false)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

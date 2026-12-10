@@ -476,3 +476,83 @@ fun BraunTrashGlyph(
         drawLine(color, Offset(w * 0.57f, h * 0.42f), Offset(w * 0.55f, h * 0.72f), strokeWidth = stroke * 0.85f, cap = StrokeCap.Round)
     }
 }
+
+@Composable
+fun BraunSlidersGlyph(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = maxOf(1.25f, minOf(w, h) * 0.115f)
+        val ys = floatArrayOf(h * 0.24f, h * 0.50f, h * 0.76f)
+        val knobs = floatArrayOf(w * 0.34f, w * 0.68f, w * 0.44f)
+        val kr = minOf(w, h) * 0.11f
+        for (i in 0 until 3) {
+            drawLine(color, Offset(w * 0.12f, ys[i]), Offset(w * 0.88f, ys[i]), strokeWidth = stroke, cap = StrokeCap.Round)
+            drawCircle(color, radius = kr, center = Offset(knobs[i], ys[i]))
+        }
+    }
+}
+
+@Composable
+fun BraunMidiWavesGlyph(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val cx = w * 0.5f
+        val cy = h * 0.5f
+        val stroke = maxOf(1.15f, minOf(w, h) * 0.12f)
+        drawCircle(color, radius = stroke * 0.85f, center = Offset(cx, cy))
+        for (rFactor in listOf(0.24f, 0.40f)) {
+            val r = minOf(w, h) * rFactor
+            drawArc(
+                color = color,
+                startAngle = -45f,
+                sweepAngle = 90f,
+                useCenter = false,
+                topLeft = Offset(cx - r, cy - r),
+                size = Size(r * 2f, r * 2f),
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+            drawArc(
+                color = color,
+                startAngle = 135f,
+                sweepAngle = 90f,
+                useCenter = false,
+                topLeft = Offset(cx - r, cy - r),
+                size = Size(r * 2f, r * 2f),
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
+            )
+        }
+    }
+}
+
+@Composable
+fun BraunChevronGlyph(
+    pointLeft: Boolean,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = maxOf(1.3f, minOf(w, h) * 0.16f)
+        val path = Path().apply {
+            if (pointLeft) {
+                moveTo(w * 0.66f, h * 0.18f)
+                lineTo(w * 0.30f, h * 0.50f)
+                lineTo(w * 0.66f, h * 0.82f)
+            } else {
+                moveTo(w * 0.34f, h * 0.18f)
+                lineTo(w * 0.70f, h * 0.50f)
+                lineTo(w * 0.34f, h * 0.82f)
+            }
+        }
+        drawPath(path, color, style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}

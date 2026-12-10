@@ -710,15 +710,28 @@ final class BrownNoiseEngine {
             flashKerfLCD(kerfSequencerRunning ? "SEq" : "FrEE")
         }
     }
+    var kerfPattern: KerfPatternPreset = .binaryMatrix {
+        didSet {
+            dspStorage.kerfDSP.setPattern(kerfPattern)
+            flashKerfLCD(kerfPattern.lcdCode)
+        }
+    }
+    private(set) var kerfFXSlots: [KerfFXSlotState] = KerfFXSlotState.defaults()
+    let midiManager: KerfMIDIManager
     private(set) var kerfSequence: [UInt8] = KerfDSP.defaultSequenceBytes
     private(set) var kerfCurrentStep: Int = 0
     private(set) var kerfStatusFlash: String? = nil
     var kerfGestureLoopEnabled: Bool = false
     private(set) var kerfGestureTrail: [KerfGesturePoint] = []
     private(set) var kerfGestureCursor: (u: Float, v: Float)? = nil
+    private var kerfMidiSculptU: Float = 0.5
     private var kerfGesturePlaybackIndex: Int = 0
     private var kerfTickTask: Task<Void, Never>?
     private var kerfFlashTask: Task<Void, Never>?
+
+    var activeKerfFXCount: Int {
+        kerfFXSlots.filter(\.isEnabled).count
+    }
 
     var allBandsAtMinimum: Bool {
         bandGains.allSatisfy { $0 <= BrownBandCurve.muteThresholdDB }
@@ -759,6 +772,7 @@ final class BrownNoiseEngine {
         )
         self.spectrumAnalyzer = SpectrumAnalyzer(sampleRate: format.sampleRate)
         self.sourceNode = dspStorage.makeSourceNode(format: format)
+        self.midiManager = KerfMIDIManager(kerfDSP: dspStorage.kerfDSP)
 
         if defaults.object(forKey: Self.volumeDefaultsKey) != nil {
             self.volume = min(max(defaults.float(forKey: Self.volumeDefaultsKey), 0.0), 1.0)
@@ -767,6 +781,7 @@ final class BrownNoiseEngine {
         configureGraph()
         registerNotifications()
         configureRemoteCommands()
+        configureMidiCallbacks()
     }
 
     func setSpectrumMonitoring(_ enabled: Bool) {
@@ -898,8 +913,11 @@ final class BrownNoiseEngine {
         dspStorage.kerfDSP.setBore(kerfBore)
         dspStorage.kerfDSP.setDrift(kerfDrift)
         dspStorage.kerfDSP.setBPM(kerfBPM)
+        dspStorage.kerfDSP.setPattern(kerfPattern)
         dspStorage.kerfDSP.setSequencerRunning(kerfSequencerRunning)
+        dspStorage.kerfDSP.fxChain.syncSlots(kerfFXSlots)
         dspStorage.setKerfEnabled(true)
+        midiManager.startIfNeeded()
         flashKerfLCD("CrF")
         startKerfUITick()
         if !isPlaying {
@@ -971,14 +989,37 @@ final class BrownNoiseEngine {
 
     func toggleKerfPin(step: Int, bit: Int) {
         guard kerfSequence.indices.contains(step), (0..<8).contains(bit) else { return }
+        if kerfPattern != .binaryMatrix {
+            kerfPattern = .binaryMatrix
+        }
         kerfSequence[step] ^= UInt8(1 << bit)
         dspStorage.kerfDSP.setSequenceBytes(kerfSequence)
     }
 
     func clearKerfSequence() {
+        if kerfPattern != .binaryMatrix {
+            kerfPattern = .binaryMatrix
+        }
         kerfSequence = [UInt8](repeating: 0, count: KerfDSP.stepCount)
         dspStorage.kerfDSP.setSequenceBytes(kerfSequence)
         flashKerfLCD("CLr")
+    }
+
+    func selectKerfPattern(_ pattern: KerfPatternPreset, applyDefaultTempo: Bool = true) {
+        kerfPattern = pattern
+        if applyDefaultTempo {
+            kerfBPM = pattern.defaultBPM
+        }
+        if !kerfSequencerRunning {
+            kerfSequencerRunning = true
+        }
+    }
+
+    func stepKerfPattern(delta: Int) {
+        let all = KerfPatternPreset.allCases
+        let count = all.count
+        let nextIdx = ((kerfPattern.rawValue + delta) % count + count) % count
+        selectKerfPattern(all[nextIdx], applyDefaultTempo: true)
     }
 
     func triggerKerfNote(degree: Int) {
@@ -986,6 +1027,134 @@ final class BrownNoiseEngine {
             start()
         }
         dspStorage.kerfDSP.triggerPadNote(degree: degree)
+    }
+
+    func triggerKerfMidiNote(_ midi: Int, velocity: Float = 0.90, sustain: Bool = false) {
+        if !isPlaying {
+            start()
+        }
+        dspStorage.kerfDSP.enqueueMidiNoteOn(midi: midi, velocity: velocity, sustain: sustain)
+    }
+
+    func releaseKerfMidiNote(_ midi: Int) {
+        dspStorage.kerfDSP.enqueueMidiNoteOff(midi: midi)
+    }
+
+    func toggleKerfFX(_ type: KerfFXType) {
+        guard let idx = kerfFXSlots.firstIndex(where: { $0.type == type }) else { return }
+        kerfFXSlots[idx].isEnabled.toggle()
+        dspStorage.kerfDSP.fxChain.setEnabled(type, kerfFXSlots[idx].isEnabled)
+    }
+
+    func setKerfFXEnabled(_ type: KerfFXType, enabled: Bool) {
+        guard let idx = kerfFXSlots.firstIndex(where: { $0.type == type }) else { return }
+        if kerfFXSlots[idx].isEnabled == enabled { return }
+        kerfFXSlots[idx].isEnabled = enabled
+        dspStorage.kerfDSP.fxChain.setEnabled(type, enabled)
+    }
+
+    func setKerfFXParam(_ type: KerfFXType, knob: Int, value: Float) {
+        guard let idx = kerfFXSlots.firstIndex(where: { $0.type == type }) else { return }
+        kerfFXSlots[idx].setKnobValue(knob, value)
+        dspStorage.kerfDSP.fxChain.setParam(type, knob: knob, value: value)
+    }
+
+    func moveKerfFX(from sourceIndex: Int, to destinationIndex: Int) {
+        guard sourceIndex != destinationIndex,
+              kerfFXSlots.indices.contains(sourceIndex),
+              kerfFXSlots.indices.contains(destinationIndex) else { return }
+        let moved = kerfFXSlots.remove(at: sourceIndex)
+        kerfFXSlots.insert(moved, at: destinationIndex)
+        dspStorage.kerfDSP.fxChain.setOrder(kerfFXSlots.map(\.type))
+    }
+
+    func resetKerfFXChain() {
+        kerfFXSlots = KerfFXSlotState.defaults()
+        dspStorage.kerfDSP.fxChain.syncSlots(kerfFXSlots)
+        dspStorage.kerfDSP.fxChain.clearAudioState()
+    }
+
+    private func configureMidiCallbacks() {
+        midiManager.onNoteActivity = { [weak self] in
+            guard let self else { return }
+            if !self.isKerfMode {
+                self.enterKerfMode()
+            } else if !self.isPlaying {
+                self.start()
+            }
+        }
+        midiManager.onProgramChange = { [weak self] program in
+            guard let self else { return }
+            let all = KerfPatternPreset.allCases
+            self.selectKerfPattern(all[program % all.count], applyDefaultTempo: true)
+        }
+        midiManager.onControlChange = { [weak self] target, value in
+            guard let self else { return }
+            self.applyMidiControl(target: target, value: value)
+        }
+    }
+
+    private func applyMidiControl(target: KerfMidiTarget, value: Float) {
+        switch target {
+        case .volume:           volume = value
+        case .strike:           kerfStrike = value
+        case .bore:             kerfBore = value
+        case .drift:            kerfDrift = value
+        case .bpm:              kerfBPM = (56.0 + value * 128.0).rounded()
+        case .waveFamily:
+            let all = KerfWaveFamily.allCases
+            let idx = min(all.count - 1, Int(value * Float(all.count)))
+            if kerfWaveFamily != all[idx] { kerfWaveFamily = all[idx] }
+        case .scale:
+            let all = KerfScale.allCases
+            let idx = min(all.count - 1, Int(value * Float(all.count)))
+            if kerfScale != all[idx] { kerfScale = all[idx] }
+        case .pattern:
+            let all = KerfPatternPreset.allCases
+            let idx = min(all.count - 1, Int(value * Float(all.count)))
+            if kerfPattern != all[idx] { selectKerfPattern(all[idx], applyDefaultTempo: true) }
+        case .sequencerRun:
+            let shouldRun = value >= 0.5
+            if kerfSequencerRunning != shouldRun { kerfSequencerRunning = shouldRun }
+        case .blockSculptPos:
+            kerfMidiSculptU = value
+        case .blockSculptDepth:
+            let v = value * 2.0 - 1.0
+            sculptKerfBlock(u: kerfMidiSculptU, v: v, deltaX: 0.25)
+
+        case .fxDistortionOn:   setKerfFXEnabled(.distortion, enabled: value >= 0.5)
+        case .fxDistortionP1:   setKerfFXParam(.distortion, knob: 0, value: value)
+        case .fxDistortionP2:   setKerfFXParam(.distortion, knob: 1, value: value)
+        case .fxDistortionP3:   setKerfFXParam(.distortion, knob: 2, value: value)
+        case .fxReverbOn:       setKerfFXEnabled(.reverb, enabled: value >= 0.5)
+        case .fxReverbP1:       setKerfFXParam(.reverb, knob: 0, value: value)
+        case .fxReverbP2:       setKerfFXParam(.reverb, knob: 1, value: value)
+        case .fxReverbP3:       setKerfFXParam(.reverb, knob: 2, value: value)
+        case .fxReverseBloomOn: setKerfFXEnabled(.reverseBloom, enabled: value >= 0.5)
+        case .fxReverseBloomP1: setKerfFXParam(.reverseBloom, knob: 0, value: value)
+        case .fxReverseBloomP2: setKerfFXParam(.reverseBloom, knob: 1, value: value)
+        case .fxReverseBloomP3: setKerfFXParam(.reverseBloom, knob: 2, value: value)
+        case .fxDelayOn:        setKerfFXEnabled(.delay, enabled: value >= 0.5)
+        case .fxDelayP1:        setKerfFXParam(.delay, knob: 0, value: value)
+        case .fxDelayP2:        setKerfFXParam(.delay, knob: 1, value: value)
+        case .fxDelayP3:        setKerfFXParam(.delay, knob: 2, value: value)
+        case .fxPhaserOn:       setKerfFXEnabled(.phaser, enabled: value >= 0.5)
+        case .fxPhaserP1:       setKerfFXParam(.phaser, knob: 0, value: value)
+        case .fxPhaserP2:       setKerfFXParam(.phaser, knob: 1, value: value)
+        case .fxPhaserP3:       setKerfFXParam(.phaser, knob: 2, value: value)
+        case .fxFlangerOn:      setKerfFXEnabled(.flanger, enabled: value >= 0.5)
+        case .fxFlangerP1:      setKerfFXParam(.flanger, knob: 0, value: value)
+        case .fxFlangerP2:      setKerfFXParam(.flanger, knob: 1, value: value)
+        case .fxFlangerP3:      setKerfFXParam(.flanger, knob: 2, value: value)
+        case .fxBitcrushOn:     setKerfFXEnabled(.bitcrush, enabled: value >= 0.5)
+        case .fxBitcrushP1:     setKerfFXParam(.bitcrush, knob: 0, value: value)
+        case .fxBitcrushP2:     setKerfFXParam(.bitcrush, knob: 1, value: value)
+        case .fxBitcrushP3:     setKerfFXParam(.bitcrush, knob: 2, value: value)
+        case .fxChorusOn:       setKerfFXEnabled(.chorus, enabled: value >= 0.5)
+        case .fxChorusP1:       setKerfFXParam(.chorus, knob: 0, value: value)
+        case .fxChorusP2:       setKerfFXParam(.chorus, knob: 1, value: value)
+        case .fxChorusP3:       setKerfFXParam(.chorus, knob: 2, value: value)
+        }
     }
 
     func cycleKerfScale() {

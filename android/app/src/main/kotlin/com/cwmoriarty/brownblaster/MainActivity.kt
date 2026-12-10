@@ -33,6 +33,7 @@ import com.cwmoriarty.brownblaster.audio.AppThemeMode
 import com.cwmoriarty.brownblaster.ui.BraunTheme
 import com.cwmoriarty.brownblaster.ui.BrownBlasterScreen
 import com.cwmoriarty.brownblaster.ui.KerfActions
+import com.cwmoriarty.brownblaster.ui.KerfMidiActions
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -45,6 +46,7 @@ class MainActivity : ComponentActivity() {
             val uiState by engine.uiState.collectAsStateWithLifecycle()
             val routeState by engine.router.routeState.collectAsStateWithLifecycle()
             val castState by engine.castProvider.state.collectAsStateWithLifecycle()
+            val midiState by engine.midiManager.state.collectAsStateWithLifecycle()
 
             val systemDark = isSystemInDarkTheme()
             val darkTheme = when (uiState.themeMode) {
@@ -152,6 +154,10 @@ class MainActivity : ComponentActivity() {
                             onSculptBlock = engine::sculptKerfBlock,
                             onEndSculptStroke = engine::endKerfSculptStroke,
                             onTriggerNote = engine::triggerKerfNote,
+                            onTriggerMidiNote = engine::triggerKerfMidiNote,
+                            onReleaseMidiNote = engine::releaseKerfMidiNote,
+                            onSelectPattern = engine::selectKerfPattern,
+                            onStepPattern = engine::stepKerfPattern,
                             onTogglePin = engine::toggleKerfPin,
                             onClearSequence = engine::clearKerfSequence,
                             onSetStrike = engine::setKerfStrike,
@@ -162,6 +168,23 @@ class MainActivity : ComponentActivity() {
                             onCycleScale = engine::cycleKerfScale,
                             onRandomizePatch = engine::randomizeKerfPatch,
                             onSelectWaveFamily = engine::setKerfWaveFamily,
+                            onToggleFX = engine::toggleKerfFX,
+                            onSetFXParam = engine::setKerfFXParam,
+                            onMoveFX = engine::moveKerfFX,
+                            onResetFX = engine::resetKerfFXChain,
+                        )
+                    },
+                    midiState = midiState,
+                    midiActions = remember(engine) {
+                        KerfMidiActions(
+                            onRefreshDevices = engine.midiManager::startIfNeeded,
+                            onStartBleScan = engine.midiManager::startBleScan,
+                            onStopBleScan = engine.midiManager::stopBleScan,
+                            onConnectBleDevice = engine.midiManager::connectBleMidiDevice,
+                            onBeginLearn = engine.midiManager::beginLearn,
+                            onClearLearn = engine.midiManager::clearLearn,
+                            onResetCCDefaults = engine.midiManager::resetCCDefaults,
+                            hasBlePermissions = engine.midiManager::hasBleScanPermissions,
                         )
                     },
                 )
