@@ -808,6 +808,8 @@ enum class KerfMidiTarget(
     BLOCK_SCULPT_POS("Carve Position X", 25),
     BLOCK_SCULPT_DEPTH("Carve Depth Y", 26),
     PLAITS_ENGINE("Plaits Engine (Hair)", 27),
+    SWING("Sequencer Swing", 28),
+    TURING_MACHINE("Turing Machine", 29),
 
     FX_DISTORTION_ON("Distortion On/Off", 30, true),
     FX_DISTORTION_P1("Distortion Drive", 31, true),

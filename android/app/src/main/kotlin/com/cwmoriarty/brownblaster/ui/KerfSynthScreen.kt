@@ -58,6 +58,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -106,6 +107,9 @@ data class KerfActions(
     val onSetDecay: (Float) -> Unit = {},
     val onSetBpm: (Float) -> Unit = {},
     val onToggleSequencer: () -> Unit = {},
+    val onSetSwing: (Int, Boolean) -> Unit = { _, _ -> },
+    val onSetTuringAmount: (Int, Boolean) -> Unit = { _, _ -> },
+    val onFinishLcdHold: () -> Unit = {},
     val onCycleScale: () -> Unit = {},
     val onRandomizePatch: () -> Unit = {},
     val onSelectWaveFamily: (KerfWaveFamily) -> Unit = {},
@@ -979,11 +983,12 @@ private fun KerfSequencerViewport(
             }
         }
 
-        // 32-step melodic + counterpoint/bass LCD roll
+        // 32/64-step melodic + counterpoint/bass LCD roll (live Turing Machine steps when mutated)
         KerfMelodyRollView(
             pattern = uiState.kerfPattern,
             activeStep = if (uiState.isPlaying && uiState.kerfSequencerRunning) uiState.kerfCurrentStep else -1,
             scale = scale,
+            overrideSteps = uiState.kerfTuringDisplaySteps,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
@@ -1224,7 +1229,7 @@ private fun KerfControlModule(
     val currentBpm by rememberUpdatedState(uiState.kerfBpm)
     val currentSetBpm by rememberUpdatedState(actions.onSetBpm)
     val readoutText = uiState.kerfStatusFlash ?: String.format(Locale.US, "%3d", uiState.kerfBpm.roundToInt())
-    val unitLabel = if (uiState.kerfStatusFlash == null) "BPM" else null
+    val unitLabel = if (uiState.kerfStatusFlash != null) uiState.kerfStatusUnit else "BPM"
 
     val bpmLcd: @Composable (Modifier) -> Unit = { lcdModifier ->
         SevenSegmentClockView(
@@ -1255,30 +1260,30 @@ private fun KerfControlModule(
     }
 
     val seqButton: @Composable (Modifier) -> Unit = { btnMod ->
-        BraunKeycap(
-            onClick = {
+        KerfHoldScrubKeycap(
+            title = "SEQ",
+            isActive = uiState.kerfSequencerRunning,
+            showBadgeDot = uiState.kerfSwing > 0,
+            badgeColor = palette.amberLED,
+            value = uiState.kerfSwing,
+            scale = scale,
+            description = "Step sequencer",
+            stateDesc = "${if (uiState.kerfSequencerRunning) "Running" else "Stopped"}, swing ${uiState.kerfSwing}",
+            onTap = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 actions.onToggleSequencer()
             },
-            cornerRadius = (5.5f * scale).dp,
-            isActive = uiState.kerfSequencerRunning,
-            modifier = btnMod.semantics {
-                contentDescription = "Step sequencer"
-                stateDescription = if (uiState.kerfSequencerRunning) "Running" else "Stopped"
-                role = Role.Button
+            onScrubBegin = {
+                actions.onSetSwing(uiState.kerfSwing, true)
             },
-        ) {
-            Text(
-                text = "SEQ",
-                style = TextStyle(
-                    fontSize = (9.0f * scale).sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (uiState.kerfSequencerRunning) palette.orange else palette.charcoal,
-                ),
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
+            onScrubChange = { nextSwing ->
+                actions.onSetSwing(nextSwing, true)
+            },
+            onScrubEnd = { _ ->
+                actions.onFinishLcdHold()
+            },
+            modifier = btnMod,
+        )
     }
 
     val scaleButton: @Composable (Modifier) -> Unit = { btnMod ->
@@ -1308,28 +1313,40 @@ private fun KerfControlModule(
     }
 
     val randomButton: @Composable (Modifier) -> Unit = { btnMod ->
-        BraunKeycap(
-            onClick = {
+        val turingDesc = when {
+            uiState.kerfTuringAmount == 0 -> if (uiState.kerfTuringLockedLoop) "Turing locked" else "Locked"
+            uiState.kerfTuringAmount >= 128 -> "Turing pure random 128"
+            else -> "Turing ${uiState.kerfTuringAmount}"
+        }
+        KerfHoldScrubKeycap(
+            title = "RND",
+            isActive = uiState.kerfTuringAmount > 0,
+            showBadgeDot = uiState.kerfTuringAmount > 0 || uiState.kerfTuringLockedLoop,
+            badgeColor = if (uiState.kerfTuringAmount > 0) palette.amberLED else palette.orange.copy(alpha = 0.65f),
+            value = uiState.kerfTuringAmount,
+            scale = scale,
+            description = "Randomize melody and Turing Machine",
+            stateDesc = turingDesc,
+            onTap = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 actions.onRandomizePatch()
             },
-            cornerRadius = (5.5f * scale).dp,
-            modifier = btnMod.semantics {
-                contentDescription = "Randomize synth pattern and block"
-                role = Role.Button
+            onScrubBegin = {
+                actions.onSetTuringAmount(uiState.kerfTuringAmount, true)
             },
-        ) {
-            Text(
-                text = "RND",
-                style = TextStyle(
-                    fontSize = (9.0f * scale).sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.charcoal,
-                ),
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
+            onScrubChange = { nextTuring ->
+                actions.onSetTuringAmount(nextTuring, true)
+            },
+            onScrubEnd = { didDrag ->
+                if (!didDrag) {
+                    val toggled = if (uiState.kerfTuringAmount == 0) 32 else 0
+                    actions.onSetTuringAmount(toggled, false)
+                } else {
+                    actions.onFinishLcdHold()
+                }
+            },
+            modifier = btnMod,
+        )
     }
 
     val exitButton: @Composable (Modifier) -> Unit = { btnMod ->
@@ -1427,6 +1444,168 @@ private fun KerfControlModule(
             }
 
             KerfModuleLabel("SYNTH", scale = scale, modifier = Modifier.height((11f * scale).dp))
+        }
+    }
+}
+
+@Composable
+private fun KerfHoldScrubKeycap(
+    title: String,
+    isActive: Boolean,
+    showBadgeDot: Boolean,
+    badgeColor: Color,
+    value: Int,
+    scale: Float,
+    description: String,
+    stateDesc: String,
+    onTap: () -> Unit,
+    onScrubBegin: () -> Unit,
+    onScrubChange: (Int) -> Unit,
+    onScrubEnd: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalBraunColors.current
+    val haptic = LocalHapticFeedback.current
+    var isPressed by remember { mutableStateOf(false) }
+    var isScrubbing by remember { mutableStateOf(false) }
+
+    val currentValue by rememberUpdatedState(value)
+    val currentOnTap by rememberUpdatedState(onTap)
+    val currentOnScrubBegin by rememberUpdatedState(onScrubBegin)
+    val currentOnScrubChange by rememberUpdatedState(onScrubChange)
+    val currentOnScrubEnd by rememberUpdatedState(onScrubEnd)
+
+    val highlighted = isActive || isScrubbing
+
+    BraunKeycapSurface(
+        isPressed = isPressed,
+        isActive = highlighted,
+        cornerRadius = (5.5f * scale).dp,
+        modifier = modifier
+            .pointerInput(Unit) {
+                val dragThresholdPx = 10f * density
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    isPressed = true
+                    isScrubbing = false
+                    val startPos = down.position
+                    var curPos = startPos
+                    var didDrag = false
+                    var startVal = currentValue
+                    var lastEmitted = startVal
+                    var anchorY = startPos.y
+                    down.consume()
+
+                    val preResult = withTimeoutOrNull(220L) {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                                ?: return@withTimeoutOrNull "UP"
+                            curPos = change.position
+                            if (!change.pressed) {
+                                change.consume()
+                                return@withTimeoutOrNull "UP"
+                            }
+                            if (abs(curPos.y - startPos.y) >= dragThresholdPx) {
+                                change.consume()
+                                return@withTimeoutOrNull "DRAG"
+                            }
+                            change.consume()
+                        }
+                    }
+
+                    if (preResult == "UP") {
+                        isPressed = false
+                        isScrubbing = false
+                        currentOnTap()
+                        return@awaitEachGesture
+                    }
+
+                    isScrubbing = true
+                    startVal = currentValue
+                    lastEmitted = startVal
+                    if (preResult == "DRAG") {
+                        didDrag = true
+                        anchorY = startPos.y
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        currentOnScrubBegin()
+                        val dyDp = -(curPos.y - anchorY) / density
+                        val firstVal = (startVal + (dyDp / 1.2f).roundToInt()).coerceIn(0, 128)
+                        if (firstVal != lastEmitted) {
+                            lastEmitted = firstVal
+                            currentOnScrubChange(firstVal)
+                        }
+                    } else {
+                        anchorY = curPos.y
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        currentOnScrubBegin()
+                    }
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        curPos = change.position
+                        if (!change.pressed) {
+                            change.consume()
+                            break
+                        }
+                        val dyDp = -(curPos.y - anchorY) / density
+                        if (abs(dyDp) >= 4f) {
+                            didDrag = true
+                        }
+                        val nextVal = (startVal + (dyDp / 1.2f).roundToInt()).coerceIn(0, 128)
+                        if (nextVal != lastEmitted) {
+                            val prev = lastEmitted
+                            lastEmitted = nextVal
+                            if (nextVal == 0 || nextVal == 128) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            } else if (nextVal / 4 != prev / 4) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            currentOnScrubChange(nextVal)
+                        }
+                        change.consume()
+                    }
+
+                    isPressed = false
+                    isScrubbing = false
+                    currentOnScrubEnd(didDrag)
+                }
+            }
+            .semantics {
+                contentDescription = description
+                stateDescription = stateDesc
+                role = Role.Button
+                onClick {
+                    currentOnTap()
+                    true
+                }
+            },
+    ) {
+        Text(
+            text = title,
+            style = TextStyle(
+                fontSize = (9.0f * scale).sp,
+                fontWeight = if (highlighted) FontWeight.Bold else FontWeight.SemiBold,
+                color = if (highlighted) palette.orange else palette.charcoal,
+            ),
+            maxLines = 1,
+            softWrap = false,
+        )
+        if (showBadgeDot) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = (3.0f * scale).dp, end = (3.2f * scale).dp)
+                    .size((4.0f * scale).dp)
+                    .braunDropShadow(
+                        color = badgeColor.copy(alpha = 0.7f),
+                        blurRadius = (2.0f * scale).dp,
+                        isCircle = true,
+                    )
+                    .clip(CircleShape)
+                    .background(badgeColor),
+            )
         }
     }
 }
@@ -2227,10 +2406,17 @@ private fun KerfMelodyRollView(
     pattern: KerfPatternPreset,
     activeStep: Int,
     scale: Float,
+    overrideSteps: List<Pair<Int?, Int?>>? = null,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalBraunColors.current
-    val steps = pattern.melodySteps
+    val displaySteps = remember(pattern, overrideSteps) {
+        if (!overrideSteps.isNullOrEmpty()) {
+            overrideSteps
+        } else {
+            pattern.melodySteps.map { it.note to it.bassNote }
+        }
+    }
     val radius = (7f * scale).dp
     val shape = RoundedCornerShape(radius)
 
@@ -2263,7 +2449,7 @@ private fun KerfMelodyRollView(
             val padY = (8f * scale).dp.toPx()
             val plotW = max(1f, size.width - padX * 2f)
             val plotH = max(1f, size.height - padY * 2f)
-            val count = max(1, steps.size)
+            val count = max(1, displaySteps.size)
             val colW = plotW / count.toFloat()
 
             val gridStride = if (count >= 64) 8 else 4
@@ -2288,19 +2474,18 @@ private fun KerfMelodyRollView(
                 )
             }
 
-            val allNotes = steps.flatMap { listOfNotNull(it.note, it.bassNote) }
+            val allNotes = displaySteps.flatMap { listOfNotNull(it.first, it.second) }
             val minMidi = ((allNotes.minOrNull() ?: 42) - 2).toFloat()
             val maxMidi = ((allNotes.maxOrNull() ?: 78) + 2).toFloat()
             val span = max(12f, maxMidi - minMidi)
 
             val noteR = CornerRadius((2.0f * scale).dp.toPx(), (2.0f * scale).dp.toPx())
-            for (idx in steps.indices) {
-                val st = steps[idx]
+            for (idx in displaySteps.indices) {
+                val (note, bass) = displaySteps[idx]
                 val isLit = idx == activeStep
                 val x = padX + idx * colW + colW * 0.10f
                 val w = max((1.8f * scale).dp.toPx(), colW * 0.78f)
 
-                val bass = st.bassNote
                 if (bass != null) {
                     val norm = (bass - minMidi) / span
                     val y = padY + (1f - norm) * plotH
@@ -2313,7 +2498,6 @@ private fun KerfMelodyRollView(
                     )
                 }
 
-                val note = st.note
                 if (note != null) {
                     val norm = (note - minMidi) / span
                     val y = padY + (1f - norm) * plotH

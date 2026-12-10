@@ -1169,6 +1169,8 @@ nonisolated enum KerfMidiTarget: String, CaseIterable, Identifiable, Sendable {
     case blockSculptPos
     case blockSculptDepth
     case plaitsEngine
+    case swing
+    case turingMachine
 
     // 8 FX x (Enable + 3 Knobs) = 32 targets
     case fxDistortionOn, fxDistortionP1, fxDistortionP2, fxDistortionP3
@@ -1197,6 +1199,8 @@ nonisolated enum KerfMidiTarget: String, CaseIterable, Identifiable, Sendable {
         case .blockSculptPos:   return 25
         case .blockSculptDepth: return 26
         case .plaitsEngine:     return 27
+        case .swing:            return 28
+        case .turingMachine:    return 29
         case .fxDistortionOn:   return 30
         case .fxDistortionP1:   return 31
         case .fxDistortionP2:   return 32
@@ -1247,6 +1251,8 @@ nonisolated enum KerfMidiTarget: String, CaseIterable, Identifiable, Sendable {
         case .blockSculptPos:   return "Carve Position X"
         case .blockSculptDepth: return "Carve Depth Y"
         case .plaitsEngine:     return "Plaits Engine (Hair)"
+        case .swing:            return "Sequencer Swing"
+        case .turingMachine:    return "Turing Machine"
         case .fxDistortionOn:   return "Distortion On/Off"
         case .fxDistortionP1:   return "Distortion Drive"
         case .fxDistortionP2:   return "Distortion Tone"

@@ -418,9 +418,20 @@ nonisolated final class KerfDSP: @unchecked Sendable {
     private static let midiQueueCapacity = 32
     private static let midiQueueMask = midiQueueCapacity - 1
 
-    // Pre-cached immutable step arrays for zero-allocation audio thread reads
+    // Pre-cached immutable step arrays & in-key Turing Machine note pools for zero-allocation audio thread reads
     private static let cachedPatternSteps: [[KerfMelodyStep]] = KerfPatternPreset.allCases.map { $0.melodySteps }
     private static let cachedPatternDivisions: [Double] = KerfPatternPreset.allCases.map { $0.stepsPerBeat }
+    private static let cachedPatternScalePools: [[Int]] = KerfPatternPreset.allCases.map { preset in
+        let pcs = preset.pitchClasses
+        let notes = (50...79).filter { pcs.contains($0 % 12) }
+        return notes.count >= 4 ? notes : [50, 53, 55, 57, 60, 62, 65, 67, 69, 72, 74]
+    }
+    private static let cachedPatternBassPools: [[Int]] = KerfPatternPreset.allCases.map { preset in
+        let pcs = preset.pitchClasses
+        let notes = (36...52).filter { pcs.contains($0 % 12) }
+        return notes.count >= 2 ? notes : [38, 41, 43, 45, 48, 50]
+    }
+    static let maxSequenceSteps = 64
 
     let sampleRate: Double
     let fxChain: KerfFXChain
@@ -439,12 +450,22 @@ nonisolated final class KerfDSP: @unchecked Sendable {
     private let pitchBendBits = Atomic<UInt32>(Float(0.0).bitPattern)
     private let seqRunning = Atomic<Bool>(true)
     private let currentStepAtom = Atomic<Int>(0)
+    private let swingAtom = Atomic<Int>(0) // 0...128
+    private let turingAmountAtom = Atomic<Int>(0) // 0 (locked) ... 128 (pure randomness)
+    private let turingReseedAtom = Atomic<UInt64>(0)
+    private let turingMutatedAtom = Atomic<Bool>(false)
+    private let turingSnapNotes: UnsafeMutablePointer<Atomic<Int>>
+    private let turingSnapBass: UnsafeMutablePointer<Atomic<Int>>
 
     // Lock-free 32-event MIDI queue (packed UInt32: bit16 = isNoteOn, bits8..15 = midiNote, bits0..7 = velocity 0..127)
     private let midiQueue: UnsafeMutablePointer<Atomic<UInt32>>
     private let midiWriteHead = Atomic<UInt64>(0)
     private var midiReadHead: UInt64 = 0
-    private var lastPatternRaw: Int = KerfPatternPreset.bachCMinorFugue.rawValue
+    private var lastPatternRaw: Int = -1
+    private var lastTuringReseed: UInt64 = 0
+    private var turingShiftReg: UInt16 = 0xACE1
+    private var turingNotes: [Int]
+    private var turingBass: [Int]
 
     // Audio-thread-only DSP state
     private var voices: [KerfVoice]
@@ -498,6 +519,15 @@ nonisolated final class KerfDSP: @unchecked Sendable {
             midiQueue.advanced(by: i).initialize(to: Atomic<UInt32>(0))
         }
 
+        self.turingSnapNotes = .allocate(capacity: Self.maxSequenceSteps)
+        self.turingSnapBass = .allocate(capacity: Self.maxSequenceSteps)
+        self.turingNotes = [Int](repeating: -1, count: Self.maxSequenceSteps)
+        self.turingBass = [Int](repeating: -1, count: Self.maxSequenceSteps)
+        for i in 0..<Self.maxSequenceSteps {
+            turingSnapNotes.advanced(by: i).initialize(to: Atomic<Int>(-1))
+            turingSnapBass.advanced(by: i).initialize(to: Atomic<Int>(-1))
+        }
+
         self.voices = [KerfVoice](repeating: KerfVoice(), count: Self.voiceCount)
         self.resonators = [KerfResonatorBand](repeating: KerfResonatorBand(), count: Self.resonatorCount)
 
@@ -524,6 +554,10 @@ nonisolated final class KerfDSP: @unchecked Sendable {
         blockBits.deallocate()
         midiQueue.deinitialize(count: Self.midiQueueCapacity)
         midiQueue.deallocate()
+        turingSnapNotes.deinitialize(count: Self.maxSequenceSteps)
+        turingSnapNotes.deallocate()
+        turingSnapBass.deinitialize(count: Self.maxSequenceSteps)
+        turingSnapBass.deallocate()
         for ap in dispL { ap.deallocate() }
         for ap in dispR { ap.deallocate() }
         for ap in plateL { ap.deallocate() }
@@ -585,6 +619,34 @@ nonisolated final class KerfDSP: @unchecked Sendable {
 
     func setSequencerRunning(_ running: Bool) {
         seqRunning.store(running, ordering: .relaxed)
+    }
+
+    func setSwing(_ value: Int) {
+        swingAtom.store(min(max(value, 0), 128), ordering: .relaxed)
+    }
+
+    func setTuringAmount(_ value: Int) {
+        turingAmountAtom.store(min(max(value, 0), 128), ordering: .relaxed)
+    }
+
+    func resetTuringToPattern() {
+        _ = turingReseedAtom.wrappingAdd(1, ordering: .releasing)
+    }
+
+    var isTuringSequenceMutated: Bool {
+        turingMutatedAtom.load(ordering: .relaxed)
+    }
+
+    func snapshotTuringSteps(count: Int) -> [(note: Int?, bass: Int?)] {
+        let n = min(max(count, 0), Self.maxSequenceSteps)
+        var out: [(note: Int?, bass: Int?)] = []
+        out.reserveCapacity(n)
+        for i in 0..<n {
+            let noteVal = turingSnapNotes[i].load(ordering: .relaxed)
+            let bassVal = turingSnapBass[i].load(ordering: .relaxed)
+            out.append((note: noteVal >= 0 ? noteVal : nil, bass: bassVal >= 0 ? bassVal : nil))
+        }
+        return out
     }
 
     func triggerPadNote(degree: Int) {
@@ -1160,13 +1222,32 @@ nonisolated final class KerfDSP: @unchecked Sendable {
             }
         }
 
-        // Advance 32-step melodic pattern sequencer
+        // Advance 32/64-step melodic pattern sequencer with Swing (0...128) & Music Thing Turing Machine (0...128)
         let rawPattern = patternRaw.load(ordering: .relaxed)
         let pIdx = (rawPattern >= 0 && rawPattern < Self.cachedPatternSteps.count) ? rawPattern : 0
-        if pIdx != lastPatternRaw {
+        let reseedGen = turingReseedAtom.load(ordering: .acquiring)
+        if pIdx != lastPatternRaw || reseedGen != lastTuringReseed {
             lastPatternRaw = pIdx
+            lastTuringReseed = reseedGen
             seqStepIndex = 0
             seqSampleAccum = 0
+            let steps = Self.cachedPatternSteps[pIdx]
+            let len = min(steps.count, Self.maxSequenceSteps)
+            for s in 0..<len {
+                let n = steps[s].note ?? -1
+                let b = steps[s].bassNote ?? -1
+                turingNotes[s] = n
+                turingBass[s] = b
+                turingSnapNotes[s].store(n, ordering: .relaxed)
+                turingSnapBass[s].store(b, ordering: .relaxed)
+            }
+            for s in len..<Self.maxSequenceSteps {
+                turingNotes[s] = -1
+                turingBass[s] = -1
+                turingSnapNotes[s].store(-1, ordering: .relaxed)
+                turingSnapBass[s].store(-1, ordering: .relaxed)
+            }
+            turingMutatedAtom.store(false, ordering: .relaxed)
         }
         if seqRunning.load(ordering: .relaxed) {
             let bpm = Double(Float(bitPattern: bpmBits.load(ordering: .relaxed)))
@@ -1174,10 +1255,54 @@ nonisolated final class KerfDSP: @unchecked Sendable {
             let samplesPerStep = (sampleRate * 60.0) / (max(40.0, bpm) * div)
             if seqSampleAccum <= 0 {
                 let steps = Self.cachedPatternSteps[pIdx]
-                let step = seqStepIndex % max(1, steps.count)
+                let stepCount = max(1, min(steps.count, Self.maxSequenceSteps))
+                let step = seqStepIndex % stepCount
                 currentStepAtom.store(step, ordering: .relaxed)
                 let ev = steps[step]
-                if let note = ev.note {
+
+                // Music Thing Modular Turing Machine: 0 = locked loop, 1..127 = bit-slip probability, 128 = pure random
+                let turingAmt = turingAmountAtom.load(ordering: .relaxed)
+                var mutated = turingMutatedAtom.load(ordering: .relaxed)
+                if turingAmt > 0 {
+                    if !mutated {
+                        mutated = true
+                        turingMutatedAtom.store(true, ordering: .relaxed)
+                    }
+                    let u = Double(turingAmt) / 128.0
+                    let flipProb = turingAmt >= 128 ? 1.0 : (0.015 + u * u * 0.88)
+                    let rnd01 = (nextNoise() + 1.0) * 0.5
+                    let oldLsb = turingShiftReg & 1
+                    let shouldFlip = rnd01 < flipProb
+                    if turingAmt >= 128 {
+                        let r16 = UInt16(truncatingIfNeeded: Int((nextNoise() + 1.0) * 32767.5))
+                        turingShiftReg = r16 == 0 ? 0xACE1 : r16
+                    } else {
+                        let feedBit: UInt16 = shouldFlip ? (oldLsb ^ 1) : oldLsb
+                        turingShiftReg = (turingShiftReg >> 1) | (feedBit << 15)
+                    }
+                    if shouldFlip {
+                        let scalePool = Self.cachedPatternScalePools[pIdx]
+                        let isRest = ((turingShiftReg >> 8) & 0x07) == 0
+                        let dac = Int(turingShiftReg & 0xFF)
+                        let nextNote = isRest ? -1 : scalePool[dac % scalePool.count]
+                        turingNotes[step] = nextNote
+                        turingSnapNotes[step].store(nextNote, ordering: .relaxed)
+
+                        if (step & 3) == 0 && rnd01 < flipProb * 0.65 {
+                            let bassPool = Self.cachedPatternBassPools[pIdx]
+                            let nextBass = ((turingShiftReg >> 11) & 0x03) == 0
+                                ? -1
+                                : bassPool[Int((turingShiftReg >> 4) & 0xFF) % bassPool.count]
+                            turingBass[step] = nextBass
+                            turingSnapBass[step].store(nextBass, ordering: .relaxed)
+                        }
+                    }
+                }
+
+                let playNote: Int? = mutated ? (turingNotes[step] >= 0 ? turingNotes[step] : nil) : ev.note
+                let playBass: Int? = mutated ? (turingBass[step] >= 0 ? turingBass[step] : nil) : ev.bassNote
+
+                if let note = playNote {
                     triggerMidiNote(
                         midi: note,
                         velocity: Double(ev.velocity),
@@ -1186,7 +1311,7 @@ nonisolated final class KerfDSP: @unchecked Sendable {
                         heldByMidi: false
                     )
                 }
-                if let bass = ev.bassNote {
+                if let bass = playBass {
                     triggerMidiNote(
                         midi: bass,
                         velocity: Double(ev.velocity) * 0.78,
@@ -1195,8 +1320,15 @@ nonisolated final class KerfDSP: @unchecked Sendable {
                         heldByMidi: false
                     )
                 }
-                seqStepIndex = (step + 1) % max(1, steps.count)
-                seqSampleAccum += samplesPerStep
+
+                // Swing 0...128: stretches even steps & pulls odd steps while preserving exact average BPM
+                let swingFrac = (Double(swingAtom.load(ordering: .relaxed)) / 128.0) * 0.42
+                let stepDur = (step & 1 == 0)
+                    ? samplesPerStep * (1.0 + swingFrac)
+                    : samplesPerStep * (1.0 - swingFrac)
+
+                seqStepIndex = (step + 1) % stepCount
+                seqSampleAccum += stepDur
             }
             seqSampleAccum -= 1.0
         }

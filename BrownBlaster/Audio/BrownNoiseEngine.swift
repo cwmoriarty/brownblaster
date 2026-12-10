@@ -729,6 +729,11 @@ final class BrownNoiseEngine {
     let midiManager: KerfMIDIManager
     private(set) var kerfCurrentStep: Int = 0
     private(set) var kerfStatusFlash: String? = nil
+    private(set) var kerfStatusUnit: String? = nil
+    private(set) var kerfSwing: Int = 0 // 0...128
+    private(set) var kerfTuringAmount: Int = 0 // 0 (locked) ... 128 (pure randomness)
+    private(set) var kerfTuringLockedLoop: Bool = false
+    private(set) var kerfTuringDisplaySteps: [(note: Int?, bass: Int?)]? = nil
     var kerfGestureLoopEnabled: Bool = false
     private(set) var kerfGestureTrail: [KerfGesturePoint] = []
     private(set) var kerfGestureCursor: (u: Float, v: Float)? = nil
@@ -953,6 +958,8 @@ final class BrownNoiseEngine {
         dspStorage.kerfDSP.setDrift(kerfDrift)
         dspStorage.kerfDSP.setDecay(kerfDecay)
         dspStorage.kerfDSP.setBPM(kerfBPM)
+        dspStorage.kerfDSP.setSwing(kerfSwing)
+        dspStorage.kerfDSP.setTuringAmount(kerfTuringAmount)
         dspStorage.kerfDSP.setPattern(kerfPattern)
         dspStorage.kerfDSP.setSequencerRunning(kerfSequencerRunning)
         dspStorage.kerfDSP.fxChain.syncSlots(kerfFXSlots)
@@ -975,6 +982,7 @@ final class BrownNoiseEngine {
         kerfFlashTask?.cancel()
         kerfFlashTask = nil
         kerfStatusFlash = nil
+        kerfStatusUnit = nil
         kerfGestureCursor = nil
         isKerfMode = false
         dspStorage.setKerfEnabled(false)
@@ -1045,12 +1053,35 @@ final class BrownNoiseEngine {
 
     func selectKerfPattern(_ pattern: KerfPatternPreset, applyDefaultTempo: Bool = true) {
         kerfPattern = pattern
+        dspStorage.kerfDSP.resetTuringToPattern()
+        kerfTuringLockedLoop = false
+        kerfTuringDisplaySteps = nil
         if applyDefaultTempo {
             kerfBPM = pattern.defaultBPM
         }
         if !kerfSequencerRunning {
             kerfSequencerRunning = true
         }
+    }
+
+    func setKerfSwing(_ value: Int, holdLCD: Bool = false) {
+        let clamped = min(max(value, 0), 128)
+        kerfSwing = clamped
+        dspStorage.kerfDSP.setSwing(clamped)
+        flashKerfLCD(String(format: "%3d", clamped), unit: "SWG", autoDismiss: !holdLCD)
+    }
+
+    func setKerfTuringAmount(_ value: Int, holdLCD: Bool = false) {
+        let clamped = min(max(value, 0), 128)
+        kerfTuringAmount = clamped
+        dspStorage.kerfDSP.setTuringAmount(clamped)
+        let unit: String = clamped == 0 ? "LCK" : (clamped >= 128 ? "RND" : "TRN")
+        flashKerfLCD(String(format: "%3d", clamped), unit: unit, autoDismiss: !holdLCD)
+    }
+
+    func finishKerfLCDHold() {
+        guard let code = kerfStatusFlash else { return }
+        flashKerfLCD(code, unit: kerfStatusUnit, autoDismiss: true)
     }
 
     func stepKerfPattern(delta: Int) {
@@ -1165,6 +1196,10 @@ final class BrownNoiseEngine {
             let idx = min(all.count - 1, Int(value * Float(all.count)))
             if kerfWaveFamily != .hair { kerfWaveFamily = .hair }
             if kerfPlaitsEngine != all[idx] { kerfPlaitsEngine = all[idx] }
+        case .swing:
+            setKerfSwing(Int((value * 128.0).rounded()))
+        case .turingMachine:
+            setKerfTuringAmount(Int((value * 128.0).rounded()))
 
         case .fxDistortionOn:   setKerfFXEnabled(.distortion, enabled: value >= 0.5)
         case .fxDistortionP1:   setKerfFXParam(.distortion, knob: 0, value: value)
@@ -1207,47 +1242,25 @@ final class BrownNoiseEngine {
         kerfScale = all[nextIdx]
     }
 
+    /// Randomizes only the melody (never changes the active synth engine, wave family, block, or knobs).
     func randomizeKerfPatch() {
-        // Pick a fresh random melody from the 45 Bach / IDM / Game / TV patterns + sculpt an organic contour
-        if let pick = KerfPatternPreset.allCases.randomElement() {
+        let candidates = KerfPatternPreset.allCases.filter { $0 != kerfPattern }
+        if let pick = (candidates.isEmpty ? KerfPatternPreset.allCases : candidates).randomElement() {
             selectKerfPattern(pick, applyDefaultTempo: true)
-        }
-
-        if kerfWaveFamily == .hair {
-            if let enginePick = KerfPlaitsEngine.allCases.randomElement() {
-                kerfPlaitsEngine = enginePick
-            }
-            kerfStrike = Float.random(in: 0.18...0.82)
-            kerfBore = Float.random(in: 0.20...0.82)
-            kerfDrift = Float.random(in: 0.18...0.78)
-            kerfDecay = Float.random(in: 0.25...0.75)
-        } else {
-            var block = KerfBlockSculptor.defaultBlock()
-            let tools: [KerfSculptTool] = [.carve, .pull, .pinch, .twist]
-            for _ in 0..<4 {
-                let t = tools.randomElement() ?? .carve
-                KerfBlockSculptor.apply(
-                    tool: t,
-                    u: Float.random(in: 0.12...0.88),
-                    v: Float.random(in: -0.85...0.85),
-                    deltaX: Float.random(in: -1...1),
-                    strength: 0.65,
-                    to: &block
-                )
-            }
-            kerfBlock = block
-            dspStorage.kerfDSP.setBlock(block)
         }
         flashKerfLCD("rnd")
     }
 
-    func flashKerfLCD(_ code: String) {
+    func flashKerfLCD(_ code: String, unit: String? = nil, autoDismiss: Bool = true) {
         kerfFlashTask?.cancel()
         kerfStatusFlash = code
+        kerfStatusUnit = unit
+        guard autoDismiss else { return }
         kerfFlashTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 900_000_000)
             guard let self, !Task.isCancelled else { return }
             self.kerfStatusFlash = nil
+            self.kerfStatusUnit = nil
         }
     }
 
@@ -1259,6 +1272,17 @@ final class BrownNoiseEngine {
                 let step = self.dspStorage.kerfDSP.currentPlayingStep
                 if self.kerfCurrentStep != step {
                     self.kerfCurrentStep = step
+                }
+                let mutated = self.dspStorage.kerfDSP.isTuringSequenceMutated
+                if self.kerfTuringLockedLoop != mutated {
+                    self.kerfTuringLockedLoop = mutated
+                }
+                if mutated {
+                    self.kerfTuringDisplaySteps = self.dspStorage.kerfDSP.snapshotTuringSteps(
+                        count: self.kerfPattern.melodySteps.count
+                    )
+                } else if self.kerfTuringDisplaySteps != nil {
+                    self.kerfTuringDisplaySteps = nil
                 }
                 if self.kerfGestureLoopEnabled && !self.kerfGestureTrail.isEmpty && self.isPlaying {
                     let pt = self.kerfGestureTrail[self.kerfGesturePlaybackIndex % self.kerfGestureTrail.count]

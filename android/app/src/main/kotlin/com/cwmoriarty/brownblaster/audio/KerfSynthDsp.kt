@@ -349,11 +349,22 @@ class KerfDsp(
         const val RESONATOR_COUNT = 12
         private const val MIDI_QUEUE_CAPACITY = 32
         private const val MIDI_QUEUE_MASK = MIDI_QUEUE_CAPACITY - 1
+        const val MAX_SEQUENCE_STEPS = 64
 
         private val cachedPatternSteps: Array<Array<KerfMelodyStep>> =
             KerfPatternPreset.entries.map { it.melodySteps.toTypedArray() }.toTypedArray()
         private val cachedPatternDivisions: DoubleArray =
             KerfPatternPreset.entries.map { it.stepsPerBeat }.toDoubleArray()
+        private val cachedPatternScalePools: Array<IntArray> = KerfPatternPreset.entries.map { preset ->
+            val pcs = preset.pitchClasses
+            val notes = (50..79).filter { pcs.contains(it % 12) }
+            if (notes.size >= 4) notes.toIntArray() else intArrayOf(50, 53, 55, 57, 60, 62, 65, 67, 69, 72, 74)
+        }.toTypedArray()
+        private val cachedPatternBassPools: Array<IntArray> = KerfPatternPreset.entries.map { preset ->
+            val pcs = preset.pitchClasses
+            val notes = (36..52).filter { pcs.contains(it % 12) }
+            if (notes.size >= 2) notes.toIntArray() else intArrayOf(38, 41, 43, 45, 48, 50)
+        }.toTypedArray()
     }
 
     val fxChain = KerfFXChain(sampleRate = sampleRate)
@@ -371,12 +382,22 @@ class KerfDsp(
     private val pitchBendBits = AtomicInteger(0.0f.toRawBits())
     private val seqRunning = AtomicBoolean(true)
     private val currentStepAtom = AtomicInteger(0)
+    private val swingAtom = AtomicInteger(0) // 0..128
+    private val turingAmountAtom = AtomicInteger(0) // 0 (locked) .. 128 (pure randomness)
+    private val turingReseedAtom = AtomicLong(0L)
+    private val turingMutatedAtom = AtomicBoolean(false)
+    private val turingSnapNotes = AtomicIntegerArray(MAX_SEQUENCE_STEPS)
+    private val turingSnapBass = AtomicIntegerArray(MAX_SEQUENCE_STEPS)
 
     // Lock-free 32-slot MIDI ring queue
     private val midiQueue = AtomicIntegerArray(MIDI_QUEUE_CAPACITY)
     private val midiWriteHead = AtomicLong(0L)
     private var midiReadHead = 0L
-    private var lastPatternRaw = KerfPatternPreset.BACH_C_MINOR_FUGUE.ordinal
+    private var lastPatternRaw = -1
+    private var lastTuringReseed = 0L
+    private var turingShiftReg = 0xACE1
+    private val turingNotes = IntArray(MAX_SEQUENCE_STEPS) { -1 }
+    private val turingBass = IntArray(MAX_SEQUENCE_STEPS) { -1 }
 
     private val voices = Array(VOICE_COUNT) { KerfVoice() }
     private val resonators = Array(RESONATOR_COUNT) { KerfResonatorBand() }
@@ -423,6 +444,10 @@ class KerfDsp(
             blockBits.set(i, initBlock[i].toRawBits())
             localBlock[i] = initBlock[i].toDouble()
         }
+        for (i in 0 until MAX_SEQUENCE_STEPS) {
+            turingSnapNotes.set(i, -1)
+            turingSnapBass.set(i, -1)
+        }
 
         val scaleSR = sampleRate / 48_000.0
         dispL = arrayOf(43, 79, 131, 197).map { KerfAllpass((it * scaleSR).toInt()) }.toTypedArray()
@@ -454,6 +479,23 @@ class KerfDsp(
     fun setBpm(bpm: Float) = bpmBits.set(bpm.coerceIn(56f, 184f).toRawBits())
     fun setPitchBend(semitones: Float) = pitchBendBits.set(semitones.coerceIn(-2f, 2f).toRawBits())
     fun setSequencerRunning(running: Boolean) = seqRunning.set(running)
+    fun setSwing(value: Int) = swingAtom.set(value.coerceIn(0, 128))
+    fun setTuringAmount(value: Int) = turingAmountAtom.set(value.coerceIn(0, 128))
+    fun resetTuringToPattern() {
+        turingReseedAtom.incrementAndGet()
+    }
+
+    val isTuringSequenceMutated: Boolean
+        get() = turingMutatedAtom.get()
+
+    fun snapshotTuringSteps(count: Int): List<Pair<Int?, Int?>> {
+        val n = count.coerceIn(0, MAX_SEQUENCE_STEPS)
+        return List(n) { i ->
+            val noteVal = turingSnapNotes.get(i)
+            val bassVal = turingSnapBass.get(i)
+            (if (noteVal >= 0) noteVal else null) to (if (bassVal >= 0) bassVal else null)
+        }
+    }
 
     fun triggerPadNote(degree: Int) {
         val scale = KerfScale.fromOrdinal(scaleRaw.get())
@@ -979,13 +1021,32 @@ class KerfDsp(
             }
         }
 
-        // Advance 32-step melodic pattern sequencer
+        // Advance 32/64-step melodic pattern sequencer with Swing (0..128) & Music Thing Turing Machine (0..128)
         val rawPattern = patternRaw.get()
         val pIdx = if (rawPattern in cachedPatternSteps.indices) rawPattern else 0
-        if (pIdx != lastPatternRaw) {
+        val reseedGen = turingReseedAtom.get()
+        if (pIdx != lastPatternRaw || reseedGen != lastTuringReseed) {
             lastPatternRaw = pIdx
+            lastTuringReseed = reseedGen
             seqStepIndex = 0
             seqSampleAccum = 0.0
+            val steps = cachedPatternSteps[pIdx]
+            val len = min(steps.size, MAX_SEQUENCE_STEPS)
+            for (s in 0 until len) {
+                val n = steps[s].note ?: -1
+                val b = steps[s].bassNote ?: -1
+                turingNotes[s] = n
+                turingBass[s] = b
+                turingSnapNotes.set(s, n)
+                turingSnapBass.set(s, b)
+            }
+            for (s in len until MAX_SEQUENCE_STEPS) {
+                turingNotes[s] = -1
+                turingBass[s] = -1
+                turingSnapNotes.set(s, -1)
+                turingSnapBass.set(s, -1)
+            }
+            turingMutatedAtom.set(false)
         }
         if (seqRunning.get()) {
             val bpm = Float.fromBits(bpmBits.get()).toDouble()
@@ -993,30 +1054,94 @@ class KerfDsp(
             val samplesPerStep = (sampleRate * 60.0) / (max(40.0, bpm) * div)
             if (seqSampleAccum <= 0.0) {
                 val steps = cachedPatternSteps[pIdx]
-                val len = max(1, steps.size)
-                val step = seqStepIndex % len
+                val stepCount = max(1, min(steps.size, MAX_SEQUENCE_STEPS))
+                val step = seqStepIndex % stepCount
                 currentStepAtom.set(step)
                 val ev = steps[step]
-                if (ev.note != null) {
+
+                // Music Thing Modular Turing Machine: 0 = locked loop, 1..127 = bit-slip probability, 128 = pure random
+                val turingAmt = turingAmountAtom.get()
+                var mutated = turingMutatedAtom.get()
+                if (turingAmt > 0) {
+                    if (!mutated) {
+                        mutated = true
+                        turingMutatedAtom.set(true)
+                    }
+                    val u = turingAmt.toDouble() / 128.0
+                    val flipProb = if (turingAmt >= 128) 1.0 else (0.015 + u * u * 0.88)
+                    val rnd01 = (nextNoise() + 1.0) * 0.5
+                    val oldLsb = turingShiftReg and 1
+                    val shouldFlip = rnd01 < flipProb
+                    if (turingAmt >= 128) {
+                        val r16 = ((nextNoise() + 1.0) * 32767.5).toInt() and 0xFFFF
+                        turingShiftReg = if (r16 == 0) 0xACE1 else r16
+                    } else {
+                        val feedBit = if (shouldFlip) (oldLsb xor 1) else oldLsb
+                        turingShiftReg = ((turingShiftReg ushr 1) or (feedBit shl 15)) and 0xFFFF
+                    }
+                    if (shouldFlip) {
+                        val scalePool = cachedPatternScalePools[pIdx]
+                        val isRest = ((turingShiftReg ushr 8) and 0x07) == 0
+                        val dac = turingShiftReg and 0xFF
+                        val nextNote = if (isRest) -1 else scalePool[dac % scalePool.size]
+                        turingNotes[step] = nextNote
+                        turingSnapNotes.set(step, nextNote)
+
+                        if ((step and 3) == 0 && rnd01 < flipProb * 0.65) {
+                            val bassPool = cachedPatternBassPools[pIdx]
+                            val nextBass = if (((turingShiftReg ushr 11) and 0x03) == 0) {
+                                -1
+                            } else {
+                                bassPool[((turingShiftReg ushr 4) and 0xFF) % bassPool.size]
+                            }
+                            turingBass[step] = nextBass
+                            turingSnapBass.set(step, nextBass)
+                        }
+                    }
+                }
+
+                val playNote: Int? = if (mutated) {
+                    val n = turingNotes[step]
+                    if (n >= 0) n else null
+                } else {
+                    ev.note
+                }
+                val playBass: Int? = if (mutated) {
+                    val b = turingBass[step]
+                    if (b >= 0) b else null
+                } else {
+                    ev.bassNote
+                }
+
+                if (playNote != null) {
                     triggerMidiNote(
-                        midi = ev.note,
+                        midi = playNote,
                         velocity = ev.velocity.toDouble(),
                         morphBoost = if (ev.morph) 0.55 else 0.0,
                         cutActive = ev.cut,
                         heldByMidi = false,
                     )
                 }
-                if (ev.bassNote != null) {
+                if (playBass != null) {
                     triggerMidiNote(
-                        midi = ev.bassNote,
+                        midi = playBass,
                         velocity = ev.velocity.toDouble() * 0.78,
                         morphBoost = 0.0,
                         cutActive = false,
                         heldByMidi = false,
                     )
                 }
-                seqStepIndex = (step + 1) % len
-                seqSampleAccum += samplesPerStep
+
+                // Swing 0..128: stretches even steps & pulls odd steps while preserving exact average BPM
+                val swingFrac = (swingAtom.get().toDouble() / 128.0) * 0.42
+                val stepDur = if ((step and 1) == 0) {
+                    samplesPerStep * (1.0 + swingFrac)
+                } else {
+                    samplesPerStep * (1.0 - swingFrac)
+                }
+
+                seqStepIndex = (step + 1) % stepCount
+                seqSampleAccum += stepDur
             }
             seqSampleAccum -= 1.0
         }

@@ -176,14 +176,16 @@ class KerfSynthDspTest {
         val longHairTail = measureTailEnergy(KerfWaveFamily.HAIR, 0.95f)
         assertTrue("Hair long decay must sustain more energy than short decay", longHairTail > shortHairTail * 4.0)
 
-        // Verify MIDI CC map includes Decay (CC 72) and Plaits Engine (CC 27): 13 synth + 32 FX = 45 total
+        // Verify MIDI CC map includes Decay (CC 72), Plaits (CC 27), Swing (CC 28), Turing (CC 29): 15 synth + 32 FX = 47 total
         val synthTargets = KerfMidiTarget.entries.filter { !it.isFx }
         val fxTargets = KerfMidiTarget.entries.filter { it.isFx }
-        assertEquals(13, synthTargets.size)
+        assertEquals(15, synthTargets.size)
         assertEquals(32, fxTargets.size)
         assertEquals(72, KerfMidiTarget.DECAY.defaultCC)
         assertEquals(27, KerfMidiTarget.PLAITS_ENGINE.defaultCC)
-        assertEquals(45, KerfMidiTarget.entries.map { it.defaultCC }.toSet().size)
+        assertEquals(28, KerfMidiTarget.SWING.defaultCC)
+        assertEquals(29, KerfMidiTarget.TURING_MACHINE.defaultCC)
+        assertEquals(47, KerfMidiTarget.entries.map { it.defaultCC }.toSet().size)
 
         // All 8 FX enabled in forward and reversed order + polyphonic MIDI chord & pitch bend
         val allEnabled = KerfFXType.entries.map { fx ->
@@ -294,5 +296,109 @@ class KerfSynthDspTest {
             for (fx in KerfFXType.entries) dsp.fxChain.setEnabled(fx, true)
         }
         assertTrue("Stacked 8-FX peak exceeded limiter ceiling: $stackedPeak", stackedPeak <= 0.98)
+    }
+
+    @Test
+    fun sequencerSwing0To128AndTuringMachineLockAndRandomWorkAccurately() {
+        fun measureStepDurations(swing: Int): Pair<Int, Int> {
+            val dsp = KerfDsp(BrownBandCurve.SAMPLE_RATE)
+            dsp.setPattern(KerfPatternPreset.BACH_C_MINOR_FUGUE)
+            dsp.setBpm(120f)
+            dsp.setSwing(swing)
+            dsp.setSequencerRunning(true)
+
+            val transitions = mutableListOf<Pair<Int, Int>>()
+            var prev = -1
+            for (frame in 0 until 60_000) {
+                dsp.renderFrame()
+                assertTrue(dsp.lastLeft.isFinite() && dsp.lastRight.isFinite())
+                val cur = dsp.currentPlayingStep
+                if (cur != prev) {
+                    transitions.add(cur to frame)
+                    prev = cur
+                    if (transitions.size >= 6) break
+                }
+            }
+            assertTrue("Expected >= 5 step transitions", transitions.size >= 5)
+            val evenDur = transitions[1].second - transitions[0].second
+            val oddDur = transitions[2].second - transitions[1].second
+            return evenDur to oddDur
+        }
+
+        val (straightEven, straightOdd) = measureStepDurations(0)
+        val (swungEven, swungOdd) = measureStepDurations(128)
+        val straightRatio = straightEven.toDouble() / straightOdd.toDouble()
+        val swungRatio = swungEven.toDouble() / swungOdd.toDouble()
+        assertEquals("Swing 0 must keep equal step lengths", 1.0, straightRatio, 0.01)
+        assertEquals("Swing 128 ratio should be 1.42/0.58", 1.42 / 0.58, swungRatio, 0.04)
+        assertTrue("Swing must preserve average BPM", abs((straightEven + straightOdd) - (swungEven + swungOdd)) <= 2)
+
+        // Turing Machine: 0 = locked loop, 128 = pure in-key randomness, reset restores clean pattern
+        val dsp = KerfDsp(BrownBandCurve.SAMPLE_RATE)
+        val preset = KerfPatternPreset.BACH_C_MINOR_FUGUE
+        val stepCount = preset.melodySteps.size
+        dsp.setPattern(preset)
+        dsp.setBpm(180f)
+        dsp.setSequencerRunning(true)
+
+        fun runFullLoop(): List<Pair<Int?, Int?>> {
+            var visited = 0
+            var prev = dsp.currentPlayingStep
+            for (f in 0 until 220_000) {
+                dsp.renderFrame()
+                val cur = dsp.currentPlayingStep
+                if (cur != prev) {
+                    prev = cur
+                    visited++
+                    if (visited >= stepCount) break
+                }
+            }
+            return dsp.snapshotTuringSteps(stepCount)
+        }
+
+        dsp.setTuringAmount(0)
+        val cleanSnap = runFullLoop()
+        assertTrue("Turing 0 before mutation must not mutate", !dsp.isTuringSequenceMutated)
+        for (i in 0 until stepCount) {
+            assertEquals("Clean step $i mismatch", preset.melodySteps[i].note, cleanSnap[i].first)
+        }
+
+        dsp.setTuringAmount(128)
+        val randLoop1 = runFullLoop()
+        assertTrue("Turing 128 must mark sequence mutated", dsp.isTuringSequenceMutated)
+        val randLoop2 = runFullLoop()
+        val diffClean = (0 until stepCount).count { randLoop1[it].first != cleanSnap[it].first }
+        val diffLoops = (0 until stepCount).count { randLoop1[it].first != randLoop2[it].first }
+        assertTrue("Turing 128 should mutate most notes vs clean (got $diffClean)", diffClean >= stepCount / 2)
+        assertTrue("Turing 128 should produce fresh notes each loop (got $diffLoops)", diffLoops >= stepCount / 2)
+
+        val allowedPCs = preset.pitchClasses
+        for ((i, step) in randLoop2.withIndex()) {
+            val note = step.first
+            if (note != null) {
+                assertTrue("Turing note $note at step $i out of key", allowedPCs.contains(((note % 12) + 12) % 12))
+            }
+        }
+
+        // Dial back to 0 -> locks the mutated melody identically across consecutive loops
+        dsp.setTuringAmount(0)
+        val lockedBefore = dsp.snapshotTuringSteps(stepCount)
+        val lockedAfter1 = runFullLoop()
+        val lockedAfter2 = runFullLoop()
+        assertTrue("Locked loop must remain flagged as mutated", dsp.isTuringSequenceMutated)
+        for (i in 0 until stepCount) {
+            assertEquals("Locked note drifted cycle 1 at step $i", lockedBefore[i].first, lockedAfter1[i].first)
+            assertEquals("Locked note drifted cycle 2 at step $i", lockedAfter1[i].first, lockedAfter2[i].first)
+            assertEquals("Locked bass drifted at step $i", lockedBefore[i].second, lockedAfter2[i].second)
+        }
+
+        // Reset restores clean pattern
+        dsp.resetTuringToPattern()
+        dsp.renderFrame()
+        assertTrue("resetTuringToPattern must clear mutated flag", !dsp.isTuringSequenceMutated)
+        val restored = dsp.snapshotTuringSteps(stepCount)
+        for (i in 0 until stepCount) {
+            assertEquals("Restored step $i mismatch", preset.melodySteps[i].note, restored[i].first)
+        }
     }
 }

@@ -453,11 +453,12 @@ struct KerfSynthView: View {
             }
             .frame(height: barH)
 
-            // 32-step melodic + counterpoint/bass LCD piano roll
+            // 32/64-step melodic + counterpoint/bass LCD piano roll (live Turing Machine steps when mutated)
             KerfMelodyRollView(
                 pattern: engine.kerfPattern,
                 activeStep: engine.isPlaying && engine.kerfSequencerRunning ? engine.kerfCurrentStep : -1,
-                scale: scale
+                scale: scale,
+                overrideSteps: engine.kerfTuringDisplaySteps
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
@@ -619,7 +620,10 @@ struct KerfSynthView: View {
     }
 
     private var lcdUnitLabel: String? {
-        engine.kerfStatusFlash == nil ? "BPM" : nil
+        if engine.kerfStatusFlash != nil {
+            return engine.kerfStatusUnit
+        }
+        return "BPM"
     }
 
     private func controlModule(stacked: Bool) -> some View {
@@ -693,18 +697,30 @@ struct KerfSynthView: View {
     }
 
     private var seqKeycap: some View {
-        Button {
-            feedback.impactOccurred(intensity: 0.55)
-            engine.kerfSequencerRunning.toggle()
-        } label: {
-            Text("SEQ")
-                .font(BraunTypography.keycap(size: 9.2 * scale, weight: .bold))
-                .foregroundStyle(engine.kerfSequencerRunning ? BraunPalette.orange : BraunPalette.charcoal)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5.5 * scale, isActive: engine.kerfSequencerRunning))
-        .accessibilityLabel("Step sequencer")
-        .accessibilityValue(engine.kerfSequencerRunning ? "Running" : "Stopped")
+        KerfHoldScrubKeycap(
+            title: "SEQ",
+            isActive: engine.kerfSequencerRunning,
+            showBadgeDot: engine.kerfSwing > 0,
+            badgeColor: BraunPalette.amberLED,
+            value: engine.kerfSwing,
+            scale: scale,
+            accessibilityLabelText: "Step sequencer and swing",
+            accessibilityValueText: "\(engine.kerfSequencerRunning ? "Running" : "Stopped"), swing \(engine.kerfSwing)",
+            accessibilityHintText: "Tap to start or stop sequencer. Hold and drag up or down to set swing from 0 to 128.",
+            onTap: {
+                feedback.impactOccurred(intensity: 0.55)
+                engine.kerfSequencerRunning.toggle()
+            },
+            onScrubBegin: {
+                engine.setKerfSwing(engine.kerfSwing, holdLCD: true)
+            },
+            onScrubChange: { newValue in
+                engine.setKerfSwing(newValue, holdLCD: true)
+            },
+            onScrubEnd: { _ in
+                engine.finishKerfLCDHold()
+            }
+        )
     }
 
     private var scaleKeycap: some View {
@@ -723,17 +739,45 @@ struct KerfSynthView: View {
     }
 
     private var randomKeycap: some View {
-        Button {
-            heavyFeedback.impactOccurred(intensity: 0.65)
-            engine.randomizeKerfPatch()
-        } label: {
-            Text("RND")
-                .font(BraunTypography.keycap(size: 9.2 * scale, weight: .semibold))
-                .foregroundStyle(BraunPalette.charcoal)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5.5 * scale))
-        .accessibilityLabel("Randomize synth pattern and block")
+        let turingSummary: String = {
+            if engine.kerfTuringAmount == 0 {
+                return engine.kerfTuringLockedLoop ? "Turing locked" : "Locked"
+            } else if engine.kerfTuringAmount >= 128 {
+                return "Turing pure random 128"
+            } else {
+                return "Turing \(engine.kerfTuringAmount)"
+            }
+        }()
+
+        return KerfHoldScrubKeycap(
+            title: "RND",
+            isActive: engine.kerfTuringAmount > 0,
+            showBadgeDot: engine.kerfTuringAmount > 0 || engine.kerfTuringLockedLoop,
+            badgeColor: engine.kerfTuringAmount > 0 ? BraunPalette.amberLED : BraunPalette.orange.opacity(0.65),
+            value: engine.kerfTuringAmount,
+            scale: scale,
+            accessibilityLabelText: "Randomize melody and Turing Machine",
+            accessibilityValueText: turingSummary,
+            accessibilityHintText: "Tap to randomize melody without changing the synth engine. Hold and drag up or down for Turing Machine from 0 lock to 128 pure randomness.",
+            onTap: {
+                heavyFeedback.impactOccurred(intensity: 0.65)
+                engine.randomizeKerfPatch()
+            },
+            onScrubBegin: {
+                engine.setKerfTuringAmount(engine.kerfTuringAmount, holdLCD: true)
+            },
+            onScrubChange: { newValue in
+                engine.setKerfTuringAmount(newValue, holdLCD: true)
+            },
+            onScrubEnd: { didDrag in
+                if !didDrag {
+                    let toggled = engine.kerfTuringAmount == 0 ? 32 : 0
+                    engine.setKerfTuringAmount(toggled, holdLCD: false)
+                } else {
+                    engine.finishKerfLCDHold()
+                }
+            }
+        )
     }
 
     private var exitKeycap: some View {
@@ -1362,11 +1406,17 @@ private struct KerfMelodyRollView: View {
     let pattern: KerfPatternPreset
     let activeStep: Int
     let scale: CGFloat
+    var overrideSteps: [(note: Int?, bass: Int?)]? = nil
 
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let steps = pattern.melodySteps
+        let displaySteps: [(note: Int?, bass: Int?)] = {
+            if let custom = overrideSteps, !custom.isEmpty {
+                return custom
+            }
+            return pattern.melodySteps.map { ($0.note, $0.bassNote) }
+        }()
         let shape = RoundedRectangle(cornerRadius: 7 * scale, style: .continuous)
 
         ZStack {
@@ -1386,7 +1436,7 @@ private struct KerfMelodyRollView: View {
                 let padY = 8 * scale
                 let plotW = max(1, size.width - padX * 2)
                 let plotH = max(1, size.height - padY * 2)
-                let count = max(1, steps.count)
+                let count = max(1, displaySteps.count)
                 let colW = plotW / CGFloat(count)
 
                 let gridStride = count >= 64 ? 8 : 4
@@ -1411,17 +1461,17 @@ private struct KerfMelodyRollView: View {
                     )
                 }
 
-                let allNotes = steps.flatMap { [$0.note, $0.bassNote].compactMap { $0 } }
+                let allNotes = displaySteps.flatMap { [$0.note, $0.bass].compactMap { $0 } }
                 let minMidi = CGFloat((allNotes.min() ?? 42) - 2)
                 let maxMidi = CGFloat((allNotes.max() ?? 78) + 2)
                 let span = max(12, maxMidi - minMidi)
 
-                for (idx, step) in steps.enumerated() {
+                for (idx, step) in displaySteps.enumerated() {
                     let isLit = idx == activeStep
                     let x = padX + CGFloat(idx) * colW + colW * 0.10
                     let w = max(1.8 * scale, colW * 0.78)
 
-                    if let bass = step.bassNote {
+                    if let bass = step.bass {
                         let norm = (CGFloat(bass) - minMidi) / span
                         let y = padY + (1.0 - norm) * plotH
                         let rect = CGRect(x: x, y: y - 2.2 * scale, width: w, height: 4.4 * scale)
@@ -1643,6 +1693,158 @@ private struct KerfPlaitsLCDCanvas: View {
         .accessibilityLabel("Plaits waveform display")
         .accessibilityValue(plaitsEngine.displayName)
         .accessibilityHint("Drag horizontally and vertically to modulate timbre and morph")
+    }
+}
+
+/// Tactile Braun keycap that acts as a standard tap button and also enters a 0...128 vertical
+/// scrub control when pressed & held (>= 220ms) or dragged vertically (>= 10pt).
+private struct KerfHoldScrubKeycap: View {
+    let title: String
+    let isActive: Bool
+    let showBadgeDot: Bool
+    let badgeColor: Color
+    let value: Int
+    let scale: CGFloat
+    let accessibilityLabelText: String
+    let accessibilityValueText: String
+    let accessibilityHintText: String
+    let onTap: () -> Void
+    let onScrubBegin: () -> Void
+    let onScrubChange: (Int) -> Void
+    let onScrubEnd: (Bool) -> Void
+
+    @State private var isPressed = false
+    @State private var isScrubbing = false
+    @State private var didDrag = false
+    @State private var startValue = 0
+    @State private var lastEmittedValue = 0
+    @State private var anchorY: CGFloat = 0
+    @State private var currentY: CGFloat = 0
+    @State private var holdTask: Task<Void, Never>? = nil
+    @State private var tickFeedback = UIImpactFeedbackGenerator(style: .light)
+    @State private var holdFeedback = UIImpactFeedbackGenerator(style: .medium)
+
+    var body: some View {
+        let highlighted = isActive || isScrubbing
+
+        ZStack(alignment: .topTrailing) {
+            Text(title)
+                .font(BraunTypography.keycap(size: 9.2 * scale, weight: highlighted ? .bold : .semibold))
+                .foregroundStyle(highlighted ? BraunPalette.orange : BraunPalette.charcoal)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if showBadgeDot {
+                Circle()
+                    .fill(badgeColor)
+                    .frame(width: 4.0 * scale, height: 4.0 * scale)
+                    .shadow(color: badgeColor.opacity(0.7), radius: 2.0 * scale)
+                    .padding(.top, 3.0 * scale)
+                    .padding(.trailing, 3.2 * scale)
+            }
+        }
+        .background(
+            BraunKeycapSurface(
+                cornerRadius: 5.5 * scale,
+                isPressed: isPressed,
+                isActive: highlighted
+            )
+        )
+        .offset(y: isPressed ? 1.1 : 0)
+        .animation(.easeOut(duration: 0.08), value: isPressed)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { gesture in
+                    currentY = gesture.location.y
+                    if !isPressed {
+                        isPressed = true
+                        isScrubbing = false
+                        didDrag = false
+                        startValue = value
+                        lastEmittedValue = value
+                        anchorY = gesture.startLocation.y
+                        holdTask?.cancel()
+                        holdTask = Task { @MainActor in
+                            try? await Task.sleep(nanoseconds: 220_000_000)
+                            guard !Task.isCancelled, isPressed, !isScrubbing else { return }
+                            isScrubbing = true
+                            anchorY = currentY
+                            startValue = value
+                            lastEmittedValue = value
+                            holdFeedback.impactOccurred(intensity: 0.72)
+                            onScrubBegin()
+                        }
+                    }
+
+                    if !isScrubbing && abs(gesture.translation.height) >= 10 {
+                        holdTask?.cancel()
+                        holdTask = nil
+                        isScrubbing = true
+                        didDrag = true
+                        anchorY = gesture.startLocation.y
+                        startValue = value
+                        lastEmittedValue = value
+                        holdFeedback.impactOccurred(intensity: 0.65)
+                        onScrubBegin()
+                    }
+
+                    if isScrubbing {
+                        let dy = -(gesture.location.y - anchorY)
+                        if abs(dy) >= 4 {
+                            didDrag = true
+                        }
+                        let nextVal = min(max(startValue + Int((dy / 1.2).rounded()), 0), 128)
+                        if nextVal != lastEmittedValue {
+                            let prev = lastEmittedValue
+                            lastEmittedValue = nextVal
+                            if nextVal == 0 || nextVal == 128 {
+                                holdFeedback.impactOccurred(intensity: 0.72)
+                            } else if nextVal / 4 != prev / 4 {
+                                tickFeedback.impactOccurred(intensity: 0.34)
+                            }
+                            onScrubChange(nextVal)
+                        }
+                    }
+                }
+                .onEnded { _ in
+                    holdTask?.cancel()
+                    holdTask = nil
+                    let wasScrubbing = isScrubbing
+                    let hadDrag = didDrag
+                    isPressed = false
+                    isScrubbing = false
+                    didDrag = false
+                    if wasScrubbing {
+                        onScrubEnd(hadDrag)
+                    } else {
+                        onTap()
+                    }
+                }
+        )
+        .onDisappear {
+            holdTask?.cancel()
+            holdTask = nil
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(accessibilityLabelText)
+        .accessibilityValue(accessibilityValueText)
+        .accessibilityHint(accessibilityHintText)
+        .accessibilityAction {
+            onTap()
+        }
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment:
+                onScrubChange(min(128, value + 8))
+                onScrubEnd(true)
+            case .decrement:
+                onScrubChange(max(0, value - 8))
+                onScrubEnd(true)
+            @unknown default:
+                break
+            }
+        }
     }
 }
 

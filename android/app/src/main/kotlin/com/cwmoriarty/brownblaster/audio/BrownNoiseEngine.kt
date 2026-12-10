@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -75,6 +76,11 @@ data class BrownBlasterUiState(
     val kerfFXSlots: List<KerfFXSlotState> = KerfFXSlotState.defaults(),
     val kerfCurrentStep: Int = 0,
     val kerfStatusFlash: String? = null,
+    val kerfStatusUnit: String? = null,
+    val kerfSwing: Int = 0, // 0..128
+    val kerfTuringAmount: Int = 0, // 0 (locked) .. 128 (pure randomness)
+    val kerfTuringLockedLoop: Boolean = false,
+    val kerfTuringDisplaySteps: List<Pair<Int?, Int?>>? = null,
     val kerfGestureLoopEnabled: Boolean = false,
     val kerfGestureTrail: List<KerfGesturePoint> = emptyList(),
     val kerfGestureCursor: Pair<Float, Float>? = null,
@@ -365,6 +371,8 @@ class BrownNoiseEngine(context: Context) {
         dsp.kerfDsp.setDrift(st.kerfDrift)
         dsp.kerfDsp.setDecay(st.kerfDecay)
         dsp.kerfDsp.setBpm(st.kerfBpm)
+        dsp.kerfDsp.setSwing(st.kerfSwing)
+        dsp.kerfDsp.setTuringAmount(st.kerfTuringAmount)
         dsp.kerfDsp.setPattern(st.kerfPattern)
         dsp.kerfDsp.setSequencerRunning(st.kerfSequencerRunning)
         dsp.kerfDsp.fxChain.syncSlots(st.kerfFXSlots)
@@ -393,6 +401,7 @@ class BrownNoiseEngine(context: Context) {
             it.copy(
                 isKerfMode = false,
                 kerfStatusFlash = null,
+                kerfStatusUnit = null,
                 kerfGestureCursor = null,
             )
         }
@@ -554,6 +563,7 @@ class BrownNoiseEngine(context: Context) {
 
     fun selectKerfPattern(pattern: KerfPatternPreset, applyDefaultTempo: Boolean = true) {
         dsp.kerfDsp.setPattern(pattern)
+        dsp.kerfDsp.resetTuringToPattern()
         if (applyDefaultTempo) {
             dsp.kerfDsp.setBpm(pattern.defaultBpm)
         }
@@ -565,9 +575,36 @@ class BrownNoiseEngine(context: Context) {
                 kerfPattern = pattern,
                 kerfBpm = if (applyDefaultTempo) pattern.defaultBpm else cur.kerfBpm,
                 kerfSequencerRunning = true,
+                kerfTuringLockedLoop = false,
+                kerfTuringDisplaySteps = null,
             )
         }
         flashKerfLcd(pattern.lcdCode)
+    }
+
+    fun setKerfSwing(value: Int, holdLcd: Boolean = false) {
+        val clamped = value.coerceIn(0, 128)
+        dsp.kerfDsp.setSwing(clamped)
+        _uiState.update { it.copy(kerfSwing = clamped) }
+        flashKerfLcd(String.format(Locale.US, "%3d", clamped), unit = "SWG", autoDismiss = !holdLcd)
+    }
+
+    fun setKerfTuringAmount(value: Int, holdLcd: Boolean = false) {
+        val clamped = value.coerceIn(0, 128)
+        dsp.kerfDsp.setTuringAmount(clamped)
+        _uiState.update { it.copy(kerfTuringAmount = clamped) }
+        val unit = when {
+            clamped == 0 -> "LCK"
+            clamped >= 128 -> "RND"
+            else -> "TRN"
+        }
+        flashKerfLcd(String.format(Locale.US, "%3d", clamped), unit = unit, autoDismiss = !holdLcd)
+    }
+
+    fun finishKerfLcdHold() {
+        val st = _uiState.value
+        val code = st.kerfStatusFlash ?: return
+        flashKerfLcd(code, unit = st.kerfStatusUnit, autoDismiss = true)
     }
 
     fun stepKerfPattern(delta: Int) {
@@ -699,6 +736,8 @@ class BrownNoiseEngine(context: Context) {
                 _uiState.update { it.copy(kerfWaveFamily = KerfWaveFamily.HAIR, kerfPlaitsEngine = targetEng) }
                 flashKerfLcd(targetEng.lcdCode)
             }
+            KerfMidiTarget.SWING -> setKerfSwing((value * 128f).roundToInt())
+            KerfMidiTarget.TURING_MACHINE -> setKerfTuringAmount((value * 128f).roundToInt())
 
             KerfMidiTarget.FX_DISTORTION_ON -> setKerfFXEnabled(KerfFXType.DISTORTION, value >= 0.5f)
             KerfMidiTarget.FX_DISTORTION_P1 -> setKerfFXParam(KerfFXType.DISTORTION, 0, value)
@@ -735,64 +774,23 @@ class BrownNoiseEngine(context: Context) {
         }
     }
 
+    /** Randomizes only the melody (never changes the active synth engine, wave family, block, or knobs). */
     fun randomizeKerfPatch() {
-        val all = KerfPatternPreset.entries
-        val pick = all[Random.nextInt(all.size)]
+        val current = _uiState.value.kerfPattern
+        val candidates = KerfPatternPreset.entries.filter { it != current }
+        val pool = if (candidates.isEmpty()) KerfPatternPreset.entries else candidates
+        val pick = pool[Random.nextInt(pool.size)]
         selectKerfPattern(pick, applyDefaultTempo = true)
-
-        if (_uiState.value.kerfWaveFamily == KerfWaveFamily.HAIR) {
-            val allEngines = KerfPlaitsEngine.entries
-            val eng = allEngines[Random.nextInt(allEngines.size)]
-            val s = 0.18f + Random.nextFloat() * 0.64f
-            val b = 0.20f + Random.nextFloat() * 0.62f
-            val d = 0.18f + Random.nextFloat() * 0.60f
-            val dec = 0.25f + Random.nextFloat() * 0.50f
-            dsp.kerfDsp.setPlaitsEngine(eng)
-            dsp.kerfDsp.setStrike(s)
-            dsp.kerfDsp.setBore(b)
-            dsp.kerfDsp.setDrift(d)
-            dsp.kerfDsp.setDecay(dec)
-            _uiState.update {
-                it.copy(
-                    kerfPlaitsEngine = eng,
-                    kerfStrike = s,
-                    kerfBore = b,
-                    kerfDrift = d,
-                    kerfDecay = dec,
-                )
-            }
-        } else {
-            val block = KerfBlockSculptor.defaultBlock()
-            val tools = listOf(
-                KerfSculptTool.CARVE,
-                KerfSculptTool.PULL,
-                KerfSculptTool.PINCH,
-                KerfSculptTool.TWIST,
-            )
-            repeat(4) {
-                val t = tools[Random.nextInt(tools.size)]
-                KerfBlockSculptor.apply(
-                    tool = t,
-                    u = 0.12f + Random.nextFloat() * 0.76f,
-                    v = -0.85f + Random.nextFloat() * 1.70f,
-                    deltaX = -1f + Random.nextFloat() * 2f,
-                    strength = 0.65f,
-                    block = block,
-                )
-            }
-            kerfBlockArray = block
-            dsp.kerfDsp.setBlock(block)
-            _uiState.update { it.copy(kerfBlock = block.toList()) }
-        }
         flashKerfLcd("rnd")
     }
 
-    fun flashKerfLcd(code: String) {
+    fun flashKerfLcd(code: String, unit: String? = null, autoDismiss: Boolean = true) {
         kerfFlashJob?.cancel()
-        _uiState.update { it.copy(kerfStatusFlash = code) }
+        _uiState.update { it.copy(kerfStatusFlash = code, kerfStatusUnit = unit) }
+        if (!autoDismiss) return
         kerfFlashJob = scope.launch {
             delay(900L)
-            _uiState.update { it.copy(kerfStatusFlash = null) }
+            _uiState.update { it.copy(kerfStatusFlash = null, kerfStatusUnit = null) }
         }
     }
 
@@ -803,6 +801,12 @@ class BrownNoiseEngine(context: Context) {
                 val st = _uiState.value
                 if (!st.isKerfMode) return@launch
                 val step = dsp.kerfDsp.currentPlayingStep
+                val mutated = dsp.kerfDsp.isTuringSequenceMutated
+                val turingSteps = if (mutated) {
+                    dsp.kerfDsp.snapshotTuringSteps(st.kerfPattern.melodySteps.size)
+                } else {
+                    null
+                }
                 var updatedBlockList: List<Float>? = null
                 var updatedCursor: Pair<Float, Float>? = null
 
@@ -824,10 +828,17 @@ class BrownNoiseEngine(context: Context) {
                     updatedCursor = pt.u to pt.v
                 }
 
-                if (st.kerfCurrentStep != step || updatedBlockList != null) {
+                if (
+                    st.kerfCurrentStep != step ||
+                    st.kerfTuringLockedLoop != mutated ||
+                    st.kerfTuringDisplaySteps != turingSteps ||
+                    updatedBlockList != null
+                ) {
                     _uiState.update { cur ->
                         cur.copy(
                             kerfCurrentStep = step,
+                            kerfTuringLockedLoop = mutated,
+                            kerfTuringDisplaySteps = turingSteps,
                             kerfBlock = updatedBlockList ?: cur.kerfBlock,
                             kerfGestureCursor = updatedCursor ?: cur.kerfGestureCursor,
                         )

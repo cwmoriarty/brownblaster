@@ -185,6 +185,42 @@ class BrownBlasterUiTest {
         composeRule.onNodeWithText("ASYM").assertIsDisplayed()
         composeRule.onNodeWithText("DECAY").assertIsDisplayed()
 
+        // Tap RND -> randomizes ONLY the melody, leaving 02 · WAVESHAPER synth engine untouched
+        val rndBtn = composeRule.onNodeWithContentDescription("Randomize melody and Turing Machine")
+        rndBtn.performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("02 · WAVESHAPER").assertIsDisplayed()
+
+        // Hold SEQ and scroll up -> enables Swing (0..128) with SWG readout on LCD while staying running
+        val seqBtn = composeRule.onNodeWithContentDescription("Step sequencer")
+        seqBtn.performTouchInput {
+            down(center)
+            advanceEventTime(260L)
+            moveBy(androidx.compose.ui.geometry.Offset(0f, -180f), delayMillis = 120L)
+            up()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("SWG").assertIsDisplayed()
+
+        // Hold RND and scroll up -> hits 128 pure randomness (RND); hold RND and scroll down -> locks at 0 (LCK)
+        rndBtn.performTouchInput {
+            down(center)
+            advanceEventTime(260L)
+            moveBy(androidx.compose.ui.geometry.Offset(0f, -450f), delayMillis = 120L)
+            up()
+        }
+        composeRule.waitForIdle()
+        rndBtn.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Turing pure random 128"))
+        composeRule.onNodeWithText("02 · WAVESHAPER").assertIsDisplayed()
+        rndBtn.performTouchInput {
+            down(center)
+            advanceEventTime(260L)
+            moveBy(androidx.compose.ui.geometry.Offset(0f, 450f), delayMillis = 120L)
+            up()
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("LCK").assertIsDisplayed()
+
         // Tap speaker grille -> verify 4 pattern categories (BACH, IDM·TEC, VGM, TV)
         val grille = composeRule.onNodeWithContentDescription("Speaker grille")
         grille.performClick()
@@ -194,6 +230,8 @@ class BrownBlasterUiTest {
         composeRule.onNodeWithText("VGM").assertIsDisplayed()
         composeRule.onNodeWithText("GAMES").assertDoesNotExist()
         composeRule.onNodeWithText("TV").assertIsDisplayed()
+        composeRule.onNodeWithText("BACH").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("BWV 847").assertIsDisplayed()
 
         // Switch to IDM·TEC -> verify Kraftwerk & Zombie Nation 64-step melodies
@@ -230,17 +268,17 @@ class BrownBlasterUiTest {
         composeRule.onNodeWithText("Done").performClick()
         composeRule.waitForIdle()
 
-        // Open Bluetooth MIDI sheet and verify 13 synth CC targets (including Decay & Plaits Engine)
+        // Open Bluetooth MIDI sheet and verify 15 synth CC targets (including Swing & Turing Machine)
         composeRule.onNodeWithContentDescription("Bluetooth MIDI").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Bluetooth MIDI").assertIsDisplayed()
-        composeRule.onNodeWithText("SYNTH (13)").assertIsDisplayed()
+        composeRule.onNodeWithText("SYNTH (15)").assertIsDisplayed()
         composeRule.onNodeWithText("Done").performClick()
         composeRule.waitForIdle()
 
-        // Cycle scale, randomize patch, select Mask wave family (restores STRIKE/BORE/DRIFT/DECAY)
+        // Cycle scale, randomize melody, select Mask wave family (restores STRIKE/BORE/DRIFT/DECAY)
         composeRule.onNodeWithContentDescription("Musical scale").performClick()
-        composeRule.onNodeWithContentDescription("Randomize synth pattern and block").performClick()
+        composeRule.onNodeWithContentDescription("Randomize melody and Turing Machine").performClick()
         composeRule.onNodeWithContentDescription("Mask wave family").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("STRIKE").assertIsDisplayed()
