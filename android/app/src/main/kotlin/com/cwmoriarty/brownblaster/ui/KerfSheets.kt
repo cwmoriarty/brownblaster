@@ -788,7 +788,7 @@ fun KerfBluetoothMidiSheetContent(
                     modifier = Modifier.weight(1f).height(30.dp),
                 ) {
                     Text(
-                        text = "SYNTH (11)",
+                        text = "SYNTH (12)",
                         style = TextStyle(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,

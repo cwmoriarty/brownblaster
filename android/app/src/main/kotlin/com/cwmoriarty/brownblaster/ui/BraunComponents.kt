@@ -444,6 +444,7 @@ private fun segmentMask(ch: Char): Int = when (ch) {
     'd' -> 0b1011110
     'E' -> 0b1111001
     'F' -> 0b1110001
+    'G' -> 0b0111101
     'H' -> 0b1110110
     'h' -> 0b1110100
     'I' -> 0b0000110
@@ -1307,7 +1308,10 @@ private fun smoothCurvePath(pts: List<Offset>): Path {
     return path
 }
 
-// MARK: - Tactile Rotary Volume Knob (No % readout)
+// MARK: - Tactile Rotary Knob (With Optional Power-On-Volume Dead-Zone Click)
+
+private const val POWER_OFF_THRESHOLD = 0.04f
+private const val POWER_ON_DEAD_ZONE = 0.11f
 
 @Composable
 fun BraunRotaryKnob(
@@ -1315,26 +1319,41 @@ fun BraunRotaryKnob(
     onVolumeChange: (Float) -> Unit,
     showScaleNumbers: Boolean = true,
     label: String = "Volume",
+    isPowerSwitch: Boolean = false,
+    isPoweredOn: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalBraunColors.current
     val haptic = LocalHapticFeedback.current
     val currentVolume by rememberUpdatedState(volume)
+    val currentPoweredOn by rememberUpdatedState(isPoweredOn)
     val currentOnVolumeChange by rememberUpdatedState(onVolumeChange)
+    var deadZoneCreep by remember { mutableFloatStateOf(0f) }
+
+    val displayedValue = if (isPowerSwitch) {
+        if (isPoweredOn) volume.coerceIn(POWER_OFF_THRESHOLD, 1f) else deadZoneCreep
+    } else {
+        volume.coerceIn(0f, 1f)
+    }
 
     BoxWithConstraints(
         modifier = modifier
             .semantics {
                 contentDescription = label
-                stateDescription = "${(volume * 100f).roundToInt()} percent"
+                stateDescription = if (isPowerSwitch && !isPoweredOn) {
+                    "Off"
+                } else {
+                    "${(displayedValue * 100f).roundToInt()} percent"
+                }
             },
         contentAlignment = Alignment.Center,
     ) {
         val density = LocalDensity.current
         val sideDp = min(maxWidth.value, maxHeight.value)
-        val renderNumbers = showScaleNumbers && sideDp >= 104f
-        val dialDiameterDp = sideDp * (if (renderNumbers) 0.61f else 0.70f)
-        val angleDeg = -135f + volume.coerceIn(0f, 1f) * 270f
+        val renderNumbers = showScaleNumbers && sideDp >= 100f
+        val dialDiameterDp = sideDp * (if (renderNumbers) 0.60f else 0.70f)
+        val angleDeg = -135f + displayedValue * 270f
+        val notchActive = !isPowerSwitch || isPoweredOn
 
         val sidePx = with(density) { sideDp.dp.toPx() }
         val dialDiameterPx = with(density) { dialDiameterDp.dp.toPx() }
@@ -1342,61 +1361,142 @@ fun BraunRotaryKnob(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(sidePx, dialDiameterPx) {
+                .pointerInput(sidePx, dialDiameterPx, isPowerSwitch) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val center = Offset(size.width * 0.5f, size.height * 0.5f)
-                        val startVolume = currentVolume
-                        var lastTickStep = (startVolume * 20f).roundToInt()
                         val dx0 = down.position.x - center.x
                         val dy0 = down.position.y - center.y
-                        val useCircular = hypot(dx0, dy0) >= dialDiameterPx * 0.24f
 
-                        fun handlePos(pos: Offset) {
-                            val updated = if (useCircular) {
-                                val dx = pos.x - center.x
-                                val dy = pos.y - center.y
-                                if (hypot(dx, dy) > 8f * density.density) {
-                                    val deg = (atan2(dx.toDouble(), -dy.toDouble()) * 180.0 / PI).toFloat()
-                                    if (abs(deg) > 150f) {
-                                        if (currentVolume < 0.5f) 0f else 1f
-                                    } else {
-                                        ((deg.coerceIn(-135f, 135f)) + 135f) / 270f
+                        if (isPowerSwitch) {
+                            var localPower = currentPoweredOn
+                            val startVal = if (localPower) {
+                                currentVolume.coerceIn(POWER_OFF_THRESHOLD, 1f)
+                            } else {
+                                0f
+                            }
+                            var virtualRaw = startVal
+                            var lastTickStep = (startVal * 20f).roundToInt()
+                            var preClickTicked = false
+                            val useCircular = hypot(dx0, dy0) >= dialDiameterPx * 0.34f
+                            var lastAngleDeg = (atan2(dx0.toDouble(), -dy0.toDouble()) * 180.0 / PI).toFloat()
+
+                            fun handlePowerPos(pos: Offset) {
+                                if (useCircular) {
+                                    val dx = pos.x - center.x
+                                    val dy = pos.y - center.y
+                                    if (hypot(dx, dy) > 8f * density.density) {
+                                        val deg = (atan2(dx.toDouble(), -dy.toDouble()) * 180.0 / PI).toFloat()
+                                        var delta = deg - lastAngleDeg
+                                        if (delta > 180f) delta -= 360f
+                                        if (delta < -180f) delta += 360f
+                                        lastAngleDeg = deg
+                                        virtualRaw = (virtualRaw + delta / 270f).coerceIn(0f, 1f)
                                     }
                                 } else {
-                                    currentVolume
+                                    val sensitivity = max(110f * density.density, sidePx * 0.90f)
+                                    val deltaY = -(pos.y - down.position.y)
+                                    val deltaX = (pos.x - down.position.x) * 0.45f
+                                    virtualRaw = (startVal + (deltaY + deltaX) / sensitivity).coerceIn(0f, 1f)
                                 }
-                            } else {
-                                val sensitivity = max(115f * density.density, sidePx * 0.9f)
-                                val deltaY = -(pos.y - down.position.y)
-                                val deltaX = (pos.x - down.position.x) * 0.35f
-                                (startVolume + (deltaY + deltaX) / sensitivity).coerceIn(0f, 1f)
-                            }
-                            currentOnVolumeChange(updated)
-                            val tickStep = (updated * 20f).roundToInt()
-                            if (tickStep != lastTickStep) {
-                                lastTickStep = tickStep
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                        }
 
-                        if (useCircular) {
-                            handlePos(down.position)
-                        }
-                        down.consume()
+                                if (!localPower) {
+                                    if (virtualRaw >= POWER_ON_DEAD_ZONE) {
+                                        localPower = true
+                                        deadZoneCreep = 0f
+                                        preClickTicked = false
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        val engaged = max(virtualRaw, POWER_ON_DEAD_ZONE)
+                                        lastTickStep = (engaged * 20f).roundToInt()
+                                        currentOnVolumeChange(engaged)
+                                    } else {
+                                        deadZoneCreep = virtualRaw * 0.36f
+                                        if (virtualRaw >= 0.055f && !preClickTicked) {
+                                            preClickTicked = true
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        } else if (virtualRaw < 0.03f) {
+                                            preClickTicked = false
+                                        }
+                                    }
+                                } else {
+                                    if (virtualRaw < POWER_OFF_THRESHOLD) {
+                                        localPower = false
+                                        deadZoneCreep = 0f
+                                        preClickTicked = false
+                                        lastTickStep = 0
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        currentOnVolumeChange(0f)
+                                    } else {
+                                        currentOnVolumeChange(virtualRaw)
+                                        val tickStep = (virtualRaw * 20f).roundToInt()
+                                        if (tickStep != lastTickStep) {
+                                            lastTickStep = tickStep
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                    }
+                                }
+                            }
 
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull() ?: break
-                            if (!change.pressed) break
-                            handlePos(change.position)
-                            change.consume()
+                            down.consume()
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) break
+                                handlePowerPos(change.position)
+                                change.consume()
+                            }
+                            deadZoneCreep = 0f
+                        } else {
+                            val startVolume = currentVolume
+                            var lastTickStep = (startVolume * 20f).roundToInt()
+                            val useCircular = hypot(dx0, dy0) >= dialDiameterPx * 0.24f
+
+                            fun handlePos(pos: Offset) {
+                                val updated = if (useCircular) {
+                                    val dx = pos.x - center.x
+                                    val dy = pos.y - center.y
+                                    if (hypot(dx, dy) > 8f * density.density) {
+                                        val deg = (atan2(dx.toDouble(), -dy.toDouble()) * 180.0 / PI).toFloat()
+                                        if (abs(deg) > 150f) {
+                                            if (currentVolume < 0.5f) 0f else 1f
+                                        } else {
+                                            ((deg.coerceIn(-135f, 135f)) + 135f) / 270f
+                                        }
+                                    } else {
+                                        currentVolume
+                                    }
+                                } else {
+                                    val sensitivity = max(115f * density.density, sidePx * 0.9f)
+                                    val deltaY = -(pos.y - down.position.y)
+                                    val deltaX = (pos.x - down.position.x) * 0.35f
+                                    (startVolume + (deltaY + deltaX) / sensitivity).coerceIn(0f, 1f)
+                                }
+                                currentOnVolumeChange(updated)
+                                val tickStep = (updated * 20f).roundToInt()
+                                if (tickStep != lastTickStep) {
+                                    lastTickStep = tickStep
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            }
+
+                            if (useCircular) {
+                                handlePos(down.position)
+                            }
+                            down.consume()
+
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull() ?: break
+                                if (!change.pressed) break
+                                handlePos(change.position)
+                                change.consume()
+                            }
                         }
                     }
                 },
             contentAlignment = Alignment.Center,
         ) {
-            // Radial precision scale ticks + optional 0-10 numbers
+            // Radial precision scale ticks + optional OFF / 1-10 numbers
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val c = Offset(size.width * 0.5f, size.height * 0.5f)
                 val s = min(size.width, size.height)
@@ -1404,13 +1504,12 @@ fun BraunRotaryKnob(
                 val innerMinorR = s * (if (renderNumbers) 0.352f else 0.420f)
                 val innerMajorR = s * (if (renderNumbers) 0.332f else 0.396f)
                 val totalTicks = 40
-                val activeThreshold = (volume.coerceIn(0f, 1f) * totalTicks).roundToInt()
+                val activeThreshold = (displayedValue * totalTicks).roundToInt()
                 val tickScale = max(0.85f, sideDp / 128f)
 
                 val textPaint = if (renderNumbers) {
                     android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                         textAlign = android.graphics.Paint.Align.CENTER
-                        textSize = max(7.5f, sideDp * 0.068f).sp.toPx()
                         typeface = android.graphics.Typeface.create(
                             android.graphics.Typeface.DEFAULT,
                             android.graphics.Typeface.BOLD,
@@ -1419,25 +1518,24 @@ fun BraunRotaryKnob(
                 } else {
                     null
                 }
-                val fontMetrics = textPaint?.fontMetrics
-                val textVerticalOffset = if (fontMetrics != null) {
-                    -(fontMetrics.ascent + fontMetrics.descent) * 0.5f
-                } else {
-                    0f
-                }
 
                 for (step in 0..totalTicks) {
+                    // Leave ticks 1..3 blank in power-switch mode to show the physical click dead zone
+                    if (isPowerSwitch && step in 1..3) continue
+
                     val deg = -135.0 + (step.toDouble() / totalTicks.toDouble()) * 270.0
                     val rad = (deg - 90.0) * PI / 180.0
                     val ux = cos(rad).toFloat()
                     val uy = sin(rad).toFloat()
                     val isMajor = step % 4 == 0
+                    val isClickDetent = isPowerSwitch && step == 4
                     val r0 = if (isMajor) innerMajorR else innerMinorR
-                    val isActive = step <= activeThreshold
-                    val color = if (isActive) {
-                        palette.charcoal.copy(alpha = if (isMajor) 0.90f else 0.62f)
-                    } else {
-                        palette.mutedLabel.copy(alpha = if (isMajor) 0.48f else 0.28f)
+                    val isActive = notchActive && step <= activeThreshold
+                    val color = when {
+                        isClickDetent && !isPoweredOn -> palette.orange.copy(alpha = 0.65f)
+                        isPowerSwitch && step == 0 && !isPoweredOn -> palette.charcoal.copy(alpha = 0.82f)
+                        isActive -> palette.charcoal.copy(alpha = if (isMajor) 0.90f else 0.62f)
+                        else -> palette.mutedLabel.copy(alpha = if (isMajor) 0.48f else 0.28f)
                     }
                     drawLine(
                         color = color,
@@ -1449,15 +1547,28 @@ fun BraunRotaryKnob(
 
                     if (renderNumbers && isMajor && textPaint != null) {
                         val digit = step / 4
-                        val labelR = s * 0.456f
+                        val isOffLabel = isPowerSwitch && digit == 0
+                        val labelR = s * (if (isOffLabel) 0.468f else 0.456f)
+                        textPaint.textSize = if (isOffLabel) {
+                            max(6.2f, sideDp * 0.052f).sp.toPx()
+                        } else {
+                            max(7.5f, sideDp * 0.068f).sp.toPx()
+                        }
+                        val fm = textPaint.fontMetrics
+                        val textVerticalOffset = -(fm.ascent + fm.descent) * 0.5f
                         val lx = c.x + ux * labelR
                         val ly = c.y + uy * labelR + textVerticalOffset
-                        textPaint.color = (if (isActive) {
-                            palette.charcoal.copy(alpha = 0.85f)
-                        } else {
-                            palette.mutedLabel.copy(alpha = 0.68f)
-                        }).toArgb()
-                        drawContext.canvas.nativeCanvas.drawText(digit.toString(), lx, ly, textPaint)
+                        textPaint.color = when {
+                            isOffLabel && !isPoweredOn -> palette.charcoal.copy(alpha = 0.88f)
+                            isActive -> palette.charcoal.copy(alpha = 0.85f)
+                            else -> palette.mutedLabel.copy(alpha = 0.68f)
+                        }.toArgb()
+                        drawContext.canvas.nativeCanvas.drawText(
+                            if (isOffLabel) "OFF" else digit.toString(),
+                            lx,
+                            ly,
+                            textPaint,
+                        )
                     }
                 }
             }
@@ -1533,14 +1644,14 @@ fun BraunRotaryKnob(
                         ),
                 )
 
-                // Crisp Braun-orange radial position notch
+                // Crisp Braun-orange radial position notch (dims softly when OFF)
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     rotate(degrees = angleDeg) {
                         val notchW = max(2.6.dp.toPx(), size.width * 0.044f)
                         val notchH = size.height * 0.25f
                         val centerY = size.height * 0.5f - size.height * 0.285f
                         drawRoundRect(
-                            color = palette.orange,
+                            color = if (notchActive) palette.orange else palette.orange.copy(alpha = 0.38f),
                             topLeft = Offset(size.width * 0.5f - notchW * 0.5f, centerY - notchH * 0.5f),
                             size = Size(notchW, notchH),
                             cornerRadius = CornerRadius(notchW * 0.5f, notchW * 0.5f),
@@ -1633,177 +1744,6 @@ fun BraunSpeakerGrille(
                     drawCircle(color = palette.grilleHighlight, radius = dotR, center = Offset(x, y + hiShift))
                     drawCircle(color = palette.grilleHole, radius = dotR, center = Offset(x, y))
                 }
-            }
-        }
-    }
-}
-
-// MARK: - Simplified Tactile Power Switch (No LED dot, No ON/OFF text)
-
-@Composable
-fun BraunPowerSwitch(
-    isOn: Boolean,
-    hasError: Boolean = false,
-    scale: Float = 1.0f,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val palette = LocalBraunColors.current
-    val haptic = LocalHapticFeedback.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val tileScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.975f else 1.0f,
-        animationSpec = tween(durationMillis = 80),
-        label = "powerTilePress",
-    )
-    val plungerScale by animateFloatAsState(
-        targetValue = if (isOn) 0.96f else 1.0f,
-        animationSpec = tween(durationMillis = 160),
-        label = "plungerScale",
-    )
-    val plungerOffsetY by animateFloatAsState(
-        targetValue = if (isOn) 1.0f * scale else -0.4f * scale,
-        animationSpec = tween(durationMillis = 160),
-        label = "plungerOffset",
-    )
-
-    val cornerRadius = (11f * scale).dp
-
-    BraunPanel(
-        cornerRadius = cornerRadius,
-        accentTint = if (isOn) palette.orange.copy(alpha = 0.08f) else Color.Transparent,
-        accentBorder = when {
-            isOn -> palette.orange.copy(alpha = 0.55f)
-            hasError -> palette.orange.copy(alpha = 0.75f)
-            else -> null
-        },
-        modifier = modifier
-            .scale(tileScale)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onClick()
-                },
-            )
-            .semantics {
-                contentDescription = "Power"
-                stateDescription = if (isOn) "On" else "Off"
-                role = Role.Switch
-            },
-    ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(vertical = (7f * scale).dp),
-        ) {
-            val labelH = 12f * scale
-            val avail = max(
-                28f,
-                min(maxWidth.value - 18f * scale, maxHeight.value - labelH - 4f * scale),
-            )
-            val wellSize = min(64f * scale, avail)
-            val buttonSize = wellSize * 0.82f
-
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy((4f * scale).dp),
-            ) {
-                Spacer(modifier = Modifier.weight(1f))
-
-                Box(
-                    modifier = Modifier.size(wellSize.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    // Deep recessed chamfered circular bezel well
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(CircleShape)
-                            .background(palette.wellRecess)
-                            .braunInnerShadow(
-                                color = palette.innerShadow,
-                                blurRadius = (3.4f * scale).dp,
-                                offsetX = (1.0f * scale).dp,
-                                offsetY = (2.2f * scale).dp,
-                                isCircle = true,
-                            )
-                            .border(
-                                width = 1.1.dp,
-                                brush = Brush.linearGradient(
-                                    listOf(Color.Black.copy(alpha = 0.24f), palette.wellRimLight),
-                                ),
-                                shape = CircleShape,
-                            ),
-                    )
-
-                    // Tactile circular plunger: matte charcoal (OFF) vs glowing orange (ON)
-                    Box(
-                        modifier = Modifier
-                            .size(buttonSize.dp)
-                            .offset { IntOffset(0, plungerOffsetY.dp.roundToPx()) }
-                            .scale(plungerScale)
-                            .braunDropShadow(
-                                color = if (isOn) palette.orange.copy(alpha = 0.62f) else palette.controlShadow,
-                                blurRadius = ((if (isOn) 8.5f else 5.0f) * scale).dp,
-                                offsetX = ((if (isOn) 0.5f else 1.5f) * scale).dp,
-                                offsetY = ((if (isOn) 1.5f else 4.2f) * scale).dp,
-                                isCircle = true,
-                            )
-                            .braunDropShadow(
-                                color = palette.controlContact.copy(alpha = if (isOn) 0.45f else 0.85f),
-                                blurRadius = ((if (isOn) 1.0f else 1.6f) * scale).dp,
-                                offsetX = 0.dp,
-                                offsetY = ((if (isOn) 0.7f else 1.6f) * scale).dp,
-                                isCircle = true,
-                            )
-                            .clip(CircleShape)
-                            .background(
-                                if (isOn) {
-                                    Brush.linearGradient(
-                                        listOf(palette.orangeBright, palette.orange, palette.orangeDeep),
-                                    )
-                                } else {
-                                    Brush.linearGradient(
-                                        listOf(palette.thumbCrown, palette.thumbMid, palette.thumbBottom),
-                                    )
-                                },
-                            )
-                            .border(
-                                width = 1.0.dp,
-                                brush = Brush.linearGradient(
-                                    listOf(
-                                        Color.White.copy(alpha = if (isOn) 0.36f else 0.22f),
-                                        Color.Black.copy(alpha = if (isOn) 0.22f else 0.45f),
-                                    ),
-                                ),
-                                shape = CircleShape,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        BraunPowerGlyph(
-                            color = if (isOn) Color.White else Color.White.copy(alpha = 0.45f),
-                            modifier = Modifier.size((buttonSize * 0.42f).dp),
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.weight(1f))
-
-                Text(
-                    text = if (hasError && !isOn) "RETRY" else "POWER",
-                    style = TextStyle(
-                        fontSize = (8.6f * scale).sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.8.sp,
-                        color = if (hasError && !isOn) palette.orange else palette.mutedLabel,
-                    ),
-                    maxLines = 1,
-                    modifier = Modifier.height(labelH.dp),
-                )
             }
         }
     }

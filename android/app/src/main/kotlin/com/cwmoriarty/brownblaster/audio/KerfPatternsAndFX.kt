@@ -1,5 +1,6 @@
 package com.cwmoriarty.brownblaster.audio
 
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicIntegerArray
 import kotlin.math.PI
 import kotlin.math.cos
@@ -11,7 +12,14 @@ import kotlin.math.sin
 import kotlin.math.tan
 import kotlin.math.tanh
 
-// MARK: - Sequencer Pattern Presets (Binary Matrix, Bach Fugues, Classic IDM)
+// MARK: - Sequencer Pattern Library (8 Bach Fugues + 5 Classic IDM + 20 Video Games + 12 TV Shows = 45)
+
+enum class KerfPatternCategory(val label: String) {
+    BACH("BACH"),
+    IDM("IDM"),
+    GAMES("GAMES"),
+    TV("TV"),
+}
 
 data class KerfMelodyStep(
     val note: Int?,
@@ -22,130 +30,442 @@ data class KerfMelodyStep(
 )
 
 enum class KerfPatternPreset(
+    val category: KerfPatternCategory,
     val displayName: String,
     val shortLabel: String,
-    val lcdCode: String,
     val defaultBpm: Float,
-    val stepsPerBeat: Double,
 ) {
-    BINARY_MATRIX("Binary Matrix", "MATRIX", "bIn", 112f, 2.0),
-    BACH_C_MINOR_FUGUE("Bach · C Min Fugue", "BWV 847", "bCH1", 94f, 4.0),
-    BACH_LITTLE_G_MINOR("Bach · Little G Min", "BWV 578", "bCH2", 102f, 4.0),
-    BACH_D_MINOR_TOCCATA("Bach · D Min Fugue", "BWV 565", "bCH3", 112f, 4.0),
-    BACH_INVENTION_13("Bach · Inv. 13 A Min", "BWV 784", "bCH4", 104f, 4.0),
-    APHEX_AVRIL("IDM · Avril 14th", "AVRIL", "Idn1", 78f, 4.0),
-    APHEX_XTAL("IDM · Xtal", "XTAL", "Idn2", 126f, 4.0),
-    APHEX_ALBERTO("IDM · Alberto", "ALBERTO", "Idn3", 94f, 4.0),
-    APHEX_FLIM("IDM · Flim", "FLIM", "Idn4", 136f, 4.0),
-    APHEX_HELIOSPHAN("IDM · Heliosphan", "HELIOS", "Idn5", 130f, 4.0);
+    // 8 Bach Fugues
+    BACH_C_MINOR_FUGUE(KerfPatternCategory.BACH, "Bach · C Min Fugue", "BWV 847", 94f),
+    BACH_LITTLE_G_MINOR(KerfPatternCategory.BACH, "Bach · Little G Min", "BWV 578", 102f),
+    BACH_D_MINOR_TOCCATA(KerfPatternCategory.BACH, "Bach · D Min Fugue", "BWV 565", 112f),
+    BACH_INVENTION_13(KerfPatternCategory.BACH, "Bach · Inv. 13 A Min", "BWV 784", 104f),
+    BACH_C_MAJOR_FUGUE(KerfPatternCategory.BACH, "Bach · C Maj BWV 846", "BWV 846", 86f),
+    BACH_G_MINOR_WTC(KerfPatternCategory.BACH, "Bach · G Min BWV 861", "BWV 861", 84f),
+    BACH_ART_OF_FUGUE(KerfPatternCategory.BACH, "Bach · Art of Fugue", "BWV 1080", 82f),
+    BACH_E_MINOR_FUGUE(KerfPatternCategory.BACH, "Bach · E Min BWV 855", "BWV 855", 108f),
+
+    // 5 Classic IDM (Aphex Twin)
+    APHEX_AVRIL(KerfPatternCategory.IDM, "IDM · Avril 14th", "AVRIL", 78f),
+    APHEX_XTAL(KerfPatternCategory.IDM, "IDM · Xtal", "XTAL", 126f),
+    APHEX_ALBERTO(KerfPatternCategory.IDM, "IDM · Alberto", "ALBERTO", 94f),
+    APHEX_FLIM(KerfPatternCategory.IDM, "IDM · Flim", "FLIM", 136f),
+    APHEX_HELIOSPHAN(KerfPatternCategory.IDM, "IDM · Heliosphan", "HELIOS", 130f),
+
+    // 20 Classic Video Game Melodies
+    GAME_MARIO_OVERWORLD(KerfPatternCategory.GAMES, "Mario · Overworld", "MARIO", 100f),
+    GAME_MARIO_UNDERGROUND(KerfPatternCategory.GAMES, "Mario · Underground", "UNDERGRD", 104f),
+    GAME_ZELDA_OVERWORLD(KerfPatternCategory.GAMES, "Zelda · Overworld", "ZELDA", 118f),
+    GAME_ZELDA_LOST_WOODS(KerfPatternCategory.GAMES, "Zelda · Lost Woods", "LOST WDS", 126f),
+    GAME_TETRIS(KerfPatternCategory.GAMES, "Tetris · Korobeiniki", "TETRIS", 132f),
+    GAME_PAC_MAN(KerfPatternCategory.GAMES, "Pac-Man · Theme", "PAC-MAN", 116f),
+    GAME_SONIC_GREEN_HILL(KerfPatternCategory.GAMES, "Sonic · Green Hill", "SONIC", 118f),
+    GAME_METROID_BRINSTAR(KerfPatternCategory.GAMES, "Metroid · Brinstar", "METROID", 110f),
+    GAME_CASTLEVANIA(KerfPatternCategory.GAMES, "Castlevania · Vampire", "VAMPIRE", 124f),
+    GAME_MEGA_MAN_WILY(KerfPatternCategory.GAMES, "Mega Man · Dr. Wily", "WILY", 134f),
+    GAME_FINAL_FANTASY(KerfPatternCategory.GAMES, "Final Fantasy · Prelude", "FF HARP", 106f),
+    GAME_CHRONO_TRIGGER(KerfPatternCategory.GAMES, "Chrono · Corridors", "CHRONO", 96f),
+    GAME_LAVENDER_TOWN(KerfPatternCategory.GAMES, "Pokemon · Lavender", "LAVENDER", 112f),
+    GAME_MINECRAFT_SWEDEN(KerfPatternCategory.GAMES, "Minecraft · Sweden", "SWEDEN", 74f),
+    GAME_MORTAL_KOMBAT(KerfPatternCategory.GAMES, "Mortal Kombat · Theme", "KOMBAT", 134f),
+    GAME_DOOM_E1M1(KerfPatternCategory.GAMES, "DOOM · E1M1 Gate", "DOOM", 138f),
+    GAME_GUILE_THEME(KerfPatternCategory.GAMES, "Street Fighter · Guile", "GUILE", 116f),
+    GAME_HALO_CHANT(KerfPatternCategory.GAMES, "Halo · Main Theme", "HALO", 86f),
+    GAME_MEGALOVANIA(KerfPatternCategory.GAMES, "Undertale · Megalovania", "MEGALO", 120f),
+    GAME_KIRBY_GREENS(KerfPatternCategory.GAMES, "Kirby · Green Greens", "KIRBY", 124f),
+
+    // 12 Classic TV Show Melodies
+    TV_TWIN_PEAKS(KerfPatternCategory.TV, "Twin Peaks · Main", "TWIN PKS", 88f),
+    TV_STRANGER_THINGS(KerfPatternCategory.TV, "Stranger Things", "STRANGER", 84f),
+    TV_X_FILES(KerfPatternCategory.TV, "The X-Files", "X-FILES", 118f),
+    TV_DOCTOR_WHO(KerfPatternCategory.TV, "Doctor Who", "DR WHO", 124f),
+    TV_SIMPSONS(KerfPatternCategory.TV, "The Simpsons", "SIMPSONS", 128f),
+    TV_SEINFELD(KerfPatternCategory.TV, "Seinfeld · Bass", "SEINFELD", 112f),
+    TV_GAME_OF_THRONES(KerfPatternCategory.TV, "Game of Thrones", "THRONES", 126f),
+    TV_SUCCESSION(KerfPatternCategory.TV, "Succession · Main", "SUCCESSN", 92f),
+    TV_PINK_PANTHER(KerfPatternCategory.TV, "Pink Panther", "PANTHER", 110f),
+    TV_MISSION_IMPOSSIBLE(KerfPatternCategory.TV, "Mission Impossible", "MISSION", 132f),
+    TV_KNIGHT_RIDER(KerfPatternCategory.TV, "Knight Rider", "KNIGHT", 116f),
+    TV_THE_OFFICE(KerfPatternCategory.TV, "The Office", "OFFICE", 120f);
+
+    val stepsPerBeat: Double = 4.0
+
+    val lcdCode: String
+        get() = when (category) {
+            KerfPatternCategory.BACH -> "bCH${ordinal + 1}"
+            KerfPatternCategory.IDM -> "Idn${ordinal - 7}"
+            KerfPatternCategory.GAMES -> String.format(Locale.US, "G-%02d", ordinal - 12)
+            KerfPatternCategory.TV -> String.format(Locale.US, "t-%02d", ordinal - 32)
+        }
+
+    val pitchClasses: Set<Int> by lazy {
+        buildSet {
+            for (step in melodySteps) {
+                step.note?.let { add(((it % 12) + 12) % 12) }
+                step.bassNote?.let { add(((it % 12) + 12) % 12) }
+            }
+        }
+    }
 
     val melodySteps: List<KerfMelodyStep> by lazy {
         when (this) {
-            BINARY_MATRIX -> emptyList()
-
-            BACH_C_MINOR_FUGUE -> listOf(
-                KerfMelodyStep(72, 48, 0.96f), KerfMelodyStep(71, null, 0.78f), KerfMelodyStep(72, null, 0.88f), KerfMelodyStep(67, null, 0.82f),
-                KerfMelodyStep(68, null, 0.92f), KerfMelodyStep(72, null, 0.86f), KerfMelodyStep(71, null, 0.78f), KerfMelodyStep(72, null, 0.88f),
-                KerfMelodyStep(74, 55, 0.95f), KerfMelodyStep(67, null, 0.80f), KerfMelodyStep(72, null, 0.88f), KerfMelodyStep(71, null, 0.78f),
-                KerfMelodyStep(72, null, 0.90f), KerfMelodyStep(74, null, 0.86f), KerfMelodyStep(65, 53, 0.90f), KerfMelodyStep(67, null, 0.82f),
-                KerfMelodyStep(68, 56, 0.94f), KerfMelodyStep(67, null, 0.82f), KerfMelodyStep(65, null, 0.84f), KerfMelodyStep(63, null, 0.88f),
-                KerfMelodyStep(65, 53, 0.90f), KerfMelodyStep(63, null, 0.80f), KerfMelodyStep(62, null, 0.84f), KerfMelodyStep(60, null, 0.88f),
-                KerfMelodyStep(62, 55, 0.94f), KerfMelodyStep(60, null, 0.82f), KerfMelodyStep(59, null, 0.86f), KerfMelodyStep(60, null, 0.90f),
-                KerfMelodyStep(62, null, 0.86f), KerfMelodyStep(55, 43, 0.92f), KerfMelodyStep(60, 48, 0.95f), KerfMelodyStep(63, null, 0.82f),
+            // 8 Bach Fugues
+            BACH_C_MINOR_FUGUE -> makeSteps(
+                listOf(72, 71, 72, 67, 68, 72, 71, 72, 74, 67, 72, 71, 72, 74, 65, 67,
+                    68, 67, 65, 63, 65, 63, 62, 60, 62, 60, 59, 60, 62, 55, 60, 63),
+                listOf(48, null, null, null, null, null, null, null, 55, null, null, null, null, null, 53, null,
+                    56, null, null, null, 53, null, null, null, 55, null, null, null, null, 43, 48, null),
             )
 
-            BACH_LITTLE_G_MINOR -> listOf(
-                KerfMelodyStep(67, 43, 0.98f), KerfMelodyStep(null), KerfMelodyStep(74, null, 0.94f), KerfMelodyStep(null),
-                KerfMelodyStep(70, 46, 0.96f), KerfMelodyStep(null), KerfMelodyStep(69, null, 0.84f), KerfMelodyStep(67, null, 0.84f),
-                KerfMelodyStep(70, 50, 0.92f), KerfMelodyStep(69, null, 0.82f), KerfMelodyStep(67, null, 0.84f), KerfMelodyStep(66, null, 0.86f),
-                KerfMelodyStep(69, 50, 0.95f), KerfMelodyStep(null), KerfMelodyStep(62, 38, 0.92f), KerfMelodyStep(null),
-                KerfMelodyStep(67, 43, 0.90f), KerfMelodyStep(62, null, 0.76f), KerfMelodyStep(69, null, 0.88f), KerfMelodyStep(62, null, 0.76f),
-                KerfMelodyStep(70, 46, 0.92f), KerfMelodyStep(69, null, 0.80f), KerfMelodyStep(67, null, 0.82f), KerfMelodyStep(69, null, 0.84f),
-                KerfMelodyStep(62, 50, 0.88f), KerfMelodyStep(67, null, 0.86f), KerfMelodyStep(62, null, 0.76f), KerfMelodyStep(69, null, 0.90f),
-                KerfMelodyStep(62, null, 0.76f), KerfMelodyStep(70, 43, 0.94f), KerfMelodyStep(69, null, 0.84f), KerfMelodyStep(67, null, 0.90f),
+            BACH_LITTLE_G_MINOR -> makeSteps(
+                listOf(67, null, 74, null, 70, null, 69, 67, 70, 69, 67, 66, 69, null, 62, null,
+                    67, 62, 69, 62, 70, 69, 67, 69, 62, 67, 62, 69, 62, 70, 69, 67),
+                listOf(43, null, null, null, 46, null, null, null, 50, null, null, null, 50, null, 38, null,
+                    43, null, null, null, 46, null, null, null, 50, null, null, null, null, 43, null, null),
             )
 
-            BACH_D_MINOR_TOCCATA -> listOf(
-                KerfMelodyStep(69, 38, 0.98f), KerfMelodyStep(67, null, 0.84f), KerfMelodyStep(69, null, 0.96f), KerfMelodyStep(null),
-                KerfMelodyStep(null), KerfMelodyStep(null), KerfMelodyStep(67, null, 0.88f), KerfMelodyStep(65, null, 0.86f),
-                KerfMelodyStep(64, 45, 0.88f), KerfMelodyStep(62, null, 0.86f), KerfMelodyStep(61, null, 0.92f), KerfMelodyStep(null),
-                KerfMelodyStep(62, 38, 0.98f), KerfMelodyStep(null), KerfMelodyStep(null), KerfMelodyStep(null),
-                KerfMelodyStep(69, 50, 0.92f), KerfMelodyStep(67, null, 0.78f), KerfMelodyStep(69, null, 0.90f), KerfMelodyStep(65, null, 0.80f),
-                KerfMelodyStep(69, 45, 0.92f), KerfMelodyStep(64, null, 0.78f), KerfMelodyStep(69, null, 0.90f), KerfMelodyStep(62, null, 0.82f),
-                KerfMelodyStep(69, 45, 0.92f), KerfMelodyStep(61, null, 0.80f), KerfMelodyStep(69, null, 0.90f), KerfMelodyStep(62, null, 0.84f),
-                KerfMelodyStep(69, 50, 0.92f), KerfMelodyStep(64, null, 0.82f), KerfMelodyStep(65, null, 0.88f), KerfMelodyStep(67, null, 0.90f),
+            BACH_D_MINOR_TOCCATA -> makeSteps(
+                listOf(69, 67, 69, null, null, null, 67, 65, 64, 62, 61, null, 62, null, null, null,
+                    69, 67, 69, 65, 69, 64, 69, 62, 69, 61, 69, 62, 69, 64, 65, 67),
+                listOf(38, null, null, null, null, null, null, null, 45, null, null, null, 38, null, null, null,
+                    50, null, null, null, 45, null, null, null, 45, null, null, null, 50, null, null, null),
             )
 
-            BACH_INVENTION_13 -> listOf(
-                KerfMelodyStep(null, 45, 0.88f), KerfMelodyStep(64, null, 0.84f), KerfMelodyStep(69, null, 0.90f), KerfMelodyStep(72, null, 0.94f),
-                KerfMelodyStep(71, 44, 0.92f), KerfMelodyStep(64, null, 0.80f), KerfMelodyStep(71, null, 0.88f), KerfMelodyStep(74, null, 0.94f),
-                KerfMelodyStep(72, 45, 0.94f), KerfMelodyStep(76, null, 0.92f), KerfMelodyStep(68, 52, 0.90f), KerfMelodyStep(76, null, 0.88f),
-                KerfMelodyStep(69, 57, 0.95f), KerfMelodyStep(64, null, 0.80f), KerfMelodyStep(60, null, 0.82f), KerfMelodyStep(64, null, 0.84f),
-                KerfMelodyStep(65, 50, 0.94f), KerfMelodyStep(69, null, 0.86f), KerfMelodyStep(74, null, 0.92f), KerfMelodyStep(77, null, 0.96f),
-                KerfMelodyStep(76, 52, 0.92f), KerfMelodyStep(74, null, 0.86f), KerfMelodyStep(72, null, 0.88f), KerfMelodyStep(71, null, 0.84f),
-                KerfMelodyStep(72, 45, 0.94f), KerfMelodyStep(69, null, 0.86f), KerfMelodyStep(68, 40, 0.90f), KerfMelodyStep(71, null, 0.88f),
-                KerfMelodyStep(69, 45, 0.96f), KerfMelodyStep(64, null, 0.82f), KerfMelodyStep(60, null, 0.80f), KerfMelodyStep(57, null, 0.86f),
+            BACH_INVENTION_13 -> makeSteps(
+                listOf(null, 64, 69, 72, 71, 64, 71, 74, 72, 76, 68, 76, 69, 64, 60, 64,
+                    65, 69, 74, 77, 76, 74, 72, 71, 72, 69, 68, 71, 69, 64, 60, 57),
+                listOf(45, null, null, null, 44, null, null, null, 45, null, 52, null, 57, null, null, null,
+                    50, null, null, null, 52, null, null, null, 45, null, 40, null, 45, null, null, null),
             )
 
-            APHEX_AVRIL -> listOf(
-                KerfMelodyStep(68, 44, 0.84f), KerfMelodyStep(null), KerfMelodyStep(75, 51, 0.90f), KerfMelodyStep(null),
-                KerfMelodyStep(72, 56, 0.86f), KerfMelodyStep(null), KerfMelodyStep(70, null, 0.78f), KerfMelodyStep(68, null, 0.76f),
-                KerfMelodyStep(65, 41, 0.86f), KerfMelodyStep(null), KerfMelodyStep(72, 48, 0.88f), KerfMelodyStep(null),
-                KerfMelodyStep(68, 53, 0.84f), KerfMelodyStep(null), KerfMelodyStep(null), KerfMelodyStep(null),
-                KerfMelodyStep(61, 37, 0.82f), KerfMelodyStep(null), KerfMelodyStep(68, 44, 0.88f), KerfMelodyStep(null),
-                KerfMelodyStep(65, 49, 0.84f), KerfMelodyStep(null), KerfMelodyStep(63, null, 0.76f), KerfMelodyStep(61, null, 0.74f),
-                KerfMelodyStep(63, 39, 0.86f), KerfMelodyStep(null), KerfMelodyStep(70, 46, 0.90f), KerfMelodyStep(null),
-                KerfMelodyStep(67, 51, 0.84f), KerfMelodyStep(null), KerfMelodyStep(63, null, 0.78f), KerfMelodyStep(null),
+            BACH_C_MAJOR_FUGUE -> makeSteps(
+                listOf(null, 60, 62, 64, 65, null, 67, 65, 64, 69, 62, 67, null, 65, 64, 62,
+                    64, 67, 69, 71, 72, null, 74, 72, 71, 69, 67, 65, 64, 62, 60, null),
+                listOf(48, null, null, null, 53, null, 48, null, 52, null, 50, 43, null, null, 48, null,
+                    55, null, null, null, 48, null, 50, null, 43, null, 48, null, 52, 55, 48, null),
             )
 
-            APHEX_XTAL -> listOf(
-                KerfMelodyStep(73, 42, 0.92f, morph = true), KerfMelodyStep(null), KerfMelodyStep(null, 54, 0.74f), KerfMelodyStep(69, null, 0.84f),
-                KerfMelodyStep(null), KerfMelodyStep(71, null, 0.86f), KerfMelodyStep(null, 42, 0.76f), KerfMelodyStep(66, null, 0.88f),
-                KerfMelodyStep(null, 38, 0.80f), KerfMelodyStep(null), KerfMelodyStep(69, 50, 0.88f), KerfMelodyStep(null),
-                KerfMelodyStep(71, null, 0.90f, morph = true), KerfMelodyStep(null), KerfMelodyStep(73, 40, 0.92f), KerfMelodyStep(null),
-                KerfMelodyStep(76, 45, 0.96f, morph = true), KerfMelodyStep(null), KerfMelodyStep(null, 57, 0.75f), KerfMelodyStep(73, null, 0.86f),
-                KerfMelodyStep(null), KerfMelodyStep(71, null, 0.84f), KerfMelodyStep(null, 40, 0.76f), KerfMelodyStep(69, null, 0.86f),
-                KerfMelodyStep(null, 42, 0.80f), KerfMelodyStep(null), KerfMelodyStep(66, 49, 0.88f), KerfMelodyStep(null),
-                KerfMelodyStep(64, 54, 0.82f), KerfMelodyStep(null), KerfMelodyStep(66, null, 0.88f), KerfMelodyStep(null),
+            BACH_G_MINOR_WTC -> makeSteps(
+                listOf(null, 62, 63, 62, 67, null, 66, 67, 69, 67, 66, 67, 62, null, 70, 69,
+                    67, 65, 63, 62, 63, 65, 67, 69, 70, null, 69, 67, 66, 69, 67, null),
+                listOf(43, null, null, null, 46, null, 50, null, 43, null, 50, null, 46, null, 43, null,
+                    48, null, 50, null, 51, null, 48, null, 46, null, 50, null, 38, null, 43, null),
             )
 
-            APHEX_ALBERTO -> listOf(
-                KerfMelodyStep(72, 41, 0.94f), KerfMelodyStep(null), KerfMelodyStep(null), KerfMelodyStep(68, 41, 0.86f),
-                KerfMelodyStep(null), KerfMelodyStep(null, 48, 0.78f), KerfMelodyStep(67, null, 0.88f, morph = true), KerfMelodyStep(null),
-                KerfMelodyStep(65, 37, 0.90f), KerfMelodyStep(null), KerfMelodyStep(68, null, 0.84f), KerfMelodyStep(null, 37, 0.76f),
-                KerfMelodyStep(67, null, 0.86f), KerfMelodyStep(null, 44, 0.78f), KerfMelodyStep(null), KerfMelodyStep(null),
-                KerfMelodyStep(70, 39, 0.94f), KerfMelodyStep(null), KerfMelodyStep(null), KerfMelodyStep(67, 39, 0.86f),
-                KerfMelodyStep(null), KerfMelodyStep(null, 46, 0.78f), KerfMelodyStep(65, null, 0.88f, morph = true), KerfMelodyStep(null),
-                KerfMelodyStep(63, 41, 0.90f), KerfMelodyStep(null), KerfMelodyStep(67, 48, 0.84f), KerfMelodyStep(null),
-                KerfMelodyStep(65, 41, 0.88f, cut = true), KerfMelodyStep(null), KerfMelodyStep(null), KerfMelodyStep(null),
+            BACH_ART_OF_FUGUE -> makeSteps(
+                listOf(62, null, 69, null, 65, null, 62, null, 61, null, 62, 64, 65, null, 64, 62,
+                    69, null, 74, null, 72, null, 70, 69, 67, 65, 64, 62, 61, 64, 62, null),
+                listOf(38, null, null, null, 45, null, null, null, 45, null, null, null, 50, null, 48, null,
+                    45, null, 50, null, 48, null, 46, null, 43, null, 45, null, 33, null, 38, null),
             )
 
-            APHEX_FLIM -> listOf(
-                KerfMelodyStep(67, 51, 0.90f), KerfMelodyStep(70, null, 0.82f), KerfMelodyStep(75, null, 0.88f), KerfMelodyStep(77, null, 0.84f),
-                KerfMelodyStep(79, null, 0.94f, morph = true), KerfMelodyStep(null), KerfMelodyStep(77, null, 0.82f), KerfMelodyStep(75, null, 0.84f),
-                KerfMelodyStep(74, 46, 0.90f), KerfMelodyStep(70, null, 0.80f), KerfMelodyStep(65, null, 0.78f), KerfMelodyStep(70, null, 0.82f),
-                KerfMelodyStep(74, null, 0.90f), KerfMelodyStep(null), KerfMelodyStep(72, null, 0.84f), KerfMelodyStep(70, null, 0.82f),
-                KerfMelodyStep(72, 48, 0.92f), KerfMelodyStep(67, null, 0.80f), KerfMelodyStep(63, null, 0.78f), KerfMelodyStep(67, null, 0.82f),
-                KerfMelodyStep(72, null, 0.88f), KerfMelodyStep(74, null, 0.86f), KerfMelodyStep(75, null, 0.92f, morph = true), KerfMelodyStep(null),
-                KerfMelodyStep(70, 44, 0.88f), KerfMelodyStep(68, null, 0.82f), KerfMelodyStep(67, null, 0.84f), KerfMelodyStep(65, null, 0.80f),
-                KerfMelodyStep(67, 46, 0.90f), KerfMelodyStep(null), KerfMelodyStep(63, null, 0.82f), KerfMelodyStep(null),
+            BACH_E_MINOR_FUGUE -> makeSteps(
+                listOf(64, 67, 71, 69, 71, 68, 69, 67, 66, 67, 64, 66, 63, 64, 59, 64,
+                    67, 71, 76, 75, 76, 72, 71, 69, 67, 66, 64, 63, 64, 66, 67, 64),
+                listOf(40, null, null, null, 47, null, null, null, 45, null, 43, null, 47, null, 40, null,
+                    52, null, 48, null, 47, null, 45, null, 43, null, 47, null, 40, null, 47, null),
             )
 
-            APHEX_HELIOSPHAN -> listOf(
-                KerfMelodyStep(74, 38, 0.96f, morph = true), KerfMelodyStep(69, null, 0.78f), KerfMelodyStep(65, null, 0.80f), KerfMelodyStep(69, 50, 0.86f),
-                KerfMelodyStep(72, null, 0.92f), KerfMelodyStep(69, null, 0.78f), KerfMelodyStep(65, 38, 0.84f), KerfMelodyStep(67, null, 0.82f),
-                KerfMelodyStep(69, 36, 0.94f), KerfMelodyStep(65, null, 0.78f), KerfMelodyStep(62, null, 0.80f), KerfMelodyStep(65, 48, 0.86f),
-                KerfMelodyStep(67, null, 0.90f, cut = true), KerfMelodyStep(65, null, 0.78f), KerfMelodyStep(64, 36, 0.84f), KerfMelodyStep(67, null, 0.82f),
-                KerfMelodyStep(70, 34, 0.96f, morph = true), KerfMelodyStep(65, null, 0.78f), KerfMelodyStep(62, null, 0.80f), KerfMelodyStep(65, 46, 0.86f),
-                KerfMelodyStep(69, null, 0.92f), KerfMelodyStep(65, null, 0.78f), KerfMelodyStep(60, 33, 0.84f), KerfMelodyStep(65, null, 0.82f),
-                KerfMelodyStep(67, 31, 0.94f), KerfMelodyStep(64, null, 0.78f), KerfMelodyStep(60, null, 0.80f), KerfMelodyStep(64, 43, 0.86f),
-                KerfMelodyStep(69, null, 0.94f, cut = true), KerfMelodyStep(67, null, 0.82f), KerfMelodyStep(64, 33, 0.84f), KerfMelodyStep(61, null, 0.88f),
+            // 5 Classic IDM (Aphex Twin)
+            APHEX_AVRIL -> makeSteps(
+                listOf(68, null, 75, null, 72, null, 70, 68, 65, null, 72, null, 68, null, null, null,
+                    61, null, 68, null, 65, null, 63, 61, 63, null, 70, null, 67, null, 63, null),
+                listOf(44, null, 51, null, 56, null, null, null, 41, null, 48, null, 53, null, null, null,
+                    37, null, 44, null, 49, null, null, null, 39, null, 46, null, 51, null, null, null),
+            )
+
+            APHEX_XTAL -> makeSteps(
+                listOf(73, null, null, 69, null, 71, null, 66, null, null, 69, null, 71, null, 73, null,
+                    76, null, null, 73, null, 71, null, 69, null, null, 66, null, 64, null, 66, null),
+                listOf(42, null, 54, null, null, null, 42, null, 38, null, 50, null, null, null, 40, null,
+                    45, null, 57, null, null, null, 40, null, 42, null, 49, null, 54, null, null, null),
+                morphSteps = setOf(0, 12, 16),
+            )
+
+            APHEX_ALBERTO -> makeSteps(
+                listOf(72, null, null, 68, null, null, 67, null, 65, null, 68, null, 67, null, null, null,
+                    70, null, null, 67, null, null, 65, null, 63, null, 67, null, 65, null, null, null),
+                listOf(41, null, null, 41, null, 48, null, null, 37, null, null, 37, null, 44, null, null,
+                    39, null, null, 39, null, 46, null, null, 41, null, 48, null, 41, null, null, null),
+                morphSteps = setOf(6, 22),
+                cutSteps = setOf(28),
+            )
+
+            APHEX_FLIM -> makeSteps(
+                listOf(67, 70, 75, 77, 79, null, 77, 75, 74, 70, 65, 70, 74, null, 72, 70,
+                    72, 67, 63, 67, 72, 74, 75, null, 70, 68, 67, 65, 67, null, 63, null),
+                listOf(51, null, null, null, null, null, null, null, 46, null, null, null, null, null, null, null,
+                    48, null, null, null, null, null, null, null, 44, null, null, null, 46, null, null, null),
+                morphSteps = setOf(4, 22),
+            )
+
+            APHEX_HELIOSPHAN -> makeSteps(
+                listOf(74, 69, 65, 69, 72, 69, 65, 67, 69, 65, 62, 65, 67, 65, 64, 67,
+                    70, 65, 62, 65, 69, 65, 60, 65, 67, 64, 60, 64, 69, 67, 64, 61),
+                listOf(38, null, null, 50, null, null, 38, null, 36, null, null, 48, null, null, 36, null,
+                    34, null, null, 46, null, null, 33, null, 31, null, null, 43, null, null, 33, null),
+                morphSteps = setOf(0, 16),
+                cutSteps = setOf(12, 28),
+            )
+
+            // 20 Classic Video Game Melodies
+            GAME_MARIO_OVERWORLD -> makeSteps(
+                listOf(76, 76, null, 76, null, 72, 76, null, 79, null, null, null, 67, null, null, null,
+                    72, null, null, 67, null, null, 64, null, null, 69, null, 71, null, 70, 69, null),
+                listOf(50, 50, null, 50, null, 50, 50, null, 55, null, null, null, 43, null, null, null,
+                    48, null, null, 43, null, null, 40, null, null, 45, null, 47, null, 46, 45, null),
+            )
+
+            GAME_MARIO_UNDERGROUND -> makeSteps(
+                listOf(60, 72, 57, 69, 58, 70, null, null, null, null, null, null, null, null, null, null,
+                    53, 65, 50, 62, 51, 63, null, null, null, null, 63, 62, 61, 60, null, null),
+                listOf(48, 60, 45, 57, 46, 58, null, null, null, null, null, null, null, null, null, null,
+                    41, 53, 38, 50, 39, 51, null, null, null, null, null, null, null, 48, null, null),
+            )
+
+            GAME_ZELDA_OVERWORLD -> makeSteps(
+                listOf(70, null, null, 65, null, null, 70, 70, 72, 74, 75, 77, null, null, null, null,
+                    77, null, 77, 78, 80, 82, null, null, 82, 80, 78, 80, 78, 77, null, null),
+                listOf(46, null, null, 46, null, 46, 46, null, 44, null, null, 44, null, 44, 44, null,
+                    42, null, null, 42, null, 42, 42, null, 46, null, 44, null, 42, 41, null, null),
+            )
+
+            GAME_ZELDA_LOST_WOODS -> makeSteps(
+                listOf(65, 69, 71, null, 65, 69, 71, null, 65, 69, 71, 76, 74, null, 71, 72,
+                    71, 67, 64, null, null, null, 62, 64, 67, 64, null, null, null, null, null, null),
+                listOf(41, null, 48, null, 41, null, 48, null, 43, null, 50, null, 43, null, 50, null,
+                    40, null, 47, null, 40, null, 47, null, 45, null, 52, null, 45, null, 52, null),
+            )
+
+            GAME_TETRIS -> makeSteps(
+                listOf(76, null, 71, 72, 74, null, 72, 71, 69, null, 69, 72, 76, null, 74, 72,
+                    71, null, null, 72, 74, null, 76, null, 72, null, 69, null, 69, null, null, null),
+                listOf(40, 52, 40, 52, 40, 52, 40, 52, 45, 57, 45, 57, 45, 57, 45, 57,
+                    44, 56, 44, 56, 40, 52, 40, 52, 45, 57, 45, 57, 45, null, 52, null),
+            )
+
+            GAME_PAC_MAN -> makeSteps(
+                listOf(59, 71, 66, 63, 71, 66, 63, null, 60, 72, 67, 64, 72, 67, 64, null,
+                    59, 71, 66, 63, 71, 66, 63, null, 63, 64, 65, 66, 67, 68, 69, 71),
+                listOf(47, null, null, null, 47, null, null, null, 48, null, null, null, 48, null, null, null,
+                    47, null, null, null, 47, null, null, null, 43, null, 45, null, 47, null, 47, null),
+            )
+
+            GAME_SONIC_GREEN_HILL -> makeSteps(
+                listOf(null, 72, 69, 72, 71, 72, 71, 67, null, 69, 76, 74, 72, 71, 72, 71,
+                    67, null, 72, 69, 72, 71, 72, 71, 67, null, 69, 69, 65, 69, 67, null),
+                listOf(48, null, 48, 55, 48, null, 55, null, 45, null, 45, 52, 45, null, 52, null,
+                    41, null, 41, 48, 41, null, 48, null, 43, null, 43, 50, 43, null, 50, null),
+            )
+
+            GAME_METROID_BRINSTAR -> makeSteps(
+                listOf(64, null, 67, 71, 76, null, 74, 71, 72, null, 71, 69, 67, null, 66, null,
+                    64, null, 71, 74, 79, null, 78, 74, 76, null, 71, 69, 67, null, 64, null),
+                listOf(40, 40, null, 47, 40, 40, null, 47, 48, 48, null, 43, 47, 47, null, 42,
+                    40, 40, null, 47, 43, 43, null, 50, 40, 40, null, 47, 40, null, 40, null),
+            )
+
+            GAME_CASTLEVANIA -> makeSteps(
+                listOf(69, 70, 69, 67, 65, 64, 62, 61, 62, null, 65, null, 69, null, 74, null,
+                    73, 74, 73, 70, 69, 67, 65, 64, 65, null, 69, null, 62, null, 62, null),
+                listOf(38, 50, 38, 50, 38, 50, 38, 50, 46, 58, 46, 58, 45, 57, 45, 57,
+                    45, 57, 45, 57, 43, 55, 43, 55, 41, 53, 45, 57, 38, null, 38, null),
+            )
+
+            GAME_MEGA_MAN_WILY -> makeSteps(
+                listOf(61, 61, 61, 64, 66, null, 68, 66, 64, null, 61, 64, 66, null, 68, null,
+                    73, 73, 73, 71, 68, null, 66, 68, 64, null, 66, 64, 61, null, 61, null),
+                listOf(37, 49, 37, 49, 37, 49, 37, 49, 45, 57, 45, 57, 47, 59, 47, 59,
+                    37, 49, 37, 49, 42, 54, 42, 54, 44, 56, 44, 56, 37, null, 49, null),
+            )
+
+            GAME_FINAL_FANTASY -> makeSteps(
+                listOf(48, 50, 52, 55, 60, 62, 64, 67, 72, 74, 76, 79, 76, 74, 72, 67,
+                    45, 47, 48, 52, 57, 59, 60, 64, 69, 71, 72, 76, 72, 71, 69, 64),
+                listOf(36, null, null, null, null, null, null, null, 48, null, null, null, null, null, null, null,
+                    33, null, null, null, null, null, null, null, 45, null, null, null, null, null, null, null),
+            )
+
+            GAME_CHRONO_TRIGGER -> makeSteps(
+                listOf(73, null, 71, 69, 66, null, 69, 71, 73, null, 76, 73, 71, null, 69, null,
+                    66, null, 69, 71, 73, null, 76, 78, 76, null, 73, 71, 69, null, 66, null),
+                listOf(42, null, 49, null, 54, null, 49, null, 38, null, 45, null, 50, null, 45, null,
+                    40, null, 47, null, 52, null, 47, null, 42, null, 49, null, 54, null, 49, null),
+            )
+
+            GAME_LAVENDER_TOWN -> makeSteps(
+                listOf(72, null, 79, null, 83, null, 78, null, 72, null, 79, null, 83, null, 78, null,
+                    72, null, 79, null, 83, null, 78, null, 72, null, 79, null, 83, null, 78, null),
+                listOf(67, null, null, null, 67, null, null, null, 64, null, null, null, 64, null, null, null,
+                    67, null, 66, null, 64, null, 59, null, 61, null, null, null, 64, null, null, null),
+            )
+
+            GAME_MINECRAFT_SWEDEN -> makeSteps(
+                listOf(69, null, null, null, 73, null, null, null, 76, null, null, 73, 71, null, null, null,
+                    69, null, null, null, 66, null, null, null, 68, null, null, 69, 73, null, null, null),
+                listOf(45, null, 52, null, 57, null, null, null, 42, null, 49, null, 54, null, null, null,
+                    38, null, 45, null, 50, null, null, null, 40, null, 47, null, 52, null, null, null),
+            )
+
+            GAME_MORTAL_KOMBAT -> makeSteps(
+                listOf(69, 69, 72, 69, 74, 69, 76, 74, 72, 72, 76, 72, 79, 72, 76, 72,
+                    67, 67, 71, 67, 72, 67, 74, 72, 65, 65, 69, 65, 72, 65, 72, 71),
+                listOf(45, null, 45, null, 45, null, 45, null, 48, null, 48, null, 48, null, 48, null,
+                    43, null, 43, null, 43, null, 43, null, 41, null, 41, null, 41, null, 43, null),
+            )
+
+            GAME_DOOM_E1M1 -> makeSteps(
+                listOf(52, 52, 64, 52, 52, 62, 52, 52, 60, 52, 52, 58, 52, 52, 59, 60,
+                    52, 52, 64, 52, 52, 62, 52, 52, 60, 52, 52, 58, null, null, null, null),
+                listOf(40, 40, 52, 40, 40, 50, 40, 40, 48, 40, 40, 46, 40, 40, 47, 48,
+                    40, 40, 52, 40, 40, 50, 40, 40, 48, 40, 40, 46, null, null, null, null),
+            )
+
+            GAME_GUILE_THEME -> makeSteps(
+                listOf(75, null, 75, 74, null, 74, 75, null, null, 74, 75, null, 77, null, 75, null,
+                    74, null, 74, 72, null, 72, 74, null, null, 70, 72, null, 75, null, 74, null),
+                listOf(48, null, 48, null, 55, null, 48, null, 44, null, 44, null, 51, null, 44, null,
+                    46, null, 46, null, 53, null, 46, null, 43, null, 43, null, 50, null, 46, null),
+            )
+
+            GAME_HALO_CHANT -> makeSteps(
+                listOf(64, null, 66, null, 67, null, 66, null, 69, null, 67, null, 66, null, 64, null,
+                    71, null, 73, null, 74, null, 73, null, 71, null, 69, null, 66, null, 64, null),
+                listOf(40, null, null, null, 47, null, null, null, 45, null, null, null, 47, null, 40, null,
+                    47, null, null, null, 50, null, null, null, 45, null, null, null, 47, null, 40, null),
+            )
+
+            GAME_MEGALOVANIA -> makeSteps(
+                listOf(62, 62, 74, null, 69, null, null, 68, null, 67, null, 65, null, 62, 65, 67,
+                    60, 60, 74, null, 69, null, null, 68, null, 67, null, 65, null, 62, 65, 67),
+                listOf(38, null, 50, null, 38, null, 45, null, 38, null, 45, null, 38, null, 41, 43,
+                    36, null, 48, null, 36, null, 43, null, 34, null, 46, null, 33, null, 45, null),
+            )
+
+            GAME_KIRBY_GREENS -> makeSteps(
+                listOf(67, 71, 74, 79, 76, 74, 71, 67, 69, 72, 76, 74, 72, 71, 69, null,
+                    67, 71, 74, 79, 81, 79, 76, 74, 71, 74, 72, 69, 67, null, 67, null),
+                listOf(43, null, 50, null, 43, null, 50, null, 48, null, 55, null, 50, null, 57, null,
+                    43, null, 50, null, 48, null, 55, null, 50, null, 45, null, 43, null, 43, null),
+            )
+
+            // 12 Classic TV Show Melodies
+            TV_TWIN_PEAKS -> makeSteps(
+                listOf(65, null, 69, null, 72, null, 74, null, 76, null, 77, null, 76, null, 72, null,
+                    69, null, 72, null, 74, null, 72, null, 69, null, 67, null, 65, null, null, null),
+                listOf(41, null, 48, null, 53, null, 48, null, 38, null, 45, null, 50, null, 45, null,
+                    46, null, 53, null, 48, null, 55, null, 41, null, 48, null, 53, null, 48, null),
+            )
+
+            TV_STRANGER_THINGS -> makeSteps(
+                listOf(60, 64, 67, 71, 72, 71, 67, 64, 60, 64, 67, 71, 72, 71, 67, 64,
+                    60, 64, 67, 71, 72, 71, 67, 64, 60, 64, 67, 71, 72, 71, 67, 64),
+                listOf(36, null, null, null, null, null, null, null, 36, null, null, null, null, null, null, null,
+                    35, null, null, null, null, null, null, null, 33, null, null, null, 31, null, null, null),
+            )
+
+            TV_X_FILES -> makeSteps(
+                listOf(69, null, 76, null, 74, null, 76, null, 79, null, 76, null, null, null, null, null,
+                    69, null, 76, null, 74, null, 76, null, 81, null, 76, null, null, null, null, null),
+                listOf(45, 52, 57, 52, 45, 52, 57, 52, 45, 52, 57, 52, 45, 52, 57, 52,
+                    41, 48, 53, 48, 43, 50, 55, 50, 45, 52, 57, 52, 45, 52, 57, 52),
+            )
+
+            TV_DOCTOR_WHO -> makeSteps(
+                listOf(null, null, 71, null, 76, null, 79, null, 78, null, 74, null, 71, null, null, null,
+                    null, null, 71, null, 74, null, 76, null, 71, null, 67, null, 64, null, null, null),
+                listOf(40, 40, 40, null, 40, 40, 40, null, 43, 43, 43, null, 47, 47, 47, null,
+                    40, 40, 40, null, 43, 43, 43, null, 45, 45, 45, null, 40, 40, 40, null),
+            )
+
+            TV_SIMPSONS -> makeSteps(
+                listOf(60, null, null, 64, null, 66, null, 69, 67, null, null, 64, null, 60, null, 57,
+                    54, 54, 54, 55, null, null, 54, 54, 54, 55, 58, 60, null, null, null, null),
+                listOf(48, null, null, 48, null, 48, null, 48, 48, null, null, 48, null, 48, null, 45,
+                    42, 42, 42, 43, null, null, 42, 42, 42, 43, 46, 48, null, null, null, null),
+            )
+
+            TV_SEINFELD -> makeSteps(
+                listOf(40, null, 43, 45, null, 46, 45, 43, 40, null, 47, null, 45, 43, 40, null,
+                    43, null, 46, 48, null, 50, 48, 46, 43, null, 45, null, 43, 40, 38, null),
+                listOf(40, null, null, null, 52, null, null, null, 40, null, 55, null, null, null, 40, null,
+                    43, null, null, null, 55, null, null, null, 43, null, 52, null, null, null, 38, null),
+            )
+
+            TV_GAME_OF_THRONES -> makeSteps(
+                listOf(67, null, null, 60, null, null, 63, 65, 67, null, null, 60, null, null, 63, 65,
+                    62, null, null, 55, null, null, 58, 60, 62, null, null, 55, null, null, 58, 60),
+                listOf(36, null, null, 48, null, null, 43, null, 36, null, null, 48, null, null, 43, null,
+                    43, null, null, 38, null, null, 46, null, 43, null, null, 38, null, null, 43, null),
+            )
+
+            TV_SUCCESSION -> makeSteps(
+                listOf(72, 71, 67, 68, 67, 63, 62, 60, 72, 71, 67, 68, 74, 72, 71, 67,
+                    75, 74, 72, 71, 72, 68, 67, 63, 62, 63, 65, 67, 68, 67, 62, 60),
+                listOf(36, null, null, null, 48, null, null, null, 36, null, null, null, 43, null, null, null,
+                    44, null, null, null, 41, null, null, null, 43, null, null, null, 31, null, 36, null),
+            )
+
+            TV_PINK_PANTHER -> makeSteps(
+                listOf(63, 64, null, null, 66, 67, null, null, 63, 64, null, 66, 67, null, 72, 71,
+                    null, 64, 67, null, 71, null, 70, null, 69, 67, 64, 62, 64, null, null, null),
+                listOf(40, null, null, null, 40, null, null, null, 40, null, null, null, 40, null, 47, null,
+                    40, null, 43, null, 47, null, 46, null, 45, null, 43, null, 40, null, null, null),
+            )
+
+            TV_MISSION_IMPOSSIBLE -> makeSteps(
+                listOf(70, null, null, 72, null, null, 74, null, 70, null, null, 67, null, null, 65, null,
+                    70, null, null, 72, null, null, 74, null, 75, null, null, 74, null, 72, 70, null),
+                listOf(43, null, null, 43, null, null, 46, null, 48, null, 43, null, null, 43, null, null,
+                    41, null, 42, null, 43, null, null, 43, null, null, 46, null, 48, null, 43, null),
+            )
+
+            TV_KNIGHT_RIDER -> makeSteps(
+                listOf(66, 67, 66, 73, 66, 67, 66, 73, 66, 67, 66, 71, 69, 67, 66, null,
+                    66, 67, 66, 74, 73, 71, 69, 67, 66, 67, 66, 64, 66, null, 66, null),
+                listOf(42, 42, 42, 42, 42, 42, 42, 42, 43, 43, 43, 43, 40, 40, 42, 42,
+                    42, 42, 42, 42, 47, 47, 45, 45, 43, 43, 40, 40, 42, null, 42, null),
+            )
+
+            TV_THE_OFFICE -> makeSteps(
+                listOf(79, null, 74, 71, 74, null, 79, null, 76, null, 72, 69, 72, null, 76, null,
+                    74, null, 71, 67, 71, null, 74, null, 72, 71, 69, 67, 69, null, 67, null),
+                listOf(43, null, 50, null, 43, null, 50, null, 48, null, 55, null, 48, null, 55, null,
+                    40, null, 47, null, 40, null, 47, null, 48, null, 50, null, 43, null, 43, null),
             )
         }
     }
 
     companion object {
-        fun fromOrdinal(ord: Int): KerfPatternPreset = entries.getOrElse(ord) { BINARY_MATRIX }
+        fun fromOrdinal(ord: Int): KerfPatternPreset = entries.getOrElse(ord) { BACH_C_MINOR_FUGUE }
+
+        fun presetsIn(category: KerfPatternCategory): List<KerfPatternPreset> =
+            entries.filter { it.category == category }
+
+        private fun makeSteps(
+            melody: List<Int?>,
+            bass: List<Int?>,
+            morphSteps: Set<Int> = emptySet(),
+            cutSteps: Set<Int> = emptySet(),
+        ): List<KerfMelodyStep> {
+            val count = max(melody.size, bass.size)
+            return List(count) { i ->
+                val m = melody.getOrNull(i)
+                val b = bass.getOrNull(i)
+                val vel = when {
+                    i % 4 == 0 -> 0.94f
+                    i % 2 == 0 -> 0.86f
+                    else -> 0.78f
+                }
+                KerfMelodyStep(
+                    note = m,
+                    bassNote = b,
+                    velocity = vel,
+                    morph = i in morphSteps,
+                    cut = i in cutSteps,
+                )
+            }
+        }
     }
 }
 
@@ -212,6 +532,7 @@ enum class KerfMidiTarget(
     STRIKE("Strike", 74),
     BORE("Bore", 71),
     DRIFT("Drift (Mod)", 1),
+    DECAY("Note Decay", 72),
     BPM("Tempo (BPM)", 20),
     WAVE_FAMILY("Wave Family", 21),
     SCALE("Scale", 22),

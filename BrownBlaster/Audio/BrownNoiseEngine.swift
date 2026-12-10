@@ -697,7 +697,10 @@ final class BrownNoiseEngine {
     var kerfDrift: Float = 0.42 {
         didSet { dspStorage.kerfDSP.setDrift(kerfDrift) }
     }
-    var kerfBPM: Float = 112.0 {
+    var kerfDecay: Float = 0.52 {
+        didSet { dspStorage.kerfDSP.setDecay(kerfDecay) }
+    }
+    var kerfBPM: Float = 94.0 {
         didSet {
             let clamped = min(max(kerfBPM, 56), 184)
             if kerfBPM != clamped { kerfBPM = clamped; return }
@@ -710,7 +713,7 @@ final class BrownNoiseEngine {
             flashKerfLCD(kerfSequencerRunning ? "SEq" : "FrEE")
         }
     }
-    var kerfPattern: KerfPatternPreset = .binaryMatrix {
+    var kerfPattern: KerfPatternPreset = .bachCMinorFugue {
         didSet {
             dspStorage.kerfDSP.setPattern(kerfPattern)
             flashKerfLCD(kerfPattern.lcdCode)
@@ -718,19 +721,43 @@ final class BrownNoiseEngine {
     }
     private(set) var kerfFXSlots: [KerfFXSlotState] = KerfFXSlotState.defaults()
     let midiManager: KerfMIDIManager
-    private(set) var kerfSequence: [UInt8] = KerfDSP.defaultSequenceBytes
     private(set) var kerfCurrentStep: Int = 0
     private(set) var kerfStatusFlash: String? = nil
     var kerfGestureLoopEnabled: Bool = false
     private(set) var kerfGestureTrail: [KerfGesturePoint] = []
     private(set) var kerfGestureCursor: (u: Float, v: Float)? = nil
     private var kerfMidiSculptU: Float = 0.5
+    private var lastNonZeroVolume: Float = 0.72
     private var kerfGesturePlaybackIndex: Int = 0
     private var kerfTickTask: Task<Void, Never>?
     private var kerfFlashTask: Task<Void, Never>?
 
     var activeKerfFXCount: Int {
         kerfFXSlots.filter(\.isEnabled).count
+    }
+
+    /// Rotary power-volume dial value (`0.0` when powered OFF; `volume` when powered ON).
+    var powerVolumeDialValue: Float {
+        isPlaying ? volume : 0.0
+    }
+
+    /// Handles the Braun rotary power-volume pot: powers off easily at zero (`< 0.04`)
+    /// and clicks on cleanly once turned past the dead zone (`>= 0.11`).
+    func setPowerVolumeFromDial(_ rawValue: Float) {
+        let clamped = min(max(rawValue, 0.0), 1.0)
+        if clamped <= 0.001 {
+            if isPlaying {
+                stop(fadeDuration: 0.15)
+            }
+        } else {
+            volume = clamped
+            if clamped >= 0.12 {
+                lastNonZeroVolume = clamped
+            }
+            if !isPlaying {
+                start()
+            }
+        }
     }
 
     var allBandsAtMinimum: Bool {
@@ -776,6 +803,9 @@ final class BrownNoiseEngine {
 
         if defaults.object(forKey: Self.volumeDefaultsKey) != nil {
             self.volume = min(max(defaults.float(forKey: Self.volumeDefaultsKey), 0.0), 1.0)
+            if self.volume >= 0.15 {
+                self.lastNonZeroVolume = self.volume
+            }
         }
 
         configureGraph()
@@ -820,6 +850,9 @@ final class BrownNoiseEngine {
     }
 
     func start() {
+        if volume < 0.06 {
+            volume = max(0.35, lastNonZeroVolume)
+        }
         do {
             try configureAudioSession()
             if !audioEngine.isRunning {
@@ -906,19 +939,19 @@ final class BrownNoiseEngine {
         clearSleepTimer()
         isKerfMode = true
         dspStorage.kerfDSP.setBlock(kerfBlock)
-        dspStorage.kerfDSP.setSequenceBytes(kerfSequence)
         dspStorage.kerfDSP.setWaveFamily(kerfWaveFamily)
         dspStorage.kerfDSP.setScale(kerfScale)
         dspStorage.kerfDSP.setStrike(kerfStrike)
         dspStorage.kerfDSP.setBore(kerfBore)
         dspStorage.kerfDSP.setDrift(kerfDrift)
+        dspStorage.kerfDSP.setDecay(kerfDecay)
         dspStorage.kerfDSP.setBPM(kerfBPM)
         dspStorage.kerfDSP.setPattern(kerfPattern)
         dspStorage.kerfDSP.setSequencerRunning(kerfSequencerRunning)
         dspStorage.kerfDSP.fxChain.syncSlots(kerfFXSlots)
         dspStorage.setKerfEnabled(true)
         midiManager.startIfNeeded()
-        flashKerfLCD("CrF")
+        flashKerfLCD(kerfPattern.lcdCode)
         startKerfUITick()
         if !isPlaying {
             start()
@@ -985,24 +1018,6 @@ final class BrownNoiseEngine {
         } else {
             flashKerfLCD("Loop")
         }
-    }
-
-    func toggleKerfPin(step: Int, bit: Int) {
-        guard kerfSequence.indices.contains(step), (0..<8).contains(bit) else { return }
-        if kerfPattern != .binaryMatrix {
-            kerfPattern = .binaryMatrix
-        }
-        kerfSequence[step] ^= UInt8(1 << bit)
-        dspStorage.kerfDSP.setSequenceBytes(kerfSequence)
-    }
-
-    func clearKerfSequence() {
-        if kerfPattern != .binaryMatrix {
-            kerfPattern = .binaryMatrix
-        }
-        kerfSequence = [UInt8](repeating: 0, count: KerfDSP.stepCount)
-        dspStorage.kerfDSP.setSequenceBytes(kerfSequence)
-        flashKerfLCD("CLr")
     }
 
     func selectKerfPattern(_ pattern: KerfPatternPreset, applyDefaultTempo: Bool = true) {
@@ -1096,10 +1111,11 @@ final class BrownNoiseEngine {
 
     private func applyMidiControl(target: KerfMidiTarget, value: Float) {
         switch target {
-        case .volume:           volume = value
+        case .volume:           setPowerVolumeFromDial(value)
         case .strike:           kerfStrike = value
         case .bore:             kerfBore = value
         case .drift:            kerfDrift = value
+        case .decay:            kerfDecay = value
         case .bpm:              kerfBPM = (56.0 + value * 128.0).rounded()
         case .waveFamily:
             let all = KerfWaveFamily.allCases
@@ -1164,21 +1180,10 @@ final class BrownNoiseEngine {
     }
 
     func randomizeKerfPatch() {
-        // Generate a fresh musical binary pin pattern + organic carved contour
-        var bytes = [UInt8](repeating: 0, count: KerfDSP.stepCount)
-        for s in 0..<KerfDSP.stepCount {
-            if s == 0 || Double.random(in: 0...1) < 0.72 {
-                let deg = UInt8.random(in: 0...7)
-                let oct: UInt8 = Double.random(in: 0...1) < 0.28 ? (1 << 3) : 0
-                let acc: UInt8 = (s % 4 == 0 || Double.random(in: 0...1) < 0.25) ? (1 << 4) : 0
-                let gate: UInt8 = (1 << 5)
-                let morph: UInt8 = Double.random(in: 0...1) < 0.30 ? (1 << 6) : 0
-                let cut: UInt8 = Double.random(in: 0...1) < 0.16 ? (1 << 7) : 0
-                bytes[s] = deg | oct | acc | gate | morph | cut
-            }
+        // Pick a fresh random melody from the 45 Bach / IDM / Game / TV patterns + sculpt an organic contour
+        if let pick = KerfPatternPreset.allCases.randomElement() {
+            selectKerfPattern(pick, applyDefaultTempo: true)
         }
-        kerfSequence = bytes
-        dspStorage.kerfDSP.setSequenceBytes(bytes)
 
         var block = KerfBlockSculptor.defaultBlock()
         let tools: [KerfSculptTool] = [.carve, .pull, .pinch, .twist]
@@ -1428,8 +1433,8 @@ final class BrownNoiseEngine {
 
     private func updateNowPlayingInfo() {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
-            MPMediaItemPropertyTitle: isKerfMode ? "Kerf Synth" : "Brown Noise",
-            MPMediaItemPropertyArtist: "BrownBlaster",
+            MPMediaItemPropertyTitle: isKerfMode ? "BraunPflaster Synth" : "Brown Noise",
+            MPMediaItemPropertyArtist: isKerfMode ? "BraunPflaster" : "BrownBlaster",
             MPNowPlayingInfoPropertyIsLiveStream: true,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0
         ]

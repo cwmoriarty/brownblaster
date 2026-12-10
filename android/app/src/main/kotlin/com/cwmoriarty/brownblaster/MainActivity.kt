@@ -116,8 +116,8 @@ class MainActivity : ComponentActivity() {
                     uiState = uiState,
                     routeState = routeState,
                     castState = castState,
-                    onTogglePlayback = {
-                        if (!uiState.isPlaying && !requestedNotifOnce && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    onSetPowerVolume = { rawVal ->
+                        if (rawVal > 0.001f && !uiState.isPlaying && !requestedNotifOnce && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             requestedNotifOnce = true
                             val granted = ContextCompat.checkSelfPermission(
                                 context,
@@ -127,10 +127,9 @@ class MainActivity : ComponentActivity() {
                                 notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             }
                         }
-                        engine.togglePlayback()
+                        engine.setPowerVolumeFromDial(rawVal)
                     },
                     onSetBandGain = engine::setBandGain,
-                    onSetVolume = engine::setVolume,
                     onAddSleepMinutes = engine::addSleepMinutes,
                     onClearSleepTimer = engine::clearSleepTimer,
                     onCycleThemeMode = engine::cycleThemeMode,
@@ -158,11 +157,10 @@ class MainActivity : ComponentActivity() {
                             onReleaseMidiNote = engine::releaseKerfMidiNote,
                             onSelectPattern = engine::selectKerfPattern,
                             onStepPattern = engine::stepKerfPattern,
-                            onTogglePin = engine::toggleKerfPin,
-                            onClearSequence = engine::clearKerfSequence,
                             onSetStrike = engine::setKerfStrike,
                             onSetBore = engine::setKerfBore,
                             onSetDrift = engine::setKerfDrift,
+                            onSetDecay = engine::setKerfDecay,
                             onSetBpm = engine::setKerfBpm,
                             onToggleSequencer = engine::toggleKerfSequencer,
                             onCycleScale = engine::cycleKerfScale,

@@ -122,13 +122,13 @@ struct ContentView: View {
             .frame(width: leftWidth, height: height)
 
             VStack(spacing: gap) {
-                volumeModule(showNumbers: volumeHeight >= 132, scale: scale)
+                volumeModule(showNumbers: volumeHeight >= 118, scale: scale)
                     .frame(height: volumeHeight)
 
                 sleepTimerModule(stacked: false, useTwoByTwo: true, scale: scale)
                     .frame(height: timerHeight)
 
-                bottomSplitModule(width: rightWidth, isPortrait: false, scale: scale)
+                outputModule(width: rightWidth, isPortrait: false, scale: scale)
                     .frame(height: bottomHeight)
             }
             .frame(width: rightWidth, height: height)
@@ -139,7 +139,7 @@ struct ContentView: View {
         let gap = 9 * scale
         let headerHeight = 42 * scale
         let bodyHeight = max(240, height - headerHeight - gap * 3)
-        let bottomHeight = (bodyHeight * 0.185).clamped(to: 98 * scale...142 * scale)
+        let bottomHeight = (bodyHeight * 0.165).clamped(to: 86 * scale...122 * scale)
         let remaining = max(140, bodyHeight - bottomHeight)
         let midHeight = (remaining * 0.355).clamped(to: 148 * scale...245 * scale)
         let eqHeight = max(120, remaining - midHeight)
@@ -165,7 +165,7 @@ struct ContentView: View {
             }
             .frame(width: width, height: midHeight)
 
-            bottomSplitModule(width: width, isPortrait: true, scale: scale)
+            outputModule(width: width, isPortrait: true, scale: scale)
                 .frame(width: width, height: bottomHeight)
         }
     }
@@ -317,17 +317,44 @@ struct ContentView: View {
     }
 
     private func volumeModule(showNumbers: Bool, scale: CGFloat) -> some View {
-        BraunPanel(cornerRadius: 11 * scale) {
-            VStack(spacing: 3 * scale) {
-                BraunRotaryKnob(volume: $engine.volume, showScaleNumbers: showNumbers)
+        let dialBinding = Binding<Float>(
+            get: { engine.powerVolumeDialValue },
+            set: { engine.setPowerVolumeFromDial($0) }
+        )
+
+        return BraunPanel(cornerRadius: 11 * scale) {
+            ZStack(alignment: .topTrailing) {
+                VStack(spacing: 3 * scale) {
+                    BraunRotaryKnob(
+                        volume: dialBinding,
+                        showScaleNumbers: showNumbers,
+                        isPowerSwitch: true,
+                        isPoweredOn: engine.isPlaying,
+                        accessibilityLabelText: "Power and Volume"
+                    ) { newVal in
+                        engine.setPowerVolumeFromDial(newVal)
+                    }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(.top, 3 * scale)
 
-                moduleLabel("VOLUME", scale: scale)
-                    .frame(height: 12 * scale)
+                    moduleLabel("VOLUME", scale: scale)
+                        .frame(height: 12 * scale)
+                }
+                .padding(.horizontal, 10 * scale)
+                .padding(.vertical, 7 * scale)
+
+                // Subtle Braun pilot LED indicating rotary power state
+                Circle()
+                    .fill(engine.isPlaying ? BraunPalette.amberLED : BraunPalette.inactiveLED)
+                    .frame(width: 5.5 * scale, height: 5.5 * scale)
+                    .overlay(Circle().strokeBorder(Color.black.opacity(0.18), lineWidth: 0.45))
+                    .shadow(
+                        color: engine.isPlaying ? BraunPalette.amberLED.opacity(0.8) : .clear,
+                        radius: engine.isPlaying ? 3.2 * scale : 0
+                    )
+                    .padding(.top, 9 * scale)
+                    .padding(.trailing, 10 * scale)
             }
-            .padding(.horizontal, 10 * scale)
-            .padding(.vertical, 7 * scale)
         }
     }
 
@@ -518,41 +545,25 @@ struct ContentView: View {
         isChargingKerfUnlock = false
     }
 
-    private func bottomSplitModule(width: CGFloat, isPortrait: Bool, scale: CGFloat) -> some View {
-        let gap = 9 * scale
-        let usable = max(0, width - gap)
-        let powerWidth = usable * 0.305
-        let outputWidth = usable * 0.695
-
-        return HStack(spacing: gap) {
-            BraunPowerSwitch(
-                isOn: engine.isPlaying,
-                hasError: engine.playbackError != nil,
-                scale: scale
-            ) {
-                engine.togglePlayback()
-            }
-            .frame(width: powerWidth)
-
-            BraunPanel(cornerRadius: 11 * scale) {
-                VStack(spacing: 5 * scale) {
-                    HStack(spacing: (isPortrait ? 8 : 5) * scale) {
-                        ForEach(router.availableRoutes) { kind in
-                            outputRouteColumn(kind, isPortrait: isPortrait, scale: scale)
-                        }
+    private func outputModule(width: CGFloat, isPortrait: Bool, scale: CGFloat) -> some View {
+        BraunPanel(cornerRadius: 11 * scale) {
+            VStack(spacing: 5 * scale) {
+                HStack(spacing: (isPortrait ? 10 : 5) * scale) {
+                    ForEach(router.availableRoutes) { kind in
+                        outputRouteColumn(kind, isPortrait: isPortrait, scale: scale)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                    moduleLabel("OUTPUT", scale: scale)
-                        .frame(height: 12 * scale)
                 }
-                .padding(.horizontal, (isPortrait ? 12 : 8) * scale)
-                .padding(.top, 8 * scale)
-                .padding(.bottom, 7 * scale)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                moduleLabel("OUTPUT", scale: scale)
+                    .frame(height: 12 * scale)
             }
-            .frame(width: outputWidth)
-            .accessibilityElement(children: .contain)
+            .padding(.horizontal, (isPortrait ? 14 : 8) * scale)
+            .padding(.top, 8 * scale)
+            .padding(.bottom, 7 * scale)
         }
+        .frame(width: width)
+        .accessibilityElement(children: .contain)
     }
 
     private func outputRouteColumn(_ kind: OutputRouteKind, isPortrait: Bool, scale: CGFloat) -> some View {

@@ -77,10 +77,11 @@ class BrownNoisePlaybackService : Service() {
             ACTION_START_OR_UPDATE, null -> {
                 val state = engine.uiState.value
                 val isPlaying = state.isPlaying
-                val title = if (state.isKerfMode) "Kerf Synth" else "Brown Noise"
-                updateMetadata(title = title)
+                val title = if (state.isKerfMode) "BraunPflaster Synth" else "Brown Noise"
+                val artist = if (state.isKerfMode) "BraunPflaster" else "BrownBlaster"
+                updateMetadata(title = title, artist = artist)
                 updatePlaybackState(isPlaying = isPlaying)
-                val notification = buildNotification(isPlaying = isPlaying, title = title)
+                val notification = buildNotification(isPlaying = isPlaying, title = title, artist = artist)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     startForeground(
                         NOTIFICATION_ID,
@@ -104,11 +105,11 @@ class BrownNoisePlaybackService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun updateMetadata(title: String) {
+    private fun updateMetadata(title: String, artist: String) {
         mediaSession?.setMetadata(
             MediaMetadataCompat.Builder()
                 .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
-                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, "BrownBlaster")
+                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, artist)
                 .build(),
         )
     }
@@ -128,7 +129,7 @@ class BrownNoisePlaybackService : Service() {
         )
     }
 
-    private fun buildNotification(isPlaying: Boolean, title: String): Notification {
+    private fun buildNotification(isPlaying: Boolean, title: String, artist: String): Notification {
         val openIntent = PendingIntent.getActivity(
             this,
             0,
@@ -151,7 +152,7 @@ class BrownNoisePlaybackService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_brownblaster)
             .setContentTitle(title)
-            .setContentText("BrownBlaster")
+            .setContentText(artist)
             .setContentIntent(openIntent)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(isPlaying)

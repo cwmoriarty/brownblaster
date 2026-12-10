@@ -3,7 +3,25 @@ import Synchronization
 
 // All real-time audio types opt out of the module's default MainActor isolation.
 
-// MARK: - Sequencer Pattern Presets (Binary Matrix, Bach Fugues, Classic IDM)
+// MARK: - Sequencer Pattern Library (8 Bach Fugues + 5 Classic IDM + 20 Video Games + 12 TV Shows = 45)
+
+nonisolated enum KerfPatternCategory: Int, CaseIterable, Identifiable, Sendable {
+    case bach = 0
+    case idm = 1
+    case games = 2
+    case tv = 3
+
+    var id: Int { rawValue }
+
+    var label: String {
+        switch self {
+        case .bach:  return "BACH"
+        case .idm:   return "IDM"
+        case .games: return "GAMES"
+        case .tv:    return "TV"
+        }
+    }
+}
 
 nonisolated struct KerfMelodyStep: Sendable {
     let note: Int?      // Primary melodic MIDI note (nil = rest)
@@ -28,209 +46,655 @@ nonisolated struct KerfMelodyStep: Sendable {
 }
 
 nonisolated enum KerfPatternPreset: Int, CaseIterable, Identifiable, Sendable {
-    case binaryMatrix = 0
-    case bachCMinorFugue = 1
-    case bachLittleGMinor = 2
-    case bachDMinorToccata = 3
-    case bachInvention13 = 4
-    case aphexAvril = 5
-    case aphexXtal = 6
-    case aphexAlberto = 7
-    case aphexFlim = 8
-    case aphexHeliosphan = 9
+    // 8 Bach Fugues
+    case bachCMinorFugue = 0
+    case bachLittleGMinor = 1
+    case bachDMinorToccata = 2
+    case bachInvention13 = 3
+    case bachCMajorFugue = 4
+    case bachGMinorWtc = 5
+    case bachArtOfFugue = 6
+    case bachEMinorFugue = 7
+
+    // 5 Classic IDM (Aphex Twin)
+    case aphexAvril = 8
+    case aphexXtal = 9
+    case aphexAlberto = 10
+    case aphexFlim = 11
+    case aphexHeliosphan = 12
+
+    // 20 Classic Video Game Melodies
+    case gameMarioOverworld = 13
+    case gameMarioUnderground = 14
+    case gameZeldaOverworld = 15
+    case gameZeldaLostWoods = 16
+    case gameTetris = 17
+    case gamePacMan = 18
+    case gameSonicGreenHill = 19
+    case gameMetroidBrinstar = 20
+    case gameCastlevania = 21
+    case gameMegaManWily = 22
+    case gameFinalFantasy = 23
+    case gameChronoTrigger = 24
+    case gameLavenderTown = 25
+    case gameMinecraftSweden = 26
+    case gameMortalKombat = 27
+    case gameDoomE1M1 = 28
+    case gameGuileTheme = 29
+    case gameHaloChant = 30
+    case gameMegalovania = 31
+    case gameKirbyGreens = 32
+
+    // 12 Classic TV Show Melodies
+    case tvTwinPeaks = 33
+    case tvStrangerThings = 34
+    case tvXFiles = 35
+    case tvDoctorWho = 36
+    case tvSimpsons = 37
+    case tvSeinfeld = 38
+    case tvGameOfThrones = 39
+    case tvSuccession = 40
+    case tvPinkPanther = 41
+    case tvMissionImpossible = 42
+    case tvKnightRider = 43
+    case tvTheOffice = 44
 
     var id: Int { rawValue }
 
+    var category: KerfPatternCategory {
+        switch rawValue {
+        case 0...7:   return .bach
+        case 8...12:  return .idm
+        case 13...32: return .games
+        default:      return .tv
+        }
+    }
+
+    static func presets(in category: KerfPatternCategory) -> [KerfPatternPreset] {
+        allCases.filter { $0.category == category }
+    }
+
     var name: String {
         switch self {
-        case .binaryMatrix:      return "Binary Matrix"
-        case .bachCMinorFugue:   return "Bach · C Min Fugue"
-        case .bachLittleGMinor:  return "Bach · Little G Min"
-        case .bachDMinorToccata: return "Bach · D Min Fugue"
-        case .bachInvention13:   return "Bach · Inv. 13 A Min"
-        case .aphexAvril:        return "IDM · Avril 14th"
-        case .aphexXtal:         return "IDM · Xtal"
-        case .aphexAlberto:      return "IDM · Alberto"
-        case .aphexFlim:         return "IDM · Flim"
-        case .aphexHeliosphan:   return "IDM · Heliosphan"
+        case .bachCMinorFugue:      return "Bach · C Min Fugue"
+        case .bachLittleGMinor:     return "Bach · Little G Min"
+        case .bachDMinorToccata:    return "Bach · D Min Fugue"
+        case .bachInvention13:      return "Bach · Inv. 13 A Min"
+        case .bachCMajorFugue:      return "Bach · C Maj BWV 846"
+        case .bachGMinorWtc:        return "Bach · G Min BWV 861"
+        case .bachArtOfFugue:       return "Bach · Art of Fugue"
+        case .bachEMinorFugue:      return "Bach · E Min BWV 855"
+
+        case .aphexAvril:           return "IDM · Avril 14th"
+        case .aphexXtal:            return "IDM · Xtal"
+        case .aphexAlberto:         return "IDM · Alberto"
+        case .aphexFlim:            return "IDM · Flim"
+        case .aphexHeliosphan:      return "IDM · Heliosphan"
+
+        case .gameMarioOverworld:   return "Mario · Overworld"
+        case .gameMarioUnderground: return "Mario · Underground"
+        case .gameZeldaOverworld:   return "Zelda · Overworld"
+        case .gameZeldaLostWoods:   return "Zelda · Lost Woods"
+        case .gameTetris:           return "Tetris · Korobeiniki"
+        case .gamePacMan:           return "Pac-Man · Theme"
+        case .gameSonicGreenHill:   return "Sonic · Green Hill"
+        case .gameMetroidBrinstar:  return "Metroid · Brinstar"
+        case .gameCastlevania:      return "Castlevania · Vampire"
+        case .gameMegaManWily:      return "Mega Man · Dr. Wily"
+        case .gameFinalFantasy:     return "Final Fantasy · Prelude"
+        case .gameChronoTrigger:    return "Chrono · Corridors"
+        case .gameLavenderTown:     return "Pokemon · Lavender"
+        case .gameMinecraftSweden:  return "Minecraft · Sweden"
+        case .gameMortalKombat:     return "Mortal Kombat · Theme"
+        case .gameDoomE1M1:         return "DOOM · E1M1 Gate"
+        case .gameGuileTheme:       return "Street Fighter · Guile"
+        case .gameHaloChant:        return "Halo · Main Theme"
+        case .gameMegalovania:      return "Undertale · Megalovania"
+        case .gameKirbyGreens:      return "Kirby · Green Greens"
+
+        case .tvTwinPeaks:          return "Twin Peaks · Main"
+        case .tvStrangerThings:     return "Stranger Things"
+        case .tvXFiles:             return "The X-Files"
+        case .tvDoctorWho:          return "Doctor Who"
+        case .tvSimpsons:           return "The Simpsons"
+        case .tvSeinfeld:           return "Seinfeld · Bass"
+        case .tvGameOfThrones:      return "Game of Thrones"
+        case .tvSuccession:         return "Succession · Main"
+        case .tvPinkPanther:        return "Pink Panther"
+        case .tvMissionImpossible:  return "Mission Impossible"
+        case .tvKnightRider:        return "Knight Rider"
+        case .tvTheOffice:          return "The Office"
         }
     }
 
     var shortLabel: String {
         switch self {
-        case .binaryMatrix:      return "MATRIX"
-        case .bachCMinorFugue:   return "BWV 847"
-        case .bachLittleGMinor:  return "BWV 578"
-        case .bachDMinorToccata: return "BWV 565"
-        case .bachInvention13:   return "BWV 784"
-        case .aphexAvril:        return "AVRIL"
-        case .aphexXtal:         return "XTAL"
-        case .aphexAlberto:      return "ALBERTO"
-        case .aphexFlim:         return "FLIM"
-        case .aphexHeliosphan:   return "HELIOS"
+        case .bachCMinorFugue:      return "BWV 847"
+        case .bachLittleGMinor:     return "BWV 578"
+        case .bachDMinorToccata:    return "BWV 565"
+        case .bachInvention13:      return "BWV 784"
+        case .bachCMajorFugue:      return "BWV 846"
+        case .bachGMinorWtc:        return "BWV 861"
+        case .bachArtOfFugue:       return "BWV 1080"
+        case .bachEMinorFugue:      return "BWV 855"
+
+        case .aphexAvril:           return "AVRIL"
+        case .aphexXtal:            return "XTAL"
+        case .aphexAlberto:         return "ALBERTO"
+        case .aphexFlim:            return "FLIM"
+        case .aphexHeliosphan:      return "HELIOS"
+
+        case .gameMarioOverworld:   return "MARIO"
+        case .gameMarioUnderground: return "UNDERGRD"
+        case .gameZeldaOverworld:   return "ZELDA"
+        case .gameZeldaLostWoods:   return "LOST WDS"
+        case .gameTetris:           return "TETRIS"
+        case .gamePacMan:           return "PAC-MAN"
+        case .gameSonicGreenHill:   return "SONIC"
+        case .gameMetroidBrinstar:  return "METROID"
+        case .gameCastlevania:      return "VAMPIRE"
+        case .gameMegaManWily:      return "WILY"
+        case .gameFinalFantasy:     return "FF HARP"
+        case .gameChronoTrigger:    return "CHRONO"
+        case .gameLavenderTown:     return "LAVENDER"
+        case .gameMinecraftSweden:  return "SWEDEN"
+        case .gameMortalKombat:     return "KOMBAT"
+        case .gameDoomE1M1:         return "DOOM"
+        case .gameGuileTheme:       return "GUILE"
+        case .gameHaloChant:        return "HALO"
+        case .gameMegalovania:      return "MEGALO"
+        case .gameKirbyGreens:      return "KIRBY"
+
+        case .tvTwinPeaks:          return "TWIN PKS"
+        case .tvStrangerThings:     return "STRANGER"
+        case .tvXFiles:             return "X-FILES"
+        case .tvDoctorWho:          return "DR WHO"
+        case .tvSimpsons:           return "SIMPSONS"
+        case .tvSeinfeld:           return "SEINFELD"
+        case .tvGameOfThrones:      return "THRONES"
+        case .tvSuccession:         return "SUCCESSN"
+        case .tvPinkPanther:        return "PANTHER"
+        case .tvMissionImpossible:  return "MISSION"
+        case .tvKnightRider:        return "KNIGHT"
+        case .tvTheOffice:          return "OFFICE"
         }
     }
 
     var lcdCode: String {
-        switch self {
-        case .binaryMatrix:      return "bIn"
-        case .bachCMinorFugue:   return "bCH1"
-        case .bachLittleGMinor:  return "bCH2"
-        case .bachDMinorToccata: return "bCH3"
-        case .bachInvention13:   return "bCH4"
-        case .aphexAvril:        return "Idn1"
-        case .aphexXtal:         return "Idn2"
-        case .aphexAlberto:      return "Idn3"
-        case .aphexFlim:         return "Idn4"
-        case .aphexHeliosphan:   return "Idn5"
+        switch category {
+        case .bach:  return "bCH\(rawValue + 1)"
+        case .idm:   return "Idn\(rawValue - 7)"
+        case .games: return String(format: "G-%02d", rawValue - 12)
+        case .tv:    return String(format: "t-%02d", rawValue - 32)
         }
     }
 
     var defaultBPM: Float {
         switch self {
-        case .binaryMatrix:      return 112
-        case .bachCMinorFugue:   return 94
-        case .bachLittleGMinor:  return 102
-        case .bachDMinorToccata: return 112
-        case .bachInvention13:   return 104
-        case .aphexAvril:        return 78
-        case .aphexXtal:         return 126
-        case .aphexAlberto:      return 94
-        case .aphexFlim:         return 136
-        case .aphexHeliosphan:   return 130
+        case .bachCMinorFugue:      return 94
+        case .bachLittleGMinor:     return 102
+        case .bachDMinorToccata:    return 112
+        case .bachInvention13:      return 104
+        case .bachCMajorFugue:      return 86
+        case .bachGMinorWtc:        return 84
+        case .bachArtOfFugue:       return 82
+        case .bachEMinorFugue:      return 108
+
+        case .aphexAvril:           return 78
+        case .aphexXtal:            return 126
+        case .aphexAlberto:         return 94
+        case .aphexFlim:            return 136
+        case .aphexHeliosphan:      return 130
+
+        case .gameMarioOverworld:   return 100
+        case .gameMarioUnderground: return 104
+        case .gameZeldaOverworld:   return 118
+        case .gameZeldaLostWoods:   return 126
+        case .gameTetris:           return 132
+        case .gamePacMan:           return 116
+        case .gameSonicGreenHill:   return 118
+        case .gameMetroidBrinstar:  return 110
+        case .gameCastlevania:      return 124
+        case .gameMegaManWily:      return 134
+        case .gameFinalFantasy:     return 106
+        case .gameChronoTrigger:    return 96
+        case .gameLavenderTown:     return 112
+        case .gameMinecraftSweden:  return 74
+        case .gameMortalKombat:     return 134
+        case .gameDoomE1M1:         return 138
+        case .gameGuileTheme:       return 116
+        case .gameHaloChant:        return 86
+        case .gameMegalovania:      return 120
+        case .gameKirbyGreens:      return 124
+
+        case .tvTwinPeaks:          return 88
+        case .tvStrangerThings:     return 84
+        case .tvXFiles:             return 118
+        case .tvDoctorWho:          return 124
+        case .tvSimpsons:           return 128
+        case .tvSeinfeld:           return 112
+        case .tvGameOfThrones:      return 126
+        case .tvSuccession:         return 92
+        case .tvPinkPanther:        return 110
+        case .tvMissionImpossible:  return 132
+        case .tvKnightRider:        return 116
+        case .tvTheOffice:          return 120
         }
     }
 
-    /// Steps per quarter-note beat (2.0 = 8th notes, 4.0 = 16th notes).
-    var stepsPerBeat: Double {
-        switch self {
-        case .binaryMatrix: return 2.0
-        default:            return 4.0
+    var stepsPerBeat: Double { 4.0 }
+
+    /// Unique pitch classes (`0..11`) present in this melody for constraining the playable keyboard.
+    var pitchClasses: Set<Int> {
+        var set = Set<Int>()
+        for step in melodySteps {
+            if let n = step.note { set.insert(((n % 12) + 12) % 12) }
+            if let b = step.bassNote { set.insert(((b % 12) + 12) % 12) }
         }
+        return set
     }
 
-    /// 32-step chromatic + contrapuntal melodic sequence (empty for `.binaryMatrix`).
+    /// 32-step melodic + contrapuntal/bass sequence.
     var melodySteps: [KerfMelodyStep] {
         switch self {
-        case .binaryMatrix:
-            return []
-
+        // MARK: 8 Bach Fugues
         case .bachCMinorFugue:
-            // WTC Book I, Fugue No. 2 in C Minor (BWV 847) subject + answer continuation
-            return [
-                .init(72, bass: 48, vel: 0.96), .init(71, vel: 0.78), .init(72, vel: 0.88), .init(67, vel: 0.82),
-                .init(68, vel: 0.92), .init(72, vel: 0.86), .init(71, vel: 0.78), .init(72, vel: 0.88),
-                .init(74, bass: 55, vel: 0.95), .init(67, vel: 0.80), .init(72, vel: 0.88), .init(71, vel: 0.78),
-                .init(72, vel: 0.90), .init(74, vel: 0.86), .init(65, bass: 53, vel: 0.90), .init(67, vel: 0.82),
-                .init(68, bass: 56, vel: 0.94), .init(67, vel: 0.82), .init(65, vel: 0.84), .init(63, vel: 0.88),
-                .init(65, bass: 53, vel: 0.90), .init(63, vel: 0.80), .init(62, vel: 0.84), .init(60, vel: 0.88),
-                .init(62, bass: 55, vel: 0.94), .init(60, vel: 0.82), .init(59, vel: 0.86), .init(60, vel: 0.90),
-                .init(62, vel: 0.86), .init(55, bass: 43, vel: 0.92), .init(60, bass: 48, vel: 0.95), .init(63, vel: 0.82),
-            ]
+            // WTC I, Fugue No. 2 in C Minor (BWV 847)
+            return Self.makeSteps(
+                [72, 71, 72, 67, 68, 72, 71, 72, 74, 67, 72, 71, 72, 74, 65, 67,
+                 68, 67, 65, 63, 65, 63, 62, 60, 62, 60, 59, 60, 62, 55, 60, 63],
+                bass: [48, nil, nil, nil, nil, nil, nil, nil, 55, nil, nil, nil, nil, nil, 53, nil,
+                       56, nil, nil, nil, 53, nil, nil, nil, 55, nil, nil, nil, nil, 43, 48, nil]
+            )
 
         case .bachLittleGMinor:
-            // Organ "Little" Fugue in G Minor (BWV 578) iconic subject
-            return [
-                .init(67, bass: 43, vel: 0.98), .init(nil), .init(74, vel: 0.94), .init(nil),
-                .init(70, bass: 46, vel: 0.96), .init(nil), .init(69, vel: 0.84), .init(67, vel: 0.84),
-                .init(70, bass: 50, vel: 0.92), .init(69, vel: 0.82), .init(67, vel: 0.84), .init(66, vel: 0.86),
-                .init(69, bass: 50, vel: 0.95), .init(nil), .init(62, bass: 38, vel: 0.92), .init(nil),
-                .init(67, bass: 43, vel: 0.90), .init(62, vel: 0.76), .init(69, vel: 0.88), .init(62, vel: 0.76),
-                .init(70, bass: 46, vel: 0.92), .init(69, vel: 0.80), .init(67, vel: 0.82), .init(69, vel: 0.84),
-                .init(62, bass: 50, vel: 0.88), .init(67, vel: 0.86), .init(62, vel: 0.76), .init(69, vel: 0.90),
-                .init(62, vel: 0.76), .init(70, bass: 43, vel: 0.94), .init(69, vel: 0.84), .init(67, vel: 0.90),
-            ]
+            // Organ "Little" Fugue in G Minor (BWV 578)
+            return Self.makeSteps(
+                [67, nil, 74, nil, 70, nil, 69, 67, 70, 69, 67, 66, 69, nil, 62, nil,
+                 67, 62, 69, 62, 70, 69, 67, 69, 62, 67, 62, 69, 62, 70, 69, 67],
+                bass: [43, nil, nil, nil, 46, nil, nil, nil, 50, nil, nil, nil, 50, nil, 38, nil,
+                       43, nil, nil, nil, 46, nil, nil, nil, 50, nil, nil, nil, nil, 43, nil, nil]
+            )
 
         case .bachDMinorToccata:
-            // Toccata & Fugue in D Minor (BWV 565) mordent + 16th-note fugue bariolage
-            return [
-                .init(69, bass: 38, vel: 0.98), .init(67, vel: 0.84), .init(69, vel: 0.96), .init(nil),
-                .init(nil), .init(nil), .init(67, vel: 0.88), .init(65, vel: 0.86),
-                .init(64, bass: 45, vel: 0.88), .init(62, vel: 0.86), .init(61, vel: 0.92), .init(nil),
-                .init(62, bass: 38, vel: 0.98), .init(nil), .init(nil), .init(nil),
-                .init(69, bass: 50, vel: 0.92), .init(67, vel: 0.78), .init(69, vel: 0.90), .init(65, vel: 0.80),
-                .init(69, bass: 45, vel: 0.92), .init(64, vel: 0.78), .init(69, vel: 0.90), .init(62, vel: 0.82),
-                .init(69, bass: 45, vel: 0.92), .init(61, vel: 0.80), .init(69, vel: 0.90), .init(62, vel: 0.84),
-                .init(69, bass: 50, vel: 0.92), .init(64, vel: 0.82), .init(65, vel: 0.88), .init(67, vel: 0.90),
-            ]
+            // Toccata & Fugue in D Minor (BWV 565)
+            return Self.makeSteps(
+                [69, 67, 69, nil, nil, nil, 67, 65, 64, 62, 61, nil, 62, nil, nil, nil,
+                 69, 67, 69, 65, 69, 64, 69, 62, 69, 61, 69, 62, 69, 64, 65, 67],
+                bass: [38, nil, nil, nil, nil, nil, nil, nil, 45, nil, nil, nil, 38, nil, nil, nil,
+                       50, nil, nil, nil, 45, nil, nil, nil, 45, nil, nil, nil, 50, nil, nil, nil]
+            )
 
         case .bachInvention13:
             // Two-Part Invention No. 13 in A Minor (BWV 784)
-            return [
-                .init(nil, bass: 45, vel: 0.88), .init(64, vel: 0.84), .init(69, vel: 0.90), .init(72, vel: 0.94),
-                .init(71, bass: 44, vel: 0.92), .init(64, vel: 0.80), .init(71, vel: 0.88), .init(74, vel: 0.94),
-                .init(72, bass: 45, vel: 0.94), .init(76, vel: 0.92), .init(68, bass: 52, vel: 0.90), .init(76, vel: 0.88),
-                .init(69, bass: 57, vel: 0.95), .init(64, vel: 0.80), .init(60, vel: 0.82), .init(64, vel: 0.84),
-                .init(65, bass: 50, vel: 0.94), .init(69, vel: 0.86), .init(74, vel: 0.92), .init(77, vel: 0.96),
-                .init(76, bass: 52, vel: 0.92), .init(74, vel: 0.86), .init(72, vel: 0.88), .init(71, vel: 0.84),
-                .init(72, bass: 45, vel: 0.94), .init(69, vel: 0.86), .init(68, bass: 40, vel: 0.90), .init(71, vel: 0.88),
-                .init(69, bass: 45, vel: 0.96), .init(64, vel: 0.82), .init(60, vel: 0.80), .init(57, vel: 0.86),
-            ]
+            return Self.makeSteps(
+                [nil, 64, 69, 72, 71, 64, 71, 74, 72, 76, 68, 76, 69, 64, 60, 64,
+                 65, 69, 74, 77, 76, 74, 72, 71, 72, 69, 68, 71, 69, 64, 60, 57],
+                bass: [45, nil, nil, nil, 44, nil, nil, nil, 45, nil, 52, nil, 57, nil, nil, nil,
+                       50, nil, nil, nil, 52, nil, nil, nil, 45, nil, 40, nil, 45, nil, nil, nil]
+            )
 
+        case .bachCMajorFugue:
+            // WTC I, Fugue No. 1 in C Major (BWV 846) subject + tonal answer
+            return Self.makeSteps(
+                [nil, 60, 62, 64, 65, nil, 67, 65, 64, 69, 62, 67, nil, 65, 64, 62,
+                 64, 67, 69, 71, 72, nil, 74, 72, 71, 69, 67, 65, 64, 62, 60, nil],
+                bass: [48, nil, nil, nil, 53, nil, 48, nil, 52, nil, 50, 43, nil, nil, 48, nil,
+                       55, nil, nil, nil, 48, nil, 50, nil, 43, nil, 48, nil, 52, 55, 48, nil]
+            )
+
+        case .bachGMinorWtc:
+            // WTC I, Fugue No. 16 in G Minor (BWV 861) subject + answer
+            return Self.makeSteps(
+                [nil, 62, 63, 62, 67, nil, 66, 67, 69, 67, 66, 67, 62, nil, 70, 69,
+                 67, 65, 63, 62, 63, 65, 67, 69, 70, nil, 69, 67, 66, 69, 67, nil],
+                bass: [43, nil, nil, nil, 46, nil, 50, nil, 43, nil, 50, nil, 46, nil, 43, nil,
+                       48, nil, 50, nil, 51, nil, 48, nil, 46, nil, 50, nil, 38, nil, 43, nil]
+            )
+
+        case .bachArtOfFugue:
+            // The Art of Fugue, Contrapunctus I in D Minor (BWV 1080)
+            return Self.makeSteps(
+                [62, nil, 69, nil, 65, nil, 62, nil, 61, nil, 62, 64, 65, nil, 64, 62,
+                 69, nil, 74, nil, 72, nil, 70, 69, 67, 65, 64, 62, 61, 64, 62, nil],
+                bass: [38, nil, nil, nil, 45, nil, nil, nil, 45, nil, nil, nil, 50, nil, 48, nil,
+                       45, nil, 50, nil, 48, nil, 46, nil, 43, nil, 45, nil, 33, nil, 38, nil]
+            )
+
+        case .bachEMinorFugue:
+            // WTC I, Fugue No. 10 in E Minor (BWV 855) chromatic two-voice fugue
+            return Self.makeSteps(
+                [64, 67, 71, 69, 71, 68, 69, 67, 66, 67, 64, 66, 63, 64, 59, 64,
+                 67, 71, 76, 75, 76, 72, 71, 69, 67, 66, 64, 63, 64, 66, 67, 64],
+                bass: [40, nil, nil, nil, 47, nil, nil, nil, 45, nil, 43, nil, 47, nil, 40, nil,
+                       52, nil, 48, nil, 47, nil, 45, nil, 43, nil, 47, nil, 40, nil, 47, nil]
+            )
+
+        // MARK: 5 Classic IDM (Aphex Twin)
         case .aphexAvril:
-            // Warm Ab-major melancholic piano arpeggio motif inspired by Avril 14th
-            return [
-                .init(68, bass: 44, vel: 0.84), .init(nil), .init(75, bass: 51, vel: 0.90), .init(nil),
-                .init(72, bass: 56, vel: 0.86), .init(nil), .init(70, vel: 0.78), .init(68, vel: 0.76),
-                .init(65, bass: 41, vel: 0.86), .init(nil), .init(72, bass: 48, vel: 0.88), .init(nil),
-                .init(68, bass: 53, vel: 0.84), .init(nil), .init(nil), .init(nil),
-                .init(61, bass: 37, vel: 0.82), .init(nil), .init(68, bass: 44, vel: 0.88), .init(nil),
-                .init(65, bass: 49, vel: 0.84), .init(nil), .init(63, vel: 0.76), .init(61, vel: 0.74),
-                .init(63, bass: 39, vel: 0.86), .init(nil), .init(70, bass: 46, vel: 0.90), .init(nil),
-                .init(67, bass: 51, vel: 0.84), .init(nil), .init(63, vel: 0.78), .init(nil),
-            ]
+            return Self.makeSteps(
+                [68, nil, 75, nil, 72, nil, 70, 68, 65, nil, 72, nil, 68, nil, nil, nil,
+                 61, nil, 68, nil, 65, nil, 63, 61, 63, nil, 70, nil, 67, nil, 63, nil],
+                bass: [44, nil, 51, nil, 56, nil, nil, nil, 41, nil, 48, nil, 53, nil, nil, nil,
+                       37, nil, 44, nil, 49, nil, nil, nil, 39, nil, 46, nil, 51, nil, nil, nil]
+            )
 
         case .aphexXtal:
-            // Dreamy F# minor ambient-IDM hook inspired by Xtal
-            return [
-                .init(73, bass: 42, vel: 0.92, morph: true), .init(nil), .init(nil, bass: 54, vel: 0.74), .init(69, vel: 0.84),
-                .init(nil), .init(71, vel: 0.86), .init(nil, bass: 42, vel: 0.76), .init(66, vel: 0.88),
-                .init(nil, bass: 38, vel: 0.80), .init(nil), .init(69, bass: 50, vel: 0.88), .init(nil),
-                .init(71, vel: 0.90, morph: true), .init(nil), .init(73, bass: 40, vel: 0.92), .init(nil),
-                .init(76, bass: 45, vel: 0.96, morph: true), .init(nil), .init(nil, bass: 57, vel: 0.75), .init(73, vel: 0.86),
-                .init(nil), .init(71, vel: 0.84), .init(nil, bass: 40, vel: 0.76), .init(69, vel: 0.86),
-                .init(nil, bass: 42, vel: 0.80), .init(nil), .init(66, bass: 49, vel: 0.88), .init(nil),
-                .init(64, bass: 54, vel: 0.82), .init(nil), .init(66, vel: 0.88), .init(nil),
-            ]
+            return Self.makeSteps(
+                [73, nil, nil, 69, nil, 71, nil, 66, nil, nil, 69, nil, 71, nil, 73, nil,
+                 76, nil, nil, 73, nil, 71, nil, 69, nil, nil, 66, nil, 64, nil, 66, nil],
+                bass: [42, nil, 54, nil, nil, nil, 42, nil, 38, nil, 50, nil, nil, nil, 40, nil,
+                       45, nil, 57, nil, nil, nil, 40, nil, 42, nil, 49, nil, 54, nil, nil, nil],
+                morphSteps: [0, 12, 16]
+            )
 
         case .aphexAlberto:
-            // Swung F-minor syncopated nostalgic hook inspired by Alberto Balsalm
-            return [
-                .init(72, bass: 41, vel: 0.94), .init(nil), .init(nil), .init(68, bass: 41, vel: 0.86),
-                .init(nil), .init(nil, bass: 48, vel: 0.78), .init(67, vel: 0.88, morph: true), .init(nil),
-                .init(65, bass: 37, vel: 0.90), .init(nil), .init(68, vel: 0.84), .init(nil, bass: 37, vel: 0.76),
-                .init(67, vel: 0.86), .init(nil, bass: 44, vel: 0.78), .init(nil), .init(nil),
-                .init(70, bass: 39, vel: 0.94), .init(nil), .init(nil), .init(67, bass: 39, vel: 0.86),
-                .init(nil), .init(nil, bass: 46, vel: 0.78), .init(65, vel: 0.88, morph: true), .init(nil),
-                .init(63, bass: 41, vel: 0.90), .init(nil), .init(67, bass: 48, vel: 0.84), .init(nil),
-                .init(65, bass: 41, vel: 0.88, cut: true), .init(nil), .init(nil), .init(nil),
-            ]
+            return Self.makeSteps(
+                [72, nil, nil, 68, nil, nil, 67, nil, 65, nil, 68, nil, 67, nil, nil, nil,
+                 70, nil, nil, 67, nil, nil, 65, nil, 63, nil, 67, nil, 65, nil, nil, nil],
+                bass: [41, nil, nil, 41, nil, 48, nil, nil, 37, nil, nil, 37, nil, 44, nil, nil,
+                       39, nil, nil, 39, nil, 46, nil, nil, 41, nil, 48, nil, 41, nil, nil, nil],
+                morphSteps: [6, 22],
+                cutSteps: [28]
+            )
 
         case .aphexFlim:
-            // Glistening Eb-major music-box arpeggio inspired by Flim
-            return [
-                .init(67, bass: 51, vel: 0.90), .init(70, vel: 0.82), .init(75, vel: 0.88), .init(77, vel: 0.84),
-                .init(79, vel: 0.94, morph: true), .init(nil), .init(77, vel: 0.82), .init(75, vel: 0.84),
-                .init(74, bass: 46, vel: 0.90), .init(70, vel: 0.80), .init(65, vel: 0.78), .init(70, vel: 0.82),
-                .init(74, vel: 0.90), .init(nil), .init(72, vel: 0.84), .init(70, vel: 0.82),
-                .init(72, bass: 48, vel: 0.92), .init(67, vel: 0.80), .init(63, vel: 0.78), .init(67, vel: 0.82),
-                .init(72, vel: 0.88), .init(74, vel: 0.86), .init(75, vel: 0.92, morph: true), .init(nil),
-                .init(70, bass: 44, vel: 0.88), .init(68, vel: 0.82), .init(67, vel: 0.84), .init(65, vel: 0.80),
-                .init(67, bass: 46, vel: 0.90), .init(nil), .init(63, vel: 0.82), .init(nil),
-            ]
+            return Self.makeSteps(
+                [67, 70, 75, 77, 79, nil, 77, 75, 74, 70, 65, 70, 74, nil, 72, 70,
+                 72, 67, 63, 67, 72, 74, 75, nil, 70, 68, 67, 65, 67, nil, 63, nil],
+                bass: [51, nil, nil, nil, nil, nil, nil, nil, 46, nil, nil, nil, nil, nil, nil, nil,
+                       48, nil, nil, nil, nil, nil, nil, nil, 44, nil, nil, nil, 46, nil, nil, nil],
+                morphSteps: [4, 22]
+            )
 
         case .aphexHeliosphan:
-            // Crystalline D-minor pulsing acid-IDM arpeggio inspired by Heliosphan
-            return [
-                .init(74, bass: 38, vel: 0.96, morph: true), .init(69, vel: 0.78), .init(65, vel: 0.80), .init(69, bass: 50, vel: 0.86),
-                .init(72, vel: 0.92), .init(69, vel: 0.78), .init(65, bass: 38, vel: 0.84), .init(67, vel: 0.82),
-                .init(69, bass: 36, vel: 0.94), .init(65, vel: 0.78), .init(62, vel: 0.80), .init(65, bass: 48, vel: 0.86),
-                .init(67, vel: 0.90, cut: true), .init(65, vel: 0.78), .init(64, bass: 36, vel: 0.84), .init(67, vel: 0.82),
-                .init(70, bass: 34, vel: 0.96, morph: true), .init(65, vel: 0.78), .init(62, vel: 0.80), .init(65, bass: 46, vel: 0.86),
-                .init(69, vel: 0.92), .init(65, vel: 0.78), .init(60, bass: 33, vel: 0.84), .init(65, vel: 0.82),
-                .init(67, bass: 31, vel: 0.94), .init(64, vel: 0.78), .init(60, vel: 0.80), .init(64, bass: 43, vel: 0.86),
-                .init(69, vel: 0.94, cut: true), .init(67, vel: 0.82), .init(64, bass: 33, vel: 0.84), .init(61, vel: 0.88),
-            ]
+            return Self.makeSteps(
+                [74, 69, 65, 69, 72, 69, 65, 67, 69, 65, 62, 65, 67, 65, 64, 67,
+                 70, 65, 62, 65, 69, 65, 60, 65, 67, 64, 60, 64, 69, 67, 64, 61],
+                bass: [38, nil, nil, 50, nil, nil, 38, nil, 36, nil, nil, 48, nil, nil, 36, nil,
+                       34, nil, nil, 46, nil, nil, 33, nil, 31, nil, nil, 43, nil, nil, 33, nil],
+                morphSteps: [0, 16],
+                cutSteps: [12, 28]
+            )
+
+        // MARK: 20 Classic Video Game Melodies
+        case .gameMarioOverworld:
+            return Self.makeSteps(
+                [76, 76, nil, 76, nil, 72, 76, nil, 79, nil, nil, nil, 67, nil, nil, nil,
+                 72, nil, nil, 67, nil, nil, 64, nil, nil, 69, nil, 71, nil, 70, 69, nil],
+                bass: [50, 50, nil, 50, nil, 50, 50, nil, 55, nil, nil, nil, 43, nil, nil, nil,
+                       48, nil, nil, 43, nil, nil, 40, nil, nil, 45, nil, 47, nil, 46, 45, nil]
+            )
+
+        case .gameMarioUnderground:
+            return Self.makeSteps(
+                [60, 72, 57, 69, 58, 70, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+                 53, 65, 50, 62, 51, 63, nil, nil, nil, nil, 63, 62, 61, 60, nil, nil],
+                bass: [48, 60, 45, 57, 46, 58, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
+                       41, 53, 38, 50, 39, 51, nil, nil, nil, nil, nil, nil, nil, 48, nil, nil]
+            )
+
+        case .gameZeldaOverworld:
+            return Self.makeSteps(
+                [70, nil, nil, 65, nil, nil, 70, 70, 72, 74, 75, 77, nil, nil, nil, nil,
+                 77, nil, 77, 78, 80, 82, nil, nil, 82, 80, 78, 80, 78, 77, nil, nil],
+                bass: [46, nil, nil, 46, nil, 46, 46, nil, 44, nil, nil, 44, nil, 44, 44, nil,
+                       42, nil, nil, 42, nil, 42, 42, nil, 46, nil, 44, nil, 42, 41, nil, nil]
+            )
+
+        case .gameZeldaLostWoods:
+            return Self.makeSteps(
+                [65, 69, 71, nil, 65, 69, 71, nil, 65, 69, 71, 76, 74, nil, 71, 72,
+                 71, 67, 64, nil, nil, nil, 62, 64, 67, 64, nil, nil, nil, nil, nil, nil],
+                bass: [41, nil, 48, nil, 41, nil, 48, nil, 43, nil, 50, nil, 43, nil, 50, nil,
+                       40, nil, 47, nil, 40, nil, 47, nil, 45, nil, 52, nil, 45, nil, 52, nil]
+            )
+
+        case .gameTetris:
+            return Self.makeSteps(
+                [76, nil, 71, 72, 74, nil, 72, 71, 69, nil, 69, 72, 76, nil, 74, 72,
+                 71, nil, nil, 72, 74, nil, 76, nil, 72, nil, 69, nil, 69, nil, nil, nil],
+                bass: [40, 52, 40, 52, 40, 52, 40, 52, 45, 57, 45, 57, 45, 57, 45, 57,
+                       44, 56, 44, 56, 40, 52, 40, 52, 45, 57, 45, 57, 45, nil, 52, nil]
+            )
+
+        case .gamePacMan:
+            return Self.makeSteps(
+                [59, 71, 66, 63, 71, 66, 63, nil, 60, 72, 67, 64, 72, 67, 64, nil,
+                 59, 71, 66, 63, 71, 66, 63, nil, 63, 64, 65, 66, 67, 68, 69, 71],
+                bass: [47, nil, nil, nil, 47, nil, nil, nil, 48, nil, nil, nil, 48, nil, nil, nil,
+                       47, nil, nil, nil, 47, nil, nil, nil, 43, nil, 45, nil, 47, nil, 47, nil]
+            )
+
+        case .gameSonicGreenHill:
+            return Self.makeSteps(
+                [nil, 72, 69, 72, 71, 72, 71, 67, nil, 69, 76, 74, 72, 71, 72, 71,
+                 67, nil, 72, 69, 72, 71, 72, 71, 67, nil, 69, 69, 65, 69, 67, nil],
+                bass: [48, nil, 48, 55, 48, nil, 55, nil, 45, nil, 45, 52, 45, nil, 52, nil,
+                       41, nil, 41, 48, 41, nil, 48, nil, 43, nil, 43, 50, 43, nil, 50, nil]
+            )
+
+        case .gameMetroidBrinstar:
+            return Self.makeSteps(
+                [64, nil, 67, 71, 76, nil, 74, 71, 72, nil, 71, 69, 67, nil, 66, nil,
+                 64, nil, 71, 74, 79, nil, 78, 74, 76, nil, 71, 69, 67, nil, 64, nil],
+                bass: [40, 40, nil, 47, 40, 40, nil, 47, 48, 48, nil, 43, 47, 47, nil, 42,
+                       40, 40, nil, 47, 43, 43, nil, 50, 40, 40, nil, 47, 40, nil, 40, nil]
+            )
+
+        case .gameCastlevania:
+            return Self.makeSteps(
+                [69, 70, 69, 67, 65, 64, 62, 61, 62, nil, 65, nil, 69, nil, 74, nil,
+                 73, 74, 73, 70, 69, 67, 65, 64, 65, nil, 69, nil, 62, nil, 62, nil],
+                bass: [38, 50, 38, 50, 38, 50, 38, 50, 46, 58, 46, 58, 45, 57, 45, 57,
+                       45, 57, 45, 57, 43, 55, 43, 55, 41, 53, 45, 57, 38, nil, 38, nil]
+            )
+
+        case .gameMegaManWily:
+            return Self.makeSteps(
+                [61, 61, 61, 64, 66, nil, 68, 66, 64, nil, 61, 64, 66, nil, 68, nil,
+                 73, 73, 73, 71, 68, nil, 66, 68, 64, nil, 66, 64, 61, nil, 61, nil],
+                bass: [37, 49, 37, 49, 37, 49, 37, 49, 45, 57, 45, 57, 47, 59, 47, 59,
+                       37, 49, 37, 49, 42, 54, 42, 54, 44, 56, 44, 56, 37, nil, 49, nil]
+            )
+
+        case .gameFinalFantasy:
+            return Self.makeSteps(
+                [48, 50, 52, 55, 60, 62, 64, 67, 72, 74, 76, 79, 76, 74, 72, 67,
+                 45, 47, 48, 52, 57, 59, 60, 64, 69, 71, 72, 76, 72, 71, 69, 64],
+                bass: [36, nil, nil, nil, nil, nil, nil, nil, 48, nil, nil, nil, nil, nil, nil, nil,
+                       33, nil, nil, nil, nil, nil, nil, nil, 45, nil, nil, nil, nil, nil, nil, nil]
+            )
+
+        case .gameChronoTrigger:
+            return Self.makeSteps(
+                [73, nil, 71, 69, 66, nil, 69, 71, 73, nil, 76, 73, 71, nil, 69, nil,
+                 66, nil, 69, 71, 73, nil, 76, 78, 76, nil, 73, 71, 69, nil, 66, nil],
+                bass: [42, nil, 49, nil, 54, nil, 49, nil, 38, nil, 45, nil, 50, nil, 45, nil,
+                       40, nil, 47, nil, 52, nil, 47, nil, 42, nil, 49, nil, 54, nil, 49, nil]
+            )
+
+        case .gameLavenderTown:
+            return Self.makeSteps(
+                [72, nil, 79, nil, 83, nil, 78, nil, 72, nil, 79, nil, 83, nil, 78, nil,
+                 72, nil, 79, nil, 83, nil, 78, nil, 72, nil, 79, nil, 83, nil, 78, nil],
+                bass: [67, nil, nil, nil, 67, nil, nil, nil, 64, nil, nil, nil, 64, nil, nil, nil,
+                       67, nil, 66, nil, 64, nil, 59, nil, 61, nil, nil, nil, 64, nil, nil, nil]
+            )
+
+        case .gameMinecraftSweden:
+            return Self.makeSteps(
+                [69, nil, nil, nil, 73, nil, nil, nil, 76, nil, nil, 73, 71, nil, nil, nil,
+                 69, nil, nil, nil, 66, nil, nil, nil, 68, nil, nil, 69, 73, nil, nil, nil],
+                bass: [45, nil, 52, nil, 57, nil, nil, nil, 42, nil, 49, nil, 54, nil, nil, nil,
+                       38, nil, 45, nil, 50, nil, nil, nil, 40, nil, 47, nil, 52, nil, nil, nil]
+            )
+
+        case .gameMortalKombat:
+            return Self.makeSteps(
+                [69, 69, 72, 69, 74, 69, 76, 74, 72, 72, 76, 72, 79, 72, 76, 72,
+                 67, 67, 71, 67, 72, 67, 74, 72, 65, 65, 69, 65, 72, 65, 72, 71],
+                bass: [45, nil, 45, nil, 45, nil, 45, nil, 48, nil, 48, nil, 48, nil, 48, nil,
+                       43, nil, 43, nil, 43, nil, 43, nil, 41, nil, 41, nil, 41, nil, 43, nil]
+            )
+
+        case .gameDoomE1M1:
+            return Self.makeSteps(
+                [52, 52, 64, 52, 52, 62, 52, 52, 60, 52, 52, 58, 52, 52, 59, 60,
+                 52, 52, 64, 52, 52, 62, 52, 52, 60, 52, 52, 58, nil, nil, nil, nil],
+                bass: [40, 40, 52, 40, 40, 50, 40, 40, 48, 40, 40, 46, 40, 40, 47, 48,
+                       40, 40, 52, 40, 40, 50, 40, 40, 48, 40, 40, 46, nil, nil, nil, nil]
+            )
+
+        case .gameGuileTheme:
+            return Self.makeSteps(
+                [75, nil, 75, 74, nil, 74, 75, nil, nil, 74, 75, nil, 77, nil, 75, nil,
+                 74, nil, 74, 72, nil, 72, 74, nil, nil, 70, 72, nil, 75, nil, 74, nil],
+                bass: [48, nil, 48, nil, 55, nil, 48, nil, 44, nil, 44, nil, 51, nil, 44, nil,
+                       46, nil, 46, nil, 53, nil, 46, nil, 43, nil, 43, nil, 50, nil, 46, nil]
+            )
+
+        case .gameHaloChant:
+            return Self.makeSteps(
+                [64, nil, 66, nil, 67, nil, 66, nil, 69, nil, 67, nil, 66, nil, 64, nil,
+                 71, nil, 73, nil, 74, nil, 73, nil, 71, nil, 69, nil, 66, nil, 64, nil],
+                bass: [40, nil, nil, nil, 47, nil, nil, nil, 45, nil, nil, nil, 47, nil, 40, nil,
+                       47, nil, nil, nil, 50, nil, nil, nil, 45, nil, nil, nil, 47, nil, 40, nil]
+            )
+
+        case .gameMegalovania:
+            return Self.makeSteps(
+                [62, 62, 74, nil, 69, nil, nil, 68, nil, 67, nil, 65, nil, 62, 65, 67,
+                 60, 60, 74, nil, 69, nil, nil, 68, nil, 67, nil, 65, nil, 62, 65, 67],
+                bass: [38, nil, 50, nil, 38, nil, 45, nil, 38, nil, 45, nil, 38, nil, 41, 43,
+                       36, nil, 48, nil, 36, nil, 43, nil, 34, nil, 46, nil, 33, nil, 45, nil]
+            )
+
+        case .gameKirbyGreens:
+            return Self.makeSteps(
+                [67, 71, 74, 79, 76, 74, 71, 67, 69, 72, 76, 74, 72, 71, 69, nil,
+                 67, 71, 74, 79, 81, 79, 76, 74, 71, 74, 72, 69, 67, nil, 67, nil],
+                bass: [43, nil, 50, nil, 43, nil, 50, nil, 48, nil, 55, nil, 50, nil, 57, nil,
+                       43, nil, 50, nil, 48, nil, 55, nil, 50, nil, 45, nil, 43, nil, 43, nil]
+            )
+
+        // MARK: 12 Classic TV Show Melodies
+        case .tvTwinPeaks:
+            return Self.makeSteps(
+                [65, nil, 69, nil, 72, nil, 74, nil, 76, nil, 77, nil, 76, nil, 72, nil,
+                 69, nil, 72, nil, 74, nil, 72, nil, 69, nil, 67, nil, 65, nil, nil, nil],
+                bass: [41, nil, 48, nil, 53, nil, 48, nil, 38, nil, 45, nil, 50, nil, 45, nil,
+                       46, nil, 53, nil, 48, nil, 55, nil, 41, nil, 48, nil, 53, nil, 48, nil]
+            )
+
+        case .tvStrangerThings:
+            return Self.makeSteps(
+                [60, 64, 67, 71, 72, 71, 67, 64, 60, 64, 67, 71, 72, 71, 67, 64,
+                 60, 64, 67, 71, 72, 71, 67, 64, 60, 64, 67, 71, 72, 71, 67, 64],
+                bass: [36, nil, nil, nil, nil, nil, nil, nil, 36, nil, nil, nil, nil, nil, nil, nil,
+                       35, nil, nil, nil, nil, nil, nil, nil, 33, nil, nil, nil, 31, nil, nil, nil]
+            )
+
+        case .tvXFiles:
+            return Self.makeSteps(
+                [69, nil, 76, nil, 74, nil, 76, nil, 79, nil, 76, nil, nil, nil, nil, nil,
+                 69, nil, 76, nil, 74, nil, 76, nil, 81, nil, 76, nil, nil, nil, nil, nil],
+                bass: [45, 52, 57, 52, 45, 52, 57, 52, 45, 52, 57, 52, 45, 52, 57, 52,
+                       41, 48, 53, 48, 43, 50, 55, 50, 45, 52, 57, 52, 45, 52, 57, 52]
+            )
+
+        case .tvDoctorWho:
+            return Self.makeSteps(
+                [nil, nil, 71, nil, 76, nil, 79, nil, 78, nil, 74, nil, 71, nil, nil, nil,
+                 nil, nil, 71, nil, 74, nil, 76, nil, 71, nil, 67, nil, 64, nil, nil, nil],
+                bass: [40, 40, 40, nil, 40, 40, 40, nil, 43, 43, 43, nil, 47, 47, 47, nil,
+                       40, 40, 40, nil, 43, 43, 43, nil, 45, 45, 45, nil, 40, 40, 40, nil]
+            )
+
+        case .tvSimpsons:
+            return Self.makeSteps(
+                [60, nil, nil, 64, nil, 66, nil, 69, 67, nil, nil, 64, nil, 60, nil, 57,
+                 54, 54, 54, 55, nil, nil, 54, 54, 54, 55, 58, 60, nil, nil, nil, nil],
+                bass: [48, nil, nil, 48, nil, 48, nil, 48, 48, nil, nil, 48, nil, 48, nil, 45,
+                       42, 42, 42, 43, nil, nil, 42, 42, 42, 43, 46, 48, nil, nil, nil, nil]
+            )
+
+        case .tvSeinfeld:
+            return Self.makeSteps(
+                [40, nil, 43, 45, nil, 46, 45, 43, 40, nil, 47, nil, 45, 43, 40, nil,
+                 43, nil, 46, 48, nil, 50, 48, 46, 43, nil, 45, nil, 43, 40, 38, nil],
+                bass: [40, nil, nil, nil, 52, nil, nil, nil, 40, nil, 55, nil, nil, nil, 40, nil,
+                       43, nil, nil, nil, 55, nil, nil, nil, 43, nil, 52, nil, nil, nil, 38, nil]
+            )
+
+        case .tvGameOfThrones:
+            return Self.makeSteps(
+                [67, nil, nil, 60, nil, nil, 63, 65, 67, nil, nil, 60, nil, nil, 63, 65,
+                 62, nil, nil, 55, nil, nil, 58, 60, 62, nil, nil, 55, nil, nil, 58, 60],
+                bass: [36, nil, nil, 48, nil, nil, 43, nil, 36, nil, nil, 48, nil, nil, 43, nil,
+                       43, nil, nil, 38, nil, nil, 46, nil, 43, nil, nil, 38, nil, nil, 43, nil]
+            )
+
+        case .tvSuccession:
+            return Self.makeSteps(
+                [72, 71, 67, 68, 67, 63, 62, 60, 72, 71, 67, 68, 74, 72, 71, 67,
+                 75, 74, 72, 71, 72, 68, 67, 63, 62, 63, 65, 67, 68, 67, 62, 60],
+                bass: [36, nil, nil, nil, 48, nil, nil, nil, 36, nil, nil, nil, 43, nil, nil, nil,
+                       44, nil, nil, nil, 41, nil, nil, nil, 43, nil, nil, nil, 31, nil, 36, nil]
+            )
+
+        case .tvPinkPanther:
+            return Self.makeSteps(
+                [63, 64, nil, nil, 66, 67, nil, nil, 63, 64, nil, 66, 67, nil, 72, 71,
+                 nil, 64, 67, nil, 71, nil, 70, nil, 69, 67, 64, 62, 64, nil, nil, nil],
+                bass: [40, nil, nil, nil, 40, nil, nil, nil, 40, nil, nil, nil, 40, nil, 47, nil,
+                       40, nil, 43, nil, 47, nil, 46, nil, 45, nil, 43, nil, 40, nil, nil, nil]
+            )
+
+        case .tvMissionImpossible:
+            return Self.makeSteps(
+                [70, nil, nil, 72, nil, nil, 74, nil, 70, nil, nil, 67, nil, nil, 65, nil,
+                 70, nil, nil, 72, nil, nil, 74, nil, 75, nil, nil, 74, nil, 72, 70, nil],
+                bass: [43, nil, nil, 43, nil, nil, 46, nil, 48, nil, 43, nil, nil, 43, nil, nil,
+                       41, nil, 42, nil, 43, nil, nil, 43, nil, nil, 46, nil, 48, nil, 43, nil]
+            )
+
+        case .tvKnightRider:
+            return Self.makeSteps(
+                [66, 67, 66, 73, 66, 67, 66, 73, 66, 67, 66, 71, 69, 67, 66, nil,
+                 66, 67, 66, 74, 73, 71, 69, 67, 66, 67, 66, 64, 66, nil, 66, nil],
+                bass: [42, 42, 42, 42, 42, 42, 42, 42, 43, 43, 43, 43, 40, 40, 42, 42,
+                       42, 42, 42, 42, 47, 47, 45, 45, 43, 43, 40, 40, 42, nil, 42, nil]
+            )
+
+        case .tvTheOffice:
+            return Self.makeSteps(
+                [79, nil, 74, 71, 74, nil, 79, nil, 76, nil, 72, 69, 72, nil, 76, nil,
+                 74, nil, 71, 67, 71, nil, 74, nil, 72, 71, 69, 67, 69, nil, 67, nil],
+                bass: [43, nil, 50, nil, 43, nil, 50, nil, 48, nil, 55, nil, 48, nil, 55, nil,
+                       40, nil, 47, nil, 40, nil, 47, nil, 48, nil, 50, nil, 43, nil, 43, nil]
+            )
+        }
+    }
+
+    private static func makeSteps(
+        _ melody: [Int?],
+        bass: [Int?],
+        morphSteps: Set<Int> = [],
+        cutSteps: Set<Int> = []
+    ) -> [KerfMelodyStep] {
+        let count = max(melody.count, bass.count)
+        return (0..<count).map { i in
+            let m = i < melody.count ? melody[i] : nil
+            let b = i < bass.count ? bass[i] : nil
+            let vel: Float = (i % 4 == 0) ? 0.94 : ((i % 2 == 0) ? 0.86 : 0.78)
+            return KerfMelodyStep(
+                m,
+                bass: b,
+                vel: vel,
+                morph: morphSteps.contains(i),
+                cut: cutSteps.contains(i)
+            )
         }
     }
 }
@@ -346,11 +810,12 @@ nonisolated struct KerfFXSlotState: Identifiable, Equatable, Sendable {
 // MARK: - Complete Bluetooth MIDI CC Target Map (All Synth + FX Parameters)
 
 nonisolated enum KerfMidiTarget: String, CaseIterable, Identifiable, Sendable {
-    // Core Synth
+    // Core Synth (12 targets)
     case volume
     case strike
     case bore
     case drift
+    case decay
     case bpm
     case waveFamily
     case scale
@@ -377,6 +842,7 @@ nonisolated enum KerfMidiTarget: String, CaseIterable, Identifiable, Sendable {
         case .strike:           return 74
         case .bore:             return 71
         case .drift:            return 1
+        case .decay:            return 72
         case .bpm:              return 20
         case .waveFamily:       return 21
         case .scale:            return 22
@@ -425,6 +891,7 @@ nonisolated enum KerfMidiTarget: String, CaseIterable, Identifiable, Sendable {
         case .strike:           return "Strike"
         case .bore:             return "Bore"
         case .drift:            return "Drift (Mod)"
+        case .decay:            return "Note Decay"
         case .bpm:              return "Tempo (BPM)"
         case .waveFamily:       return "Wave Family"
         case .scale:            return "Scale"
@@ -586,25 +1053,19 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
 
     let sampleRate: Double
 
-    // Lock-free atomic state written from MainActor, read on audio thread
     private let orderAtoms: UnsafeMutablePointer<Atomic<Int>>
     private let enabledAtoms: UnsafeMutablePointer<Atomic<Bool>>
-    private let paramAtoms: UnsafeMutablePointer<Atomic<UInt32>> // 8 * 3
-
-    // Audio-thread smoothed parameters
+    private let paramAtoms: UnsafeMutablePointer<Atomic<UInt32>>
     private var smoothParams: [Double]
 
-    // 0. Distortion state
     private var distToneL: Double = 0
     private var distToneR: Double = 0
 
-    // 1. Reverb tank (4 stereo combs + 2 stereo allpasses)
     private var revCombsL: [FXCombFilter]
     private var revCombsR: [FXCombFilter]
     private var revApL: [FXAllpassDelay]
     private var revApR: [FXAllpassDelay]
 
-    // 2. Reverse Bloom Reverb (overlapping reverse-grain reverb buffer + diffuser)
     private let bloomBufL: UnsafeMutablePointer<Double>
     private let bloomBufR: UnsafeMutablePointer<Double>
     private let bloomSize: Int
@@ -618,32 +1079,25 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
     private var bloomLpL: Double = 0
     private var bloomLpR: Double = 0
 
-    // 3. Stereo Ping-Pong Delay
     private var delayLineL: FXDelayLine
     private var delayLineR: FXDelayLine
     private var delayLpL: Double = 0
     private var delayLpR: Double = 0
 
-    // 4. 6-Stage Stereo Phaser
     private var phaserPhase: Double = 0
     private var phaserStateL: [Double] = [0, 0, 0, 0, 0, 0]
     private var phaserStateR: [Double] = [0, 0, 0, 0, 0, 0]
     private var phaserFbL: Double = 0
     private var phaserFbR: Double = 0
 
-    // 5. Stereo Flanger
     private var flangerLineL: FXDelayLine
     private var flangerLineR: FXDelayLine
     private var flangerPhase: Double = 0
-    private var flangerFbL: Double = 0
-    private var flangerFbR: Double = 0
 
-    // 6. Bitcrush
     private var crushCounter: Double = 0
     private var crushHoldL: Double = 0
     private var crushHoldR: Double = 0
 
-    // 7. Stereo Chorus
     private var chorusLineL: FXDelayLine
     private var chorusLineR: FXDelayLine
     private var chorusPhase: Double = 0
@@ -764,7 +1218,6 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
         phaserStateR = [0, 0, 0, 0, 0, 0]
         phaserFbL = 0; phaserFbR = 0
         flangerLineL.clear(); flangerLineR.clear()
-        flangerFbL = 0; flangerFbR = 0
         crushCounter = 0; crushHoldL = 0; crushHoldR = 0
         chorusLineL.clear(); chorusLineR.clear()
     }
@@ -792,7 +1245,6 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
 
             switch fxIdx {
             case KerfFXType.distortion.rawValue:
-                // DRIVE (1x..18x), TONE (LP filter), MIX
                 let drive = 1.0 + p1 * 17.0
                 let shapedL = tanh(l * drive + 0.14 * l * l * drive * 0.25) / tanh(max(1.0, drive * 0.55))
                 let shapedR = tanh(r * drive + 0.14 * r * r * drive * 0.25) / tanh(max(1.0, drive * 0.55))
@@ -803,7 +1255,6 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
                 r = r * (1.0 - p3) + distToneR * p3
 
             case KerfFXType.reverb.rawValue:
-                // DECAY, DAMP, MIX
                 let fb = 0.62 + p1 * 0.31
                 let damp = 0.12 + p2 * 0.68
                 let monoIn = (l + r) * 0.35
@@ -823,12 +1274,9 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
                 r = r * (1.0 - p3 * 0.45) + sumR * p3
 
             case KerfFXType.reverseBloom.rawValue:
-                // SWELL (reverse grain length), SIZE (diffusion feedback), MIX
                 let fbGain = 0.18 + p2 * 0.52
-                let feedL = tanh(l * 0.72 + bloomFbR * fbGain)
-                let feedR = tanh(r * 0.72 + bloomFbL * fbGain)
-                bloomBufL[bloomWriteIdx] = feedL
-                bloomBufR[bloomWriteIdx] = feedR
+                bloomBufL[bloomWriteIdx] = tanh(l * 0.72 + bloomFbR * fbGain)
+                bloomBufR[bloomWriteIdx] = tanh(r * 0.72 + bloomFbL * fbGain)
 
                 let grainSamples = sampleRate * (0.16 + p1 * 0.68)
                 bloomGrainPhase += 1.0 / grainSamples
@@ -836,18 +1284,13 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
 
                 let phaseA = bloomGrainPhase
                 let phaseB = phaseA >= 0.5 ? (phaseA - 0.5) : (phaseA + 0.5)
-
-                // Backwards read pointer moves twice as fast behind write head inside each Hann window
-                let offsetA = 8.0 + phaseA * grainSamples
-                let offsetB = 8.0 + phaseB * grainSamples
-                let idxA = (bloomWriteIdx - Int(offsetA)) & bloomMask
-                let idxB = (bloomWriteIdx - Int(offsetB)) & bloomMask
+                let idxA = (bloomWriteIdx - Int(8.0 + phaseA * grainSamples)) & bloomMask
+                let idxB = (bloomWriteIdx - Int(8.0 + phaseB * grainSamples)) & bloomMask
                 let winA = 0.5 - 0.5 * cos(phaseA * 2.0 * Double.pi)
                 let winB = 0.5 - 0.5 * cos(phaseB * 2.0 * Double.pi)
 
                 var revL = bloomBufL[idxA] * winA + bloomBufL[idxB] * winB
                 var revR = bloomBufR[idxA] * winA + bloomBufR[idxB] * winB
-
                 let diffG = 0.42 + p2 * 0.24
                 for a in 0..<3 {
                     revL = bloomApL[a].process(revL, coeff: diffG)
@@ -863,7 +1306,6 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
                 r = r * (1.0 - p3 * 0.42) + bloomLpR * p3 * 1.15
 
             case KerfFXType.delay.rawValue:
-                // TIME (45ms..820ms stereo ping-pong), FDBK, MIX
                 let delaySecL = 0.045 + p1 * 0.775
                 let delaySecR = delaySecL * 0.75
                 let tapL = delayLineL.read(delaySamples: delaySecL * sampleRate)
@@ -877,7 +1319,6 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
                 r = r * (1.0 - p3 * 0.35) + tapR * p3
 
             case KerfFXType.phaser.rawValue:
-                // RATE (0.08..5.5 Hz), DEPTH, FDBK
                 let rateHz = 0.08 + p1 * p1 * 5.4
                 phaserPhase += rateHz / sampleRate
                 if phaserPhase >= 1.0 { phaserPhase -= 1.0 }
@@ -885,8 +1326,10 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
                 let lfoR = 0.5 + 0.5 * cos(phaserPhase * 2.0 * Double.pi)
                 let fL = 180.0 + lfoL * (2400.0 * p2 + 240.0)
                 let fR = 180.0 + lfoR * (2400.0 * p2 + 240.0)
-                let kL = (tan(Double.pi * min(fL / sampleRate, 0.42)) - 1.0) / (tan(Double.pi * min(fL / sampleRate, 0.42)) + 1.0)
-                let kR = (tan(Double.pi * min(fR / sampleRate, 0.42)) - 1.0) / (tan(Double.pi * min(fR / sampleRate, 0.42)) + 1.0)
+                let tL = tan(Double.pi * min(fL / sampleRate, 0.42))
+                let tR = tan(Double.pi * min(fR / sampleRate, 0.42))
+                let kL = (tL - 1.0) / (tL + 1.0)
+                let kR = (tR - 1.0) / (tR + 1.0)
                 let fb = p3 * 0.72
                 var yL = tanh(l + phaserFbL * fb)
                 var yR = tanh(r + phaserFbR * fb)
@@ -906,29 +1349,25 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
                 r = r * (1.0 - mix * 0.4) + yR * mix
 
             case KerfFXType.flanger.rawValue:
-                // RATE, DEPTH, FDBK
                 let rateHz = 0.06 + p1 * p1 * 4.2
                 flangerPhase += rateHz / sampleRate
                 if flangerPhase >= 1.0 { flangerPhase -= 1.0 }
                 let lfoL = 0.5 + 0.5 * sin(flangerPhase * 2.0 * Double.pi)
                 let lfoR = 0.5 + 0.5 * sin((flangerPhase + 0.25) * 2.0 * Double.pi)
-                let dL = (0.0005 + lfoL * p2 * 0.0075) * sampleRate
-                let dR = (0.0005 + lfoR * p2 * 0.0075) * sampleRate
-                let tapL = flangerLineL.read(delaySamples: dL)
-                let tapR = flangerLineR.read(delaySamples: dR)
-                let fb = (p3 * 1.44) - 0.72 // bipolar metallic/hollow sweep
+                let tapL = flangerLineL.read(delaySamples: (0.0005 + lfoL * p2 * 0.0075) * sampleRate)
+                let tapR = flangerLineR.read(delaySamples: (0.0005 + lfoR * p2 * 0.0075) * sampleRate)
+                let fb = (p3 * 1.44) - 0.72
                 flangerLineL.write(tanh(l + tapL * fb))
                 flangerLineR.write(tanh(r + tapR * fb))
                 l = l * 0.65 + tapL * 0.55
                 r = r * 0.65 + tapR * 0.55
 
             case KerfFXType.bitcrush.rawValue:
-                // BITS (16 down to 2 bits), RATE (downsample 1..36x), MIX
                 let holdPeriod = 1.0 + p2 * p2 * 35.0
                 crushCounter += 1.0
                 if crushCounter >= holdPeriod {
                     crushCounter -= holdPeriod
-                    let bits = 16.0 - p1 * 13.8 // 16 -> 2.2 bits
+                    let bits = 16.0 - p1 * 13.8
                     let levels = pow(2.0, bits) * 0.5
                     crushHoldL = floor(l * levels + 0.5) / levels
                     crushHoldR = floor(r * levels + 0.5) / levels
@@ -937,16 +1376,13 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
                 r = r * (1.0 - p3) + crushHoldR * p3
 
             case KerfFXType.chorus.rawValue:
-                // RATE, DEPTH, MIX
                 let rateHz = 0.15 + p1 * 3.8
                 chorusPhase += rateHz / sampleRate
                 if chorusPhase >= 1.0 { chorusPhase -= 1.0 }
                 let lfoL = 0.5 + 0.5 * sin(chorusPhase * 2.0 * Double.pi)
                 let lfoR = 0.5 + 0.5 * cos(chorusPhase * 2.0 * Double.pi)
-                let dL = (0.008 + lfoL * p2 * 0.014) * sampleRate
-                let dR = (0.009 + lfoR * p2 * 0.014) * sampleRate
-                let tapL = chorusLineL.read(delaySamples: dL)
-                let tapR = chorusLineR.read(delaySamples: dR)
+                let tapL = chorusLineL.read(delaySamples: (0.008 + lfoL * p2 * 0.014) * sampleRate)
+                let tapR = chorusLineR.read(delaySamples: (0.009 + lfoR * p2 * 0.014) * sampleRate)
                 chorusLineL.write(l)
                 chorusLineR.write(r)
                 l = l * (1.0 - p3 * 0.45) + tapL * p3
@@ -957,7 +1393,6 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
             }
         }
 
-        // Guard against numerical instability from chained high-feedback FX
         if !l.isFinite { l = 0 }
         if !r.isFinite { r = 0 }
         return (l, r)

@@ -67,11 +67,11 @@ data class BrownBlasterUiState(
     val kerfStrike: Float = 0.48f,
     val kerfBore: Float = 0.58f,
     val kerfDrift: Float = 0.42f,
-    val kerfBpm: Float = 112.0f,
+    val kerfDecay: Float = 0.52f,
+    val kerfBpm: Float = 94.0f,
     val kerfSequencerRunning: Boolean = true,
-    val kerfPattern: KerfPatternPreset = KerfPatternPreset.BINARY_MATRIX,
+    val kerfPattern: KerfPatternPreset = KerfPatternPreset.BACH_C_MINOR_FUGUE,
     val kerfFXSlots: List<KerfFXSlotState> = KerfFXSlotState.defaults(),
-    val kerfSequence: List<Int> = KerfDsp.defaultSequenceBytes.toList(),
     val kerfCurrentStep: Int = 0,
     val kerfStatusFlash: String? = null,
     val kerfGestureLoopEnabled: Boolean = false,
@@ -83,6 +83,9 @@ data class BrownBlasterUiState(
 
     val activeKerfFXCount: Int
         get() = kerfFXSlots.count { it.isEnabled }
+
+    val powerVolumeDialValue: Float
+        get() = if (isPlaying) volume else 0.0f
 }
 
 class BrownNoiseEngine(context: Context) {
@@ -136,10 +139,10 @@ class BrownNoiseEngine(context: Context) {
     private var kerfTickJob: Job? = null
     private var kerfFlashJob: Job? = null
     private var kerfBlockArray = KerfBlockSculptor.defaultBlock()
-    private var kerfSequenceArray = KerfDsp.defaultSequenceBytes.copyOf()
     private val kerfTrailList = mutableListOf<KerfGesturePoint>()
     private var kerfGesturePlaybackIndex = 0
     private var kerfMidiSculptU = 0.5f
+    private var lastNonZeroVolume = if (initialVolume >= 0.15f) initialVolume else BrownBandCurve.DEFAULT_VOLUME
     private var sleepDeadlineElapsedMs: Long? = null
 
     init {
@@ -189,6 +192,9 @@ class BrownNoiseEngine(context: Context) {
     }
 
     fun start() {
+        if (_uiState.value.volume < 0.06f) {
+            setVolume(max(0.35f, lastNonZeroVolume))
+        }
         val casting = _uiState.value.isCastingExternally
         if (!casting) {
             val focusResult = audioManager.requestAudioFocus(audioFocusRequest)
@@ -239,11 +245,29 @@ class BrownNoiseEngine(context: Context) {
 
     fun setVolume(volume: Float) {
         val clamped = volume.coerceIn(0.0f, 1.0f)
+        if (clamped >= 0.12f) {
+            lastNonZeroVolume = clamped
+        }
         if (_uiState.value.volume == clamped) return
         prefs.edit().putFloat(KEY_VOLUME, clamped).apply()
         _uiState.update { it.copy(volume = clamped) }
         applyMasterGain()
         pushCastState()
+    }
+
+    /** Handles the Braun rotary power-volume dial: powers off easily at zero and clicks on past the dead zone. */
+    fun setPowerVolumeFromDial(rawValue: Float) {
+        val clamped = rawValue.coerceIn(0.0f, 1.0f)
+        if (clamped <= 0.001f) {
+            if (_uiState.value.isPlaying) {
+                stop(fadeDurationSec = 0.15)
+            }
+        } else {
+            setVolume(clamped)
+            if (!_uiState.value.isPlaying) {
+                start()
+            }
+        }
     }
 
     fun cycleThemeMode() {
@@ -332,12 +356,12 @@ class BrownNoiseEngine(context: Context) {
         if (st.isKerfMode) return
         clearSleepTimer()
         dsp.kerfDsp.setBlock(kerfBlockArray)
-        dsp.kerfDsp.setSequenceBytes(kerfSequenceArray)
         dsp.kerfDsp.setWaveFamily(st.kerfWaveFamily)
         dsp.kerfDsp.setScale(st.kerfScale)
         dsp.kerfDsp.setStrike(st.kerfStrike)
         dsp.kerfDsp.setBore(st.kerfBore)
         dsp.kerfDsp.setDrift(st.kerfDrift)
+        dsp.kerfDsp.setDecay(st.kerfDecay)
         dsp.kerfDsp.setBpm(st.kerfBpm)
         dsp.kerfDsp.setPattern(st.kerfPattern)
         dsp.kerfDsp.setSequencerRunning(st.kerfSequencerRunning)
@@ -345,7 +369,7 @@ class BrownNoiseEngine(context: Context) {
         dsp.setKerfEnabled(true)
         midiManager.startIfNeeded()
         _uiState.update { it.copy(isKerfMode = true) }
-        flashKerfLcd("CrF")
+        flashKerfLcd(st.kerfPattern.lcdCode)
         startKerfUiTick()
         if (!st.isPlaying) {
             start()
@@ -406,6 +430,12 @@ class BrownNoiseEngine(context: Context) {
         val clamped = value.coerceIn(0f, 1f)
         dsp.kerfDsp.setDrift(clamped)
         _uiState.update { it.copy(kerfDrift = clamped) }
+    }
+
+    fun setKerfDecay(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        dsp.kerfDsp.setDecay(clamped)
+        _uiState.update { it.copy(kerfDecay = clamped) }
     }
 
     fun setKerfBpm(bpm: Float) {
@@ -495,28 +525,6 @@ class BrownNoiseEngine(context: Context) {
         }
     }
 
-    fun toggleKerfPin(step: Int, bit: Int) {
-        if (step !in kerfSequenceArray.indices || bit !in 0..7) return
-        if (_uiState.value.kerfPattern != KerfPatternPreset.BINARY_MATRIX) {
-            dsp.kerfDsp.setPattern(KerfPatternPreset.BINARY_MATRIX)
-            _uiState.update { it.copy(kerfPattern = KerfPatternPreset.BINARY_MATRIX) }
-        }
-        kerfSequenceArray[step] = (kerfSequenceArray[step] xor (1 shl bit)) and 0xFF
-        dsp.kerfDsp.setSequenceBytes(kerfSequenceArray)
-        _uiState.update { it.copy(kerfSequence = kerfSequenceArray.toList()) }
-    }
-
-    fun clearKerfSequence() {
-        if (_uiState.value.kerfPattern != KerfPatternPreset.BINARY_MATRIX) {
-            dsp.kerfDsp.setPattern(KerfPatternPreset.BINARY_MATRIX)
-            _uiState.update { it.copy(kerfPattern = KerfPatternPreset.BINARY_MATRIX) }
-        }
-        kerfSequenceArray = IntArray(KerfDsp.STEP_COUNT)
-        dsp.kerfDsp.setSequenceBytes(kerfSequenceArray)
-        _uiState.update { it.copy(kerfSequence = kerfSequenceArray.toList()) }
-        flashKerfLcd("CLr")
-    }
-
     fun selectKerfPattern(pattern: KerfPatternPreset, applyDefaultTempo: Boolean = true) {
         dsp.kerfDsp.setPattern(pattern)
         if (applyDefaultTempo) {
@@ -539,8 +547,7 @@ class BrownNoiseEngine(context: Context) {
         val all = KerfPatternPreset.entries
         val count = all.size
         val nextIdx = ((_uiState.value.kerfPattern.ordinal + delta) % count + count) % count
-        val next = all[nextIdx]
-        selectKerfPattern(next, applyDefaultTempo = next != KerfPatternPreset.BINARY_MATRIX)
+        selectKerfPattern(all[nextIdx], applyDefaultTempo = true)
     }
 
     fun triggerKerfNote(degree: Int) {
@@ -624,10 +631,11 @@ class BrownNoiseEngine(context: Context) {
 
     private fun applyMidiControl(target: KerfMidiTarget, value: Float) {
         when (target) {
-            KerfMidiTarget.VOLUME -> setVolume(value)
+            KerfMidiTarget.VOLUME -> setPowerVolumeFromDial(value)
             KerfMidiTarget.STRIKE -> setKerfStrike(value)
             KerfMidiTarget.BORE -> setKerfBore(value)
             KerfMidiTarget.DRIFT -> setKerfDrift(value)
+            KerfMidiTarget.DECAY -> setKerfDecay(value)
             KerfMidiTarget.BPM -> setKerfBpm((56f + value * 128f).roundToInt().toFloat())
             KerfMidiTarget.WAVE_FAMILY -> {
                 val all = KerfWaveFamily.entries
@@ -692,20 +700,9 @@ class BrownNoiseEngine(context: Context) {
     }
 
     fun randomizeKerfPatch() {
-        val bytes = IntArray(KerfDsp.STEP_COUNT)
-        for (s in 0 until KerfDsp.STEP_COUNT) {
-            if (s == 0 || Random.nextDouble() < 0.72) {
-                val deg = Random.nextInt(0, 8)
-                val oct = if (Random.nextDouble() < 0.28) (1 shl 3) else 0
-                val acc = if (s % 4 == 0 || Random.nextDouble() < 0.25) (1 shl 4) else 0
-                val gate = 1 shl 5
-                val morph = if (Random.nextDouble() < 0.30) (1 shl 6) else 0
-                val cut = if (Random.nextDouble() < 0.16) (1 shl 7) else 0
-                bytes[s] = deg or oct or acc or gate or morph or cut
-            }
-        }
-        kerfSequenceArray = bytes
-        dsp.kerfDsp.setSequenceBytes(bytes)
+        val all = KerfPatternPreset.entries
+        val pick = all[Random.nextInt(all.size)]
+        selectKerfPattern(pick, applyDefaultTempo = true)
 
         val block = KerfBlockSculptor.defaultBlock()
         val tools = listOf(
@@ -727,12 +724,7 @@ class BrownNoiseEngine(context: Context) {
         }
         kerfBlockArray = block
         dsp.kerfDsp.setBlock(block)
-        _uiState.update {
-            it.copy(
-                kerfSequence = bytes.toList(),
-                kerfBlock = block.toList(),
-            )
-        }
+        _uiState.update { it.copy(kerfBlock = block.toList()) }
         flashKerfLcd("rnd")
     }
 

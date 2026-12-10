@@ -67,10 +67,20 @@ class KerfSynthDspTest {
     }
 
     @Test
-    fun allBachAndIdmPatternsAndReorderedEightFxProduceBalancedFiniteAudio() {
+    fun all45PatternsDecaySweepAndReorderedEightFxProduceBalancedFiniteAudio() {
+        val all = KerfPatternPreset.entries
+        assertEquals("Expected 45 total patterns", 45, all.size)
+        assertEquals("Expected 8 Bach fugues", 8, KerfPatternPreset.presetsIn(KerfPatternCategory.BACH).size)
+        assertEquals("Expected 5 IDM patterns", 5, KerfPatternPreset.presetsIn(KerfPatternCategory.IDM).size)
+        assertEquals("Expected 20 Game patterns", 20, KerfPatternPreset.presetsIn(KerfPatternCategory.GAMES).size)
+        assertEquals("Expected 12 TV patterns", 12, KerfPatternPreset.presetsIn(KerfPatternCategory.TV).size)
+
         val dsp = KerfDsp(BrownBandCurve.SAMPLE_RATE)
 
-        for (preset in KerfPatternPreset.entries) {
+        for (preset in all) {
+            assertEquals("Expected 32 steps for ${preset.displayName}", 32, preset.melodySteps.size)
+            assertTrue("Expected non-empty pitchClasses for ${preset.displayName}", preset.pitchClasses.isNotEmpty())
+
             dsp.resetAudioState()
             dsp.setPattern(preset)
             dsp.setBpm(preset.defaultBpm)
@@ -90,6 +100,33 @@ class KerfSynthDspTest {
             assertTrue("Expected audible RMS for ${preset.displayName}, got $rms", rms in 0.01..1.2)
             assertTrue("Expected bounded peak for ${preset.displayName}, got $peak", peak < 4.0)
         }
+
+        // Verify DECAY knob genuinely changes voice envelope tail length
+        fun measureTailEnergy(decay: Float): Double {
+            val d = KerfDsp(BrownBandCurve.SAMPLE_RATE)
+            d.setSequencerRunning(false)
+            d.setStrike(0.5f)
+            d.setDecay(decay)
+            d.enqueueMidiNoteOn(60, 0.9f, sustain = false)
+            repeat(9_600) { d.renderFrame() }
+            var energy = 0.0
+            repeat(19_200) {
+                d.renderFrame()
+                assertTrue(d.lastLeft.isFinite() && d.lastRight.isFinite())
+                energy += d.lastLeft * d.lastLeft + d.lastRight * d.lastRight
+            }
+            return energy
+        }
+        val shortTail = measureTailEnergy(0.05f)
+        val longTail = measureTailEnergy(0.95f)
+        assertTrue("Long decay must sustain more energy than short decay (short=$shortTail, long=$longTail)", longTail > shortTail * 4.0)
+
+        // Verify MIDI CC map includes Decay (CC 72): 12 synth + 32 FX = 44 total
+        val synthTargets = KerfMidiTarget.entries.filter { !it.isFx }
+        val fxTargets = KerfMidiTarget.entries.filter { it.isFx }
+        assertEquals(12, synthTargets.size)
+        assertEquals(32, fxTargets.size)
+        assertEquals(72, KerfMidiTarget.DECAY.defaultCC)
 
         // All 8 FX enabled in forward and reversed order + polyphonic MIDI chord & pitch bend
         val allEnabled = KerfFXType.entries.map { fx ->

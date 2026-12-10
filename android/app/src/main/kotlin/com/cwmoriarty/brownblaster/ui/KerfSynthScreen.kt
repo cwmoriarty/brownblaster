@@ -30,10 +30,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,7 +55,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -74,12 +72,10 @@ import androidx.compose.ui.unit.sp
 import com.cwmoriarty.brownblaster.audio.AppThemeMode
 import com.cwmoriarty.brownblaster.audio.AudioRouteState
 import com.cwmoriarty.brownblaster.audio.BrownBlasterUiState
-import com.cwmoriarty.brownblaster.audio.KerfBlockSculptor
-import com.cwmoriarty.brownblaster.audio.KerfDsp
 import com.cwmoriarty.brownblaster.audio.KerfFXType
 import com.cwmoriarty.brownblaster.audio.KerfGesturePoint
+import com.cwmoriarty.brownblaster.audio.KerfPatternCategory
 import com.cwmoriarty.brownblaster.audio.KerfPatternPreset
-import com.cwmoriarty.brownblaster.audio.KerfScale
 import com.cwmoriarty.brownblaster.audio.KerfSculptTool
 import com.cwmoriarty.brownblaster.audio.KerfWaveFamily
 import com.cwmoriarty.brownblaster.audio.OutputRouteKind
@@ -103,11 +99,10 @@ data class KerfActions(
     val onReleaseMidiNote: (Int) -> Unit = {},
     val onSelectPattern: (KerfPatternPreset, Boolean) -> Unit = { _, _ -> },
     val onStepPattern: (Int) -> Unit = {},
-    val onTogglePin: (Int, Int) -> Unit = { _, _ -> },
-    val onClearSequence: () -> Unit = {},
     val onSetStrike: (Float) -> Unit = {},
     val onSetBore: (Float) -> Unit = {},
     val onSetDrift: (Float) -> Unit = {},
+    val onSetDecay: (Float) -> Unit = {},
     val onSetBpm: (Float) -> Unit = {},
     val onToggleSequencer: () -> Unit = {},
     val onCycleScale: () -> Unit = {},
@@ -120,7 +115,7 @@ data class KerfActions(
 )
 
 /**
- * Hidden Braun-styled Kerf synthesizer interface unlocked by setting all 12 EQ sliders to OFF
+ * Hidden Braun-styled synthesizer ("BraunPflaster") unlocked by setting all 12 EQ sliders to OFF
  * and holding `60`, or by holding `15` and `60` simultaneously.
  */
 @Composable
@@ -132,15 +127,19 @@ fun KerfSynthScreen(
     heightDp: Float,
     isWide: Boolean,
     scale: Float,
-    onTogglePlayback: () -> Unit,
-    onSetVolume: (Float) -> Unit,
+    onSetPowerVolume: (Float) -> Unit,
     onCycleThemeMode: () -> Unit,
     onOpenFXOutputSheet: () -> Unit,
     onOpenMidiSheet: () -> Unit = {},
     actions: KerfActions,
-    initialMatrixMode: Boolean = false,
+    initialSequencerView: Boolean = false,
 ) {
-    var isMatrixMode by remember { mutableStateOf(initialMatrixMode) }
+    var isSequencerView by remember { mutableStateOf(initialSequencerView) }
+    var selectedCategory by remember { mutableStateOf(uiState.kerfPattern.category) }
+
+    LaunchedEffect(uiState.kerfPattern) {
+        selectedCategory = uiState.kerfPattern.category
+    }
 
     Box(modifier = Modifier.size(width = widthDp.dp, height = heightDp.dp)) {
         if (isWide) {
@@ -151,10 +150,18 @@ fun KerfSynthScreen(
                 uiState = uiState,
                 routeState = routeState,
                 isMidiConnected = isMidiConnected,
-                isMatrixMode = isMatrixMode,
-                onToggleMatrix = { isMatrixMode = !isMatrixMode },
-                onTogglePlayback = onTogglePlayback,
-                onSetVolume = onSetVolume,
+                isSequencerView = isSequencerView,
+                selectedCategory = selectedCategory,
+                onSelectCategory = { cat ->
+                    selectedCategory = cat
+                    if (uiState.kerfPattern.category != cat) {
+                        KerfPatternPreset.presetsIn(cat).firstOrNull()?.let { first ->
+                            actions.onSelectPattern(first, true)
+                        }
+                    }
+                },
+                onToggleSequencerView = { isSequencerView = !isSequencerView },
+                onSetPowerVolume = onSetPowerVolume,
                 onCycleThemeMode = onCycleThemeMode,
                 onOpenFXOutputSheet = onOpenFXOutputSheet,
                 onOpenMidiSheet = onOpenMidiSheet,
@@ -168,10 +175,18 @@ fun KerfSynthScreen(
                 uiState = uiState,
                 routeState = routeState,
                 isMidiConnected = isMidiConnected,
-                isMatrixMode = isMatrixMode,
-                onToggleMatrix = { isMatrixMode = !isMatrixMode },
-                onTogglePlayback = onTogglePlayback,
-                onSetVolume = onSetVolume,
+                isSequencerView = isSequencerView,
+                selectedCategory = selectedCategory,
+                onSelectCategory = { cat ->
+                    selectedCategory = cat
+                    if (uiState.kerfPattern.category != cat) {
+                        KerfPatternPreset.presetsIn(cat).firstOrNull()?.let { first ->
+                            actions.onSelectPattern(first, true)
+                        }
+                    }
+                },
+                onToggleSequencerView = { isSequencerView = !isSequencerView },
+                onSetPowerVolume = onSetPowerVolume,
                 onCycleThemeMode = onCycleThemeMode,
                 onOpenFXOutputSheet = onOpenFXOutputSheet,
                 onOpenMidiSheet = onOpenMidiSheet,
@@ -189,10 +204,11 @@ private fun KerfLandscapeLayout(
     uiState: BrownBlasterUiState,
     routeState: AudioRouteState,
     isMidiConnected: Boolean,
-    isMatrixMode: Boolean,
-    onToggleMatrix: () -> Unit,
-    onTogglePlayback: () -> Unit,
-    onSetVolume: (Float) -> Unit,
+    isSequencerView: Boolean,
+    selectedCategory: KerfPatternCategory,
+    onSelectCategory: (KerfPatternCategory) -> Unit,
+    onToggleSequencerView: () -> Unit,
+    onSetPowerVolume: (Float) -> Unit,
     onCycleThemeMode: () -> Unit,
     onOpenFXOutputSheet: () -> Unit,
     onOpenMidiSheet: () -> Unit,
@@ -206,9 +222,9 @@ private fun KerfLandscapeLayout(
     val mainH = max(120f, heightDp - headerH - gap)
 
     val rightUsable = max(0f, heightDp - gap * 2f)
-    val dialsH = rightUsable * 0.38f
-    val seqH = rightUsable * 0.295f
-    val bottomH = rightUsable * 0.325f
+    val dialsH = rightUsable * 0.36f
+    val seqH = rightUsable * 0.30f
+    val bottomH = rightUsable * 0.34f
 
     Row(
         modifier = Modifier.fillMaxSize(),
@@ -221,12 +237,12 @@ private fun KerfLandscapeLayout(
             verticalArrangement = Arrangement.spacedBy(gap.dp),
         ) {
             KerfHeaderPanel(
-                showGrille = leftW >= 310f,
-                isMatrixMode = isMatrixMode,
+                showGrille = leftW >= 290f,
+                isSequencerView = isSequencerView,
                 isMidiConnected = isMidiConnected,
                 themeMode = uiState.themeMode,
                 scale = scale,
-                onToggleMatrix = onToggleMatrix,
+                onToggleSequencerView = onToggleSequencerView,
                 onOpenMidiSheet = onOpenMidiSheet,
                 onCycleThemeMode = onCycleThemeMode,
                 modifier = Modifier
@@ -235,7 +251,9 @@ private fun KerfLandscapeLayout(
             )
             KerfMainViewportPanel(
                 uiState = uiState,
-                isMatrixMode = isMatrixMode,
+                isSequencerView = isSequencerView,
+                selectedCategory = selectedCategory,
+                onSelectCategory = onSelectCategory,
                 compact = true,
                 scale = scale,
                 actions = actions,
@@ -251,10 +269,10 @@ private fun KerfLandscapeLayout(
                 .height(heightDp.dp),
             verticalArrangement = Arrangement.spacedBy(gap.dp),
         ) {
-            KerfLandscapeDialsPanel(
+            KerfDialsPanel(
                 uiState = uiState,
+                compact = true,
                 scale = scale,
-                onSetVolume = onSetVolume,
                 actions = actions,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -269,13 +287,12 @@ private fun KerfLandscapeLayout(
                     .fillMaxWidth()
                     .height(seqH.dp),
             )
-            KerfBottomSplitPanel(
+            KerfLandscapeBottomRow(
                 panelWidthDp = rightW,
-                isPortrait = false,
                 scale = scale,
                 uiState = uiState,
                 routeState = routeState,
-                onTogglePlayback = onTogglePlayback,
+                onSetPowerVolume = onSetPowerVolume,
                 onOpenFXOutputSheet = onOpenFXOutputSheet,
                 actions = actions,
                 modifier = Modifier
@@ -294,10 +311,11 @@ private fun KerfPortraitLayout(
     uiState: BrownBlasterUiState,
     routeState: AudioRouteState,
     isMidiConnected: Boolean,
-    isMatrixMode: Boolean,
-    onToggleMatrix: () -> Unit,
-    onTogglePlayback: () -> Unit,
-    onSetVolume: (Float) -> Unit,
+    isSequencerView: Boolean,
+    selectedCategory: KerfPatternCategory,
+    onSelectCategory: (KerfPatternCategory) -> Unit,
+    onToggleSequencerView: () -> Unit,
+    onSetPowerVolume: (Float) -> Unit,
     onCycleThemeMode: () -> Unit,
     onOpenFXOutputSheet: () -> Unit,
     onOpenMidiSheet: () -> Unit,
@@ -306,9 +324,9 @@ private fun KerfPortraitLayout(
     val gap = 9f * scale
     val headerH = 42f * scale
     val bodyH = max(280f, heightDp - headerH - gap * 4f)
-    val bottomH = (bodyH * 0.145f).coerceIn(88f * scale, 124f * scale)
+    val bottomH = (bodyH * 0.132f).coerceIn(80f * scale, 108f * scale)
     val midH = (bodyH * 0.22f).coerceIn(122f * scale, 168f * scale)
-    val dialsH = (bodyH * 0.175f).coerceIn(98f * scale, 132f * scale)
+    val dialsH = (bodyH * 0.16f).coerceIn(88f * scale, 116f * scale)
     val mainH = max(150f, bodyH - bottomH - midH - dialsH)
 
     val midUsableW = max(0f, widthDp - gap)
@@ -320,12 +338,12 @@ private fun KerfPortraitLayout(
         verticalArrangement = Arrangement.spacedBy(gap.dp),
     ) {
         KerfHeaderPanel(
-            showGrille = widthDp >= 320f,
-            isMatrixMode = isMatrixMode,
+            showGrille = widthDp >= 300f,
+            isSequencerView = isSequencerView,
             isMidiConnected = isMidiConnected,
             themeMode = uiState.themeMode,
             scale = scale,
-            onToggleMatrix = onToggleMatrix,
+            onToggleSequencerView = onToggleSequencerView,
             onOpenMidiSheet = onOpenMidiSheet,
             onCycleThemeMode = onCycleThemeMode,
             modifier = Modifier
@@ -335,7 +353,9 @@ private fun KerfPortraitLayout(
 
         KerfMainViewportPanel(
             uiState = uiState,
-            isMatrixMode = isMatrixMode,
+            isSequencerView = isSequencerView,
+            selectedCategory = selectedCategory,
+            onSelectCategory = onSelectCategory,
             compact = false,
             scale = scale,
             actions = actions,
@@ -344,8 +364,9 @@ private fun KerfPortraitLayout(
                 .height(mainH.dp),
         )
 
-        KerfPortraitDialsPanel(
+        KerfDialsPanel(
             uiState = uiState,
+            compact = false,
             scale = scale,
             actions = actions,
             modifier = Modifier
@@ -369,23 +390,22 @@ private fun KerfPortraitLayout(
                     .fillMaxHeight(),
             )
             KerfVolumePanel(
-                volume = uiState.volume,
+                dialValue = uiState.powerVolumeDialValue,
+                isPoweredOn = uiState.isPlaying,
                 showNumbers = true,
                 scale = scale,
-                onVolumeChange = onSetVolume,
+                onPowerVolumeChange = onSetPowerVolume,
                 modifier = Modifier
                     .width(rightMidW.dp)
                     .fillMaxHeight(),
             )
         }
 
-        KerfBottomSplitPanel(
-            panelWidthDp = widthDp,
+        KerfWaveOutputPanel(
             isPortrait = true,
             scale = scale,
             uiState = uiState,
             routeState = routeState,
-            onTogglePlayback = onTogglePlayback,
             onOpenFXOutputSheet = onOpenFXOutputSheet,
             actions = actions,
             modifier = Modifier
@@ -398,18 +418,17 @@ private fun KerfPortraitLayout(
 @Composable
 private fun KerfHeaderPanel(
     showGrille: Boolean,
-    isMatrixMode: Boolean,
+    isSequencerView: Boolean,
     isMidiConnected: Boolean,
     themeMode: AppThemeMode,
     scale: Float,
-    onToggleMatrix: () -> Unit,
+    onToggleSequencerView: () -> Unit,
     onOpenMidiSheet: () -> Unit,
     onCycleThemeMode: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalBraunColors.current
     val haptic = LocalHapticFeedback.current
-    val badgeShape = RoundedCornerShape((4f * scale).dp)
 
     BraunPanel(
         cornerRadius = (11f * scale).dp,
@@ -418,56 +437,30 @@ private fun KerfHeaderPanel(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = (10f * scale).dp),
+                .padding(horizontal = (11f * scale).dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy((7f * scale).dp),
+            horizontalArrangement = Arrangement.spacedBy((8f * scale).dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy((5f * scale).dp),
-            ) {
-                Text(
-                    text = "BrownBlaster",
-                    style = TextStyle(
-                        fontSize = (15.5f * scale).sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = (-0.35).sp,
-                        color = palette.charcoal,
-                    ),
-                    maxLines = 1,
-                    softWrap = false,
-                )
-
-                Box(
-                    modifier = Modifier
-                        .clip(badgeShape)
-                        .background(palette.orange.copy(alpha = 0.14f))
-                        .border(0.75.dp, palette.orange.copy(alpha = 0.45f), badgeShape)
-                        .padding(horizontal = (4.5f * scale).dp, vertical = (2f * scale).dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "KRF",
-                        style = TextStyle(
-                            fontSize = (7.6f * scale).sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp,
-                            color = palette.orange,
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-            }
+            Text(
+                text = "BraunPflaster",
+                style = TextStyle(
+                    fontSize = (15.5f * scale).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = (-0.35).sp,
+                    color = palette.charcoal,
+                ),
+                maxLines = 1,
+                softWrap = false,
+            )
 
             if (showGrille) {
                 BraunSpeakerGrille(
-                    isActive = isMatrixMode,
+                    isActive = isSequencerView,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onToggleMatrix()
+                        onToggleSequencerView()
                     },
-                    activeDescription = "Binary step sequencer",
+                    activeDescription = "Melody sequencer",
                     inactiveDescription = "Carving block",
                     modifier = Modifier
                         .weight(1f)
@@ -540,7 +533,9 @@ private fun KerfHeaderPanel(
 @Composable
 private fun KerfMainViewportPanel(
     uiState: BrownBlasterUiState,
-    isMatrixMode: Boolean,
+    isSequencerView: Boolean,
+    selectedCategory: KerfPatternCategory,
+    onSelectCategory: (KerfPatternCategory) -> Unit,
     compact: Boolean,
     scale: Float,
     actions: KerfActions,
@@ -551,7 +546,7 @@ private fun KerfMainViewportPanel(
         modifier = modifier,
     ) {
         Crossfade(
-            targetState = isMatrixMode,
+            targetState = isSequencerView,
             animationSpec = tween(durationMillis = 200),
             label = "kerfViewportCrossfade",
             modifier = Modifier
@@ -562,10 +557,12 @@ private fun KerfMainViewportPanel(
                     top = ((if (compact) 8f else 9f) * scale).dp,
                     bottom = ((if (compact) 7f else 8f) * scale).dp,
                 ),
-        ) { matrix ->
-            if (matrix) {
-                KerfMatrixViewport(
+        ) { seq ->
+            if (seq) {
+                KerfSequencerViewport(
                     uiState = uiState,
+                    selectedCategory = selectedCategory,
+                    onSelectCategory = onSelectCategory,
                     compact = compact,
                     scale = scale,
                     actions = actions,
@@ -595,15 +592,22 @@ private fun KerfBlockViewport(
     val palette = LocalBraunColors.current
     val haptic = LocalHapticFeedback.current
     val toolH = ((if (compact) 23f else 26f) * scale).dp
-    val keyboardH = ((if (compact) 48f else 58f) * scale).dp
-    val strumW = ((if (compact) 34f else 40f) * scale).dp
+    val keyboardH = ((if (compact) 50f else 60f) * scale).dp
     val iconBtnW = ((if (compact) 25f else 28f) * scale).dp
+
+    val activePitchClasses = remember(uiState.kerfSequencerRunning, uiState.kerfPattern, uiState.kerfScale) {
+        if (uiState.kerfSequencerRunning) {
+            uiState.kerfPattern.pitchClasses
+        } else {
+            uiState.kerfScale.pitchClasses
+        }
+    }
 
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(((if (compact) 6f else 7f) * scale).dp),
     ) {
-        // 5 Kerf sculpting tools + gesture loop toggle + block reset icon
+        // 5 carving tools + gesture loop toggle + block reset icon
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -686,59 +690,40 @@ private fun KerfBlockViewport(
             }
         }
 
-        // Main carving surface + chromatic keyboard with accidentals beside vertical strum plate
-        Row(
+        // Full-width sculpted acoustic block
+        KerfCarvingBlockCanvas(
+            block = uiState.kerfBlock,
+            activeTool = uiState.kerfTool,
+            gestureTrail = uiState.kerfGestureTrail,
+            cursor = uiState.kerfGestureCursor,
+            isLooping = uiState.kerfGestureLoopEnabled,
+            scale = scale,
+            onBeginStroke = actions.onBeginSculptStroke,
+            onSculpt = actions.onSculptBlock,
+            onEndStroke = actions.onEndSculptStroke,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(((if (compact) 6f else 7f) * scale).dp),
-        ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(((if (compact) 5.5f else 7f) * scale).dp),
-            ) {
-                KerfCarvingBlockCanvas(
-                    block = uiState.kerfBlock,
-                    activeTool = uiState.kerfTool,
-                    gestureTrail = uiState.kerfGestureTrail,
-                    cursor = uiState.kerfGestureCursor,
-                    isLooping = uiState.kerfGestureLoopEnabled,
-                    scale = scale,
-                    onBeginStroke = actions.onBeginSculptStroke,
-                    onSculpt = actions.onSculptBlock,
-                    onEndStroke = actions.onEndSculptStroke,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                )
+        )
 
-                KerfChromaticKeyboard(
-                    scale = scale,
-                    onNoteOn = { midi -> actions.onTriggerMidiNote(midi, 0.92f, true) },
-                    onNoteOff = { midi -> actions.onReleaseMidiNote(midi) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(keyboardH),
-                )
-            }
-
-            KerfVerticalStrumStrip(
-                activeScale = uiState.kerfScale,
-                scale = scale,
-                onStrumNote = { midi, vel -> actions.onTriggerMidiNote(midi, vel, false) },
-                modifier = Modifier
-                    .width(strumW)
-                    .fillMaxHeight(),
-            )
-        }
+        // Strictly in-sequence / in-scale Braun keyboard with raised dark accidentals above
+        KerfInScaleKeyboard(
+            activePitchClasses = activePitchClasses,
+            scale = scale,
+            onNoteOn = { midi -> actions.onTriggerMidiNote(midi, 0.92f, true) },
+            onNoteOff = { midi -> actions.onReleaseMidiNote(midi) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(keyboardH),
+        )
     }
 }
 
 @Composable
-private fun KerfMatrixViewport(
+private fun KerfSequencerViewport(
     uiState: BrownBlasterUiState,
+    selectedCategory: KerfPatternCategory,
+    onSelectCategory: (KerfPatternCategory) -> Unit,
     compact: Boolean,
     scale: Float,
     actions: KerfActions,
@@ -747,14 +732,18 @@ private fun KerfMatrixViewport(
     val palette = LocalBraunColors.current
     val haptic = LocalHapticFeedback.current
     val barH = ((if (compact) 23f else 26f) * scale).dp
+    val tabH = ((if (compact) 20f else 22f) * scale).dp
+    val stripH = ((if (compact) 22f else 25f) * scale).dp
     val btnW = (24f * scale).dp
-    val navW = (22f * scale).dp
-    var menuExpanded by remember { mutableStateOf(false) }
+    val titleShape = RoundedCornerShape((5f * scale).dp)
+    val categoryPresets = remember(selectedCategory) { KerfPatternPreset.presetsIn(selectedCategory) }
+    val stripScroll = rememberScrollState()
 
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(((if (compact) 6f else 7f) * scale).dp),
+        verticalArrangement = Arrangement.spacedBy(((if (compact) 5.5f else 6.5f) * scale).dp),
     ) {
+        // Top transport bar: < | Pattern Title | >  and  - / + BPM
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -769,69 +758,41 @@ private fun KerfMatrixViewport(
                 },
                 cornerRadius = (5f * scale).dp,
                 modifier = Modifier
-                    .width(navW)
+                    .width(btnW)
                     .fillMaxHeight()
                     .semantics {
-                        contentDescription = "Previous sequencer pattern"
+                        contentDescription = "Previous melody pattern"
                         role = Role.Button
                     },
             ) {
                 BraunChevronGlyph(pointLeft = true, color = palette.charcoal, modifier = Modifier.size((9f * scale).dp))
             }
 
-            Box {
-                BraunKeycap(
-                    onClick = { menuExpanded = true },
-                    cornerRadius = (5f * scale).dp,
-                    isActive = uiState.kerfPattern != KerfPatternPreset.BINARY_MATRIX,
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .semantics {
-                            contentDescription = "Sequencer pattern"
-                            stateDescription = uiState.kerfPattern.displayName
-                            role = Role.Button
-                        },
-                ) {
-                    Text(
-                        text = uiState.kerfPattern.displayName.uppercase(Locale.US),
-                        style = TextStyle(
-                            fontSize = ((if (compact) 7.4f else 8.0f) * scale).sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.35.sp,
-                            color = if (uiState.kerfPattern == KerfPatternPreset.BINARY_MATRIX) {
-                                palette.charcoal
-                            } else {
-                                palette.orange
-                            },
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = (7f * scale).dp),
-                    )
-                }
-
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                ) {
-                    for (preset in KerfPatternPreset.entries) {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = preset.displayName,
-                                    color = if (preset == uiState.kerfPattern) palette.orange else palette.charcoal,
-                                    fontWeight = if (preset == uiState.kerfPattern) FontWeight.Bold else FontWeight.Normal,
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                actions.onSelectPattern(preset, preset != KerfPatternPreset.BINARY_MATRIX)
-                            },
-                        )
-                    }
-                }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(titleShape)
+                    .background(palette.wellRecess.copy(alpha = 0.65f))
+                    .border(0.75.dp, palette.border.copy(alpha = 0.85f), titleShape)
+                    .padding(horizontal = (7f * scale).dp)
+                    .semantics {
+                        contentDescription = "Active pattern ${uiState.kerfPattern.displayName}"
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = uiState.kerfPattern.displayName.uppercase(Locale.US),
+                    style = TextStyle(
+                        fontSize = ((if (compact) 7.5f else 8.2f) * scale).sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.35.sp,
+                        color = palette.orange,
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
 
             BraunKeycap(
@@ -841,17 +802,15 @@ private fun KerfMatrixViewport(
                 },
                 cornerRadius = (5f * scale).dp,
                 modifier = Modifier
-                    .width(navW)
+                    .width(btnW)
                     .fillMaxHeight()
                     .semantics {
-                        contentDescription = "Next sequencer pattern"
+                        contentDescription = "Next melody pattern"
                         role = Role.Button
                     },
             ) {
                 BraunChevronGlyph(pointLeft = false, color = palette.charcoal, modifier = Modifier.size((9f * scale).dp))
             }
-
-            Spacer(modifier = Modifier.weight(1f))
 
             BraunKeycap(
                 onClick = {
@@ -867,10 +826,7 @@ private fun KerfMatrixViewport(
                         role = Role.Button
                     },
             ) {
-                BraunMinusGlyph(
-                    color = palette.charcoal,
-                    modifier = Modifier.size((10f * scale).dp),
-                )
+                BraunMinusGlyph(color = palette.charcoal, modifier = Modifier.size((10f * scale).dp))
             }
 
             BraunKeycap(
@@ -887,72 +843,73 @@ private fun KerfMatrixViewport(
                         role = Role.Button
                     },
             ) {
-                BraunPlusGlyph(
-                    color = palette.charcoal,
-                    modifier = Modifier.size((10f * scale).dp),
-                )
-            }
-
-            BraunKeycap(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    actions.onClearSequence()
-                },
-                cornerRadius = (5f * scale).dp,
-                modifier = Modifier
-                    .width(btnW)
-                    .fillMaxHeight()
-                    .semantics {
-                        contentDescription = "Clear binary matrix"
-                        role = Role.Button
-                    },
-            ) {
-                BraunTrashGlyph(
-                    color = palette.charcoal.copy(alpha = 0.80f),
-                    modifier = Modifier.size((11f * scale).dp),
-                )
+                BraunPlusGlyph(color = palette.charcoal, modifier = Modifier.size((10f * scale).dp))
             }
         }
 
-        if (uiState.kerfPattern == KerfPatternPreset.BINARY_MATRIX) {
-            KerfPinMatrixView(
-                sequence = uiState.kerfSequence,
-                activeStep = if (uiState.isPlaying && uiState.kerfSequencerRunning) {
-                    uiState.kerfCurrentStep % KerfDsp.STEP_COUNT
-                } else {
-                    -1
-                },
-                scale = scale,
-                onTogglePin = actions.onTogglePin,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            )
-        } else {
-            KerfMelodyRollView(
-                pattern = uiState.kerfPattern,
-                activeStep = if (uiState.isPlaying && uiState.kerfSequencerRunning) uiState.kerfCurrentStep else -1,
-                scale = scale,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            )
-        }
+        // 32-step melodic + counterpoint/bass LCD roll
+        KerfMelodyRollView(
+            pattern = uiState.kerfPattern,
+            activeStep = if (uiState.isPlaying && uiState.kerfSequencerRunning) uiState.kerfCurrentStep else -1,
+            scale = scale,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        )
 
-        // One-tap preset strip (Binary Matrix + 4 Bach Fugues + 5 Classic IDM melodies)
+        // Category selector tabs: BACH · IDM · GAMES · TV
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(((if (compact) 22f else 25f) * scale).dp)
-                .horizontalScroll(rememberScrollState()),
+                .height(tabH),
             horizontalArrangement = Arrangement.spacedBy((4.5f * scale).dp),
         ) {
-            for (preset in KerfPatternPreset.entries) {
+            for (category in KerfPatternCategory.entries) {
+                val isSelected = selectedCategory == category
+                BraunKeycap(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSelectCategory(category)
+                    },
+                    cornerRadius = (4.5f * scale).dp,
+                    isActive = isSelected,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .semantics {
+                            contentDescription = "${category.label} category"
+                            role = Role.Button
+                        },
+                ) {
+                    Text(
+                        text = category.label,
+                        style = TextStyle(
+                            fontSize = (7.4f * scale).sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                            letterSpacing = 0.45.sp,
+                            color = if (isSelected) palette.orange else palette.charcoal.copy(alpha = 0.80f),
+                        ),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+        }
+
+        // One-tap pattern buttons for the selected category
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(stripH)
+                .horizontalScroll(stripScroll),
+            horizontalArrangement = Arrangement.spacedBy((4.5f * scale).dp),
+        ) {
+            for (preset in categoryPresets) {
                 val selected = preset == uiState.kerfPattern
                 BraunKeycap(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        actions.onSelectPattern(preset, preset != KerfPatternPreset.BINARY_MATRIX)
+                        actions.onSelectPattern(preset, true)
                     },
                     cornerRadius = (5f * scale).dp,
                     isActive = selected,
@@ -967,7 +924,7 @@ private fun KerfMatrixViewport(
                         ),
                         maxLines = 1,
                         softWrap = false,
-                        modifier = Modifier.padding(horizontal = (7f * scale).dp),
+                        modifier = Modifier.padding(horizontal = (7.5f * scale).dp),
                     )
                 }
             }
@@ -975,53 +932,13 @@ private fun KerfMatrixViewport(
     }
 }
 
-@Composable
-private fun KerfPortraitDialsPanel(
-    uiState: BrownBlasterUiState,
-    scale: Float,
-    actions: KerfActions,
-    modifier: Modifier = Modifier,
-) {
-    BraunPanel(
-        cornerRadius = (11f * scale).dp,
-        modifier = modifier,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = (8f * scale).dp, vertical = (6f * scale).dp),
-            horizontalArrangement = Arrangement.spacedBy((6f * scale).dp),
-        ) {
-            KerfKnobTile(
-                title = "STRIKE",
-                value = uiState.kerfStrike,
-                onValueChange = actions.onSetStrike,
-                scale = scale,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
-            KerfKnobTile(
-                title = "BORE",
-                value = uiState.kerfBore,
-                onValueChange = actions.onSetBore,
-                scale = scale,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
-            KerfKnobTile(
-                title = "DRIFT",
-                value = uiState.kerfDrift,
-                onValueChange = actions.onSetDrift,
-                scale = scale,
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-            )
-        }
-    }
-}
+// MARK: - 4 Synth Rotary Dials (STRIKE · BORE · DRIFT · DECAY)
 
 @Composable
-private fun KerfLandscapeDialsPanel(
+private fun KerfDialsPanel(
     uiState: BrownBlasterUiState,
+    compact: Boolean,
     scale: Float,
-    onSetVolume: (Float) -> Unit,
     actions: KerfActions,
     modifier: Modifier = Modifier,
 ) {
@@ -1033,7 +950,7 @@ private fun KerfLandscapeDialsPanel(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = (6f * scale).dp, vertical = (6f * scale).dp),
-            horizontalArrangement = Arrangement.spacedBy((3f * scale).dp),
+            horizontalArrangement = Arrangement.spacedBy(((if (compact) 3f else 4f) * scale).dp),
         ) {
             KerfKnobTile(
                 title = "STRIKE",
@@ -1057,9 +974,9 @@ private fun KerfLandscapeDialsPanel(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
             KerfKnobTile(
-                title = "VOL",
-                value = uiState.volume,
-                onValueChange = onSetVolume,
+                title = "DECAY",
+                value = uiState.kerfDecay,
+                onValueChange = actions.onSetDecay,
                 scale = scale,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
@@ -1095,34 +1012,61 @@ private fun KerfKnobTile(
 
 @Composable
 private fun KerfVolumePanel(
-    volume: Float,
+    dialValue: Float,
+    isPoweredOn: Boolean,
     showNumbers: Boolean,
     scale: Float,
-    onVolumeChange: (Float) -> Unit,
+    onPowerVolumeChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val palette = LocalBraunColors.current
     BraunPanel(
         cornerRadius = (11f * scale).dp,
         modifier = modifier,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = (10f * scale).dp, vertical = (6f * scale).dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy((3f * scale).dp),
-        ) {
-            BraunRotaryKnob(
-                volume = volume,
-                onVolumeChange = onVolumeChange,
-                showScaleNumbers = showNumbers,
-                label = "Volume",
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(top = (2f * scale).dp),
+                    .fillMaxSize()
+                    .padding(horizontal = (8f * scale).dp, vertical = (6f * scale).dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy((3f * scale).dp),
+            ) {
+                BraunRotaryKnob(
+                    volume = dialValue,
+                    onVolumeChange = onPowerVolumeChange,
+                    showScaleNumbers = showNumbers,
+                    label = "Power and Volume",
+                    isPowerSwitch = true,
+                    isPoweredOn = isPoweredOn,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(top = (2f * scale).dp),
+                )
+                KerfModuleLabel("VOLUME", scale = scale, modifier = Modifier.height((11f * scale).dp))
+            }
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = (8f * scale).dp, end = (8f * scale).dp)
+                    .size((5.2f * scale).dp)
+                    .then(
+                        if (isPoweredOn) {
+                            Modifier.braunDropShadow(
+                                color = palette.amberLED.copy(alpha = 0.8f),
+                                blurRadius = (3.0f * scale).dp,
+                                isCircle = true,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .clip(CircleShape)
+                    .background(if (isPoweredOn) palette.amberLED else palette.inactiveLED)
+                    .border(0.45.dp, Color.Black.copy(alpha = 0.18f), CircleShape),
             )
-            KerfModuleLabel("VOLUME", scale = scale, modifier = Modifier.height((11f * scale).dp))
         }
     }
 }
@@ -1256,7 +1200,7 @@ private fun KerfControlModule(
             },
             cornerRadius = (5.5f * scale).dp,
             modifier = btnMod.semantics {
-                contentDescription = "Exit Kerf synthesizer"
+                contentDescription = "Exit BraunPflaster synthesizer"
                 role = Role.Button
             },
         ) {
@@ -1342,88 +1286,108 @@ private fun KerfControlModule(
                 }
             }
 
-            KerfModuleLabel("KERF SYNTH", scale = scale, modifier = Modifier.height((11f * scale).dp))
+            KerfModuleLabel("SYNTH", scale = scale, modifier = Modifier.height((11f * scale).dp))
         }
     }
 }
 
 @Composable
-private fun KerfBottomSplitPanel(
+private fun KerfLandscapeBottomRow(
     panelWidthDp: Float,
-    isPortrait: Boolean,
     scale: Float,
     uiState: BrownBlasterUiState,
     routeState: AudioRouteState,
-    onTogglePlayback: () -> Unit,
+    onSetPowerVolume: (Float) -> Unit,
     onOpenFXOutputSheet: () -> Unit,
     actions: KerfActions,
     modifier: Modifier = Modifier,
 ) {
     val gap = 9f * scale
     val usable = max(0f, panelWidthDp - gap)
-    val powerW = usable * 0.305f
-    val rightW = usable * 0.695f
+    val volW = usable * 0.34f
+    val waveW = usable * 0.66f
 
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(gap.dp),
     ) {
-        BraunPowerSwitch(
-            isOn = uiState.isPlaying,
-            hasError = !uiState.playbackError.isNullOrEmpty(),
+        KerfVolumePanel(
+            dialValue = uiState.powerVolumeDialValue,
+            isPoweredOn = uiState.isPlaying,
+            showNumbers = false,
             scale = scale,
-            onClick = onTogglePlayback,
+            onPowerVolumeChange = onSetPowerVolume,
             modifier = Modifier
-                .width(powerW.dp)
+                .width(volW.dp)
                 .fillMaxHeight(),
         )
-
-        BraunPanel(
-            cornerRadius = (11f * scale).dp,
+        KerfWaveOutputPanel(
+            isPortrait = false,
+            scale = scale,
+            uiState = uiState,
+            routeState = routeState,
+            onOpenFXOutputSheet = onOpenFXOutputSheet,
+            actions = actions,
             modifier = Modifier
-                .width(rightW.dp)
+                .width(waveW.dp)
                 .fillMaxHeight(),
+        )
+    }
+}
+
+@Composable
+private fun KerfWaveOutputPanel(
+    isPortrait: Boolean,
+    scale: Float,
+    uiState: BrownBlasterUiState,
+    routeState: AudioRouteState,
+    onOpenFXOutputSheet: () -> Unit,
+    actions: KerfActions,
+    modifier: Modifier = Modifier,
+) {
+    BraunPanel(
+        cornerRadius = (11f * scale).dp,
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(
+                    start = ((if (isPortrait) 12f else 7f) * scale).dp,
+                    end = ((if (isPortrait) 12f else 7f) * scale).dp,
+                    top = (7f * scale).dp,
+                    bottom = (6f * scale).dp,
+                ),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy((4.5f * scale).dp),
         ) {
-            Column(
+            Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(
-                        start = ((if (isPortrait) 10f else 7f) * scale).dp,
-                        end = ((if (isPortrait) 10f else 7f) * scale).dp,
-                        top = (7f * scale).dp,
-                        bottom = (6f * scale).dp,
-                    ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy((4.5f * scale).dp),
+                    .weight(1f)
+                    .fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(((if (isPortrait) 9f else 5f) * scale).dp),
             ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(((if (isPortrait) 7f else 5f) * scale).dp),
-                ) {
-                    for (family in KerfWaveFamily.entries) {
-                        KerfWaveColumn(
-                            family = family,
-                            isActive = uiState.kerfWaveFamily == family,
-                            isPortrait = isPortrait,
-                            scale = scale,
-                            onSelect = { actions.onSelectWaveFamily(family) },
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                        )
-                    }
-                    KerfOutputShortcutColumn(
-                        activeFXCount = uiState.activeKerfFXCount,
-                        routeState = routeState,
+                for (family in KerfWaveFamily.entries) {
+                    KerfWaveColumn(
+                        family = family,
+                        isActive = uiState.kerfWaveFamily == family,
                         isPortrait = isPortrait,
                         scale = scale,
-                        onOpenFXOutputSheet = onOpenFXOutputSheet,
+                        onSelect = { actions.onSelectWaveFamily(family) },
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                     )
                 }
-
-                KerfModuleLabel("WAVE · OUTPUT", scale = scale, modifier = Modifier.height((11f * scale).dp))
+                KerfOutputShortcutColumn(
+                    activeFXCount = uiState.activeKerfFXCount,
+                    routeState = routeState,
+                    isPortrait = isPortrait,
+                    scale = scale,
+                    onOpenFXOutputSheet = onOpenFXOutputSheet,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                )
             }
+
+            KerfModuleLabel("WAVE · OUTPUT", scale = scale, modifier = Modifier.height((11f * scale).dp))
         }
     }
 }
@@ -1729,7 +1693,6 @@ private fun KerfCarvingBlockCanvas(
             val hDash = PathEffect.dashPathEffect(floatArrayOf((3f * scale).dp.toPx(), (3f * scale).dp.toPx()))
             val vDash = PathEffect.dashPathEffect(floatArrayOf((2f * scale).dp.toPx(), (3f * scale).dp.toPx()))
 
-            // Drafting grid (0 datum + +/-0.5 + 8 vertical step divisions)
             for (idx in 0 until 5) {
                 val y = padY + (idx / 4f) * plotH
                 val isZero = idx == 2
@@ -1763,7 +1726,6 @@ private fun KerfCarvingBlockCanvas(
                 Offset(x, y)
             }
 
-            // Receding topographic depth slices behind main carved ridge
             val layerCount = 5
             for (layer in layerCount downTo 1) {
                 val frac = layer.toFloat() / (layerCount + 1).toFloat()
@@ -1783,7 +1745,6 @@ private fun KerfCarvingBlockCanvas(
                 )
             }
 
-            // Main carved ridge path + solid body silhouette gradient
             val topCurve = Path().apply {
                 moveTo(topPts[0].x, topPts[0].y)
                 for (i in 1 until topPts.size) {
@@ -1810,7 +1771,6 @@ private fun KerfCarvingBlockCanvas(
                 ),
             )
 
-            // Crisp carved contour + dark-mode phosphor halo
             if (palette.isDark) {
                 drawPath(
                     path = topCurve,
@@ -1824,7 +1784,6 @@ private fun KerfCarvingBlockCanvas(
                 style = Stroke(width = (1.9f * scale).dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
             )
 
-            // Recorded gesture motion loop ghost trail
             if (isLooping && gestureTrail.size >= 2) {
                 val trailPath = Path().apply {
                     for (idx in gestureTrail.indices) {
@@ -1846,7 +1805,6 @@ private fun KerfCarvingBlockCanvas(
                 )
             }
 
-            // Active sculpting reticle
             if (cursor != null) {
                 val cx = padX + cursor.first * plotW
                 val cy = midY - cursor.second * (plotH * 0.44f)
@@ -1873,7 +1831,7 @@ private fun KerfCarvingBlockCanvas(
     }
 }
 
-// MARK: - Chromatic Braun Keyboard (8 Main Natural Keys + 5 Dark Accidentals Above)
+// MARK: - In-Scale / In-Sequence Braun Keyboard (Natural Row + Matching Dark Accidentals Above)
 
 private data class KeyboardKeySpec(
     val label: String,
@@ -1881,27 +1839,79 @@ private data class KeyboardKeySpec(
     val seamIndex: Float = 0f,
 )
 
-private val NATURAL_KEYS = listOf(
-    KeyboardKeySpec("C", 60),
-    KeyboardKeySpec("D", 62),
-    KeyboardKeySpec("E", 64),
-    KeyboardKeySpec("F", 65),
-    KeyboardKeySpec("G", 67),
-    KeyboardKeySpec("A", 69),
-    KeyboardKeySpec("B", 71),
-    KeyboardKeySpec("C5", 72),
-)
+private val NOTE_NAMES = arrayOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+private val NATURAL_PITCH_CLASSES = setOf(0, 2, 4, 5, 7, 9, 11)
 
-private val ACCIDENTAL_KEYS = listOf(
-    KeyboardKeySpec("C#", 61, 1f),
-    KeyboardKeySpec("D#", 63, 2f),
-    KeyboardKeySpec("F#", 66, 4f),
-    KeyboardKeySpec("G#", 68, 5f),
-    KeyboardKeySpec("A#", 70, 6f),
-)
+private fun buildInKeyKeyboardLayout(
+    rawPitchClasses: Set<Int>,
+): Pair<List<KeyboardKeySpec>, List<KeyboardKeySpec>> {
+    val pcs = rawPitchClasses.ifEmpty { NATURAL_PITCH_CLASSES }
+
+    val natMidis = (60..72)
+        .filter { (it % 12) in pcs && (it % 12) in NATURAL_PITCH_CLASSES }
+        .toMutableList()
+    if (natMidis.size < 5) {
+        for (m in 73..79) {
+            if (natMidis.size >= 6) break
+            if ((m % 12) in pcs && (m % 12) in NATURAL_PITCH_CLASSES) {
+                natMidis.add(m)
+            }
+        }
+    }
+
+    val minScan = min(60, (natMidis.firstOrNull() ?: 60) - 1)
+    val maxScan = max(71, natMidis.lastOrNull() ?: 72)
+    val seenAccPc = mutableSetOf<Int>()
+    val accMidis = (minScan..maxScan)
+        .filter { (it % 12) in pcs && (it % 12) !in NATURAL_PITCH_CLASSES }
+        .filter { seenAccPc.add(it % 12) }
+
+    if (natMidis.isEmpty()) {
+        val fallback = accMidis.ifEmpty { listOf(60, 62, 64, 67, 69) }
+        return fallback.mapIndexed { idx, m ->
+            KeyboardKeySpec(NOTE_NAMES[m % 12], m, idx.toFloat())
+        } to emptyList()
+    }
+
+    val seenNatNames = mutableSetOf<String>()
+    val naturals = natMidis.mapIndexed { idx, midi ->
+        val base = NOTE_NAMES[midi % 12]
+        val label = if (base in seenNatNames) "$base${(midi / 12) - 1}" else base
+        seenNatNames.add(base)
+        KeyboardKeySpec(label, midi, idx.toFloat())
+    }
+
+    val buckets = linkedMapOf<Int, MutableList<Int>>()
+    for (midi in accMidis) {
+        val k = natMidis.indexOfFirst { it > midi }.let { if (it < 0) natMidis.size else it }
+        buckets.getOrPut(k) { mutableListOf() }.add(midi)
+    }
+
+    val accidentals = mutableListOf<KeyboardKeySpec>()
+    for ((k, group) in buckets.entries.sortedBy { it.key }) {
+        val baseSeam = when {
+            k == 0 -> 0.34f
+            k >= natMidis.size -> natMidis.size.toFloat() - 0.34f
+            else -> k.toFloat()
+        }
+        if (group.size == 1) {
+            val m = group[0]
+            accidentals.add(KeyboardKeySpec(NOTE_NAMES[m % 12], m, baseSeam))
+        } else {
+            val spread = min(0.56f, 0.28f * (group.size - 1).toFloat())
+            group.forEachIndexed { i, m ->
+                val frac = i.toFloat() / (group.size - 1).toFloat() - 0.5f
+                accidentals.add(KeyboardKeySpec(NOTE_NAMES[m % 12], m, baseSeam + frac * spread))
+            }
+        }
+    }
+
+    return naturals to accidentals
+}
 
 @Composable
-private fun KerfChromaticKeyboard(
+private fun KerfInScaleKeyboard(
+    activePitchClasses: Set<Int>,
     scale: Float,
     onNoteOn: (Int) -> Unit,
     onNoteOff: (Int) -> Unit,
@@ -1911,29 +1921,42 @@ private fun KerfChromaticKeyboard(
     val haptic = LocalHapticFeedback.current
     val currentNoteOn by rememberUpdatedState(onNoteOn)
     val currentNoteOff by rememberUpdatedState(onNoteOff)
+    val layout = remember(activePitchClasses) { buildInKeyKeyboardLayout(activePitchClasses) }
+    val naturals = layout.first
+    val accidentals = layout.second
+    val currentNaturals by rememberUpdatedState(naturals)
+    val currentAccidentals by rememberUpdatedState(accidentals)
     var activeMidi by remember { mutableIntStateOf(-1) }
 
     BoxWithConstraints(
         modifier = modifier
-            .pointerInput(Unit) {
+            .pointerInput(scale) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
 
                     fun resolveMidi(pos: Offset): Int {
-                        val colW = max(1f, size.width.toFloat() / NATURAL_KEYS.size.toFloat())
-                        val accW = colW * 0.66f
-                        val accH = size.height.toFloat() * 0.56f
-                        if (pos.y <= accH + 4f) {
+                        val nats = currentNaturals
+                        val accs = currentAccidentals
+                        val totalW = max(1f, size.width.toFloat())
+                        val colW = totalW / max(1, nats.size).toFloat()
+                        val accW = min(colW * 0.64f, (38f * scale) * density)
+                        val accH = size.height.toFloat() * 0.55f
+                        if (pos.y <= accH + 4f && accs.isNotEmpty()) {
                             val halfHit = accW * 0.56f
-                            for (acc in ACCIDENTAL_KEYS) {
-                                val cx = acc.seamIndex * colW
-                                if (abs(pos.x - cx) <= halfHit) {
-                                    return acc.midi
+                            var bestMidi = -1
+                            var bestDist = halfHit + 1f
+                            for (acc in accs) {
+                                val cx = (acc.seamIndex * colW).coerceIn(accW * 0.52f, totalW - accW * 0.52f)
+                                val dist = abs(pos.x - cx)
+                                if (dist <= halfHit && dist < bestDist) {
+                                    bestDist = dist
+                                    bestMidi = acc.midi
                                 }
                             }
+                            if (bestMidi >= 0) return bestMidi
                         }
-                        val idx = floor(pos.x / colW).toInt().coerceIn(0, NATURAL_KEYS.lastIndex)
-                        return NATURAL_KEYS[idx].midi
+                        val idx = floor(pos.x / colW).toInt().coerceIn(0, nats.lastIndex)
+                        return nats[idx].midi
                     }
 
                     fun updateAt(pos: Offset) {
@@ -1961,21 +1984,21 @@ private fun KerfChromaticKeyboard(
                 }
             }
             .semantics {
-                contentDescription = "Chromatic keyboard with accidentals"
+                contentDescription = "In-key synthesizer keyboard"
             },
     ) {
-        val totalWDp = maxWidth.value
-        val totalHDp = maxHeight.value
-        val colWDp = totalWDp / NATURAL_KEYS.size.toFloat()
-        val accWDp = colWDp * 0.66f
-        val accHDp = totalHDp * 0.56f
+        val totalWDp = max(1f, maxWidth.value)
+        val totalHDp = max(1f, maxHeight.value)
+        val colWDp = totalWDp / max(1, naturals.size).toFloat()
+        val accWDp = min(colWDp * 0.64f, 38f * scale)
+        val accHDp = totalHDp * 0.55f
 
-        // Bottom 8 main natural Braun keycaps
+        // Bottom row: strictly in-key natural Braun keycaps
         Row(
             modifier = Modifier.fillMaxSize(),
             horizontalArrangement = Arrangement.spacedBy((3f * scale).dp),
         ) {
-            for (key in NATURAL_KEYS) {
+            for (key in naturals) {
                 val pressed = activeMidi == key.midi
                 BraunKeycapSurface(
                     isPressed = pressed,
@@ -2003,12 +2026,13 @@ private fun KerfChromaticKeyboard(
             }
         }
 
-        // Upper 5 dark matte charcoal accidental keys positioned cleanly over natural seams
+        // Upper row: strictly in-key dark matte accidental keycaps positioned cleanly above main notes
         val accCorner = (4.2f * scale).dp
         val accShape = RoundedCornerShape(accCorner)
-        for (acc in ACCIDENTAL_KEYS) {
+        for (acc in accidentals) {
             val pressed = activeMidi == acc.midi
-            val leftDp = (acc.seamIndex * colWDp) - (accWDp * 0.5f)
+            val centerX = (acc.seamIndex * colWDp).coerceIn(accWDp * 0.52f, totalWDp - accWDp * 0.52f)
+            val leftDp = centerX - (accWDp * 0.5f)
             val yOffDp = if (pressed) 1.0f else 0f
 
             Box(
@@ -2054,169 +2078,7 @@ private fun KerfChromaticKeyboard(
     }
 }
 
-// MARK: - Vertical Braun Capacitive Strum Plate
-
-@Composable
-private fun KerfVerticalStrumStrip(
-    activeScale: KerfScale,
-    scale: Float,
-    onStrumNote: (Int, Float) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val palette = LocalBraunColors.current
-    val haptic = LocalHapticFeedback.current
-    val currentScale by rememberUpdatedState(activeScale)
-    val currentStrum by rememberUpdatedState(onStrumNote)
-    val stringCount = 12
-    val radius = (7f * scale).dp
-    val shape = RoundedCornerShape(radius)
-    var activeString by remember { mutableIntStateOf(-1) }
-
-    BoxWithConstraints(
-        modifier = modifier
-            .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(palette.lcdTop, palette.lcdMid, palette.lcdBottom),
-                ),
-            )
-            .braunInnerShadow(
-                color = palette.innerShadow,
-                blurRadius = (4.0f * scale).dp,
-                offsetX = (1.0f * scale).dp,
-                offsetY = (2.2f * scale).dp,
-                cornerRadius = radius,
-            )
-            .border(
-                width = 1.1.dp,
-                brush = Brush.linearGradient(
-                    listOf(palette.lcdBorder, palette.lcdBorder.copy(alpha = 0.72f), palette.wellRimLight),
-                ),
-                shape = shape,
-            )
-            .pointerInput(scale) {
-                val headerPx = (14f * scale) * density
-                val padBottomPx = (6f * scale) * density
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    var lastY = down.position.y
-
-                    fun strumAt(y: Float) {
-                        val trackH = max(1f, size.height - headerPx - padBottomPx)
-                        val norm = ((y - headerPx) / trackH).coerceIn(0f, 0.999f)
-                        val row = floor(norm * stringCount.toFloat()).toInt()
-                        val degree = (stringCount - 1) - row
-                        if (activeString != degree) {
-                            val speed = abs(y - lastY) / density
-                            val vel = (0.58f + speed * 0.018f).coerceIn(0.58f, 1.0f)
-                            activeString = degree
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            val midi = 48 + currentScale.intervals12[degree.coerceIn(0, 11)]
-                            currentStrum(midi, vel)
-                        }
-                        lastY = y
-                    }
-
-                    strumAt(down.position.y)
-                    down.consume()
-
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) break
-                        strumAt(change.position.y)
-                        change.consume()
-                    }
-                    activeString = -1
-                }
-            }
-            .semantics {
-                contentDescription = "Vertical strum plate"
-            },
-    ) {
-        val wDp = maxWidth.value
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = (6f * scale).dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height((14f * scale).dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "STRM",
-                    style = TextStyle(
-                        fontSize = (6.4f * scale).sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.55.sp,
-                        color = palette.mutedLabel.copy(alpha = 0.88f),
-                    ),
-                    maxLines = 1,
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-            ) {
-                for (row in 0 until stringCount) {
-                    val degree = (stringCount - 1) - row
-                    val isLit = activeString == degree
-                    val isRoot = degree == 0 || degree == 5 || degree == 7 || degree == 11
-                    val barH = ((if (isLit) 3.2f else if (isRoot) 2.1f else 1.5f) * scale).dp
-                    val barW = max(8f, wDp - (if (isRoot) 9f else 13f) * scale).dp
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (isLit) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.84f)
-                                    .fillMaxHeight(0.82f)
-                                    .clip(CircleShape)
-                                    .background(palette.orange.copy(alpha = 0.24f)),
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(width = barW, height = barH)
-                                .then(
-                                    if (isLit) {
-                                        Modifier.braunDropShadow(
-                                            color = palette.orange.copy(alpha = 0.8f),
-                                            blurRadius = (4f * scale).dp,
-                                            cornerRadius = barH,
-                                        )
-                                    } else {
-                                        Modifier
-                                    },
-                                )
-                                .clip(CircleShape)
-                                .background(
-                                    if (isLit) {
-                                        palette.orange
-                                    } else {
-                                        palette.lcdSegmentOn.copy(alpha = if (isRoot) 0.56f else 0.28f)
-                                    },
-                                ),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-// MARK: - Bach & Classic IDM Pattern Piano-Roll Visualizer
+// MARK: - 32-Step Melodic + Counterpoint Roll Visualizer
 
 @Composable
 private fun KerfMelodyRollView(
@@ -2325,310 +2187,64 @@ private fun KerfMelodyRollView(
     }
 }
 
-// MARK: - Kerf Binary Pin-Matrix Step Sequencer (8 Steps x 8 Bits)
+// MARK: - Compose Previews
 
-private val KERF_BIT_LABELS = listOf("CUT", "WRP", "TRG", "ACC", "OCT", "P2", "P1", "P0")
-
+@Preview(name = "BraunPflaster Portrait Light", widthDp = 412, heightDp = 915, showBackground = true)
 @Composable
-private fun KerfPinMatrixView(
-    sequence: List<Int>,
-    activeStep: Int,
-    scale: Float,
-    onTogglePin: (Int, Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val palette = LocalBraunColors.current
-    val haptic = LocalHapticFeedback.current
-    val steps = max(1, sequence.size)
-    val labelW = (24f * scale).dp
-    val shape = RoundedCornerShape((7f * scale).dp)
-    val currentSequence by rememberUpdatedState(sequence)
-    val currentTogglePin by rememberUpdatedState(onTogglePin)
-
-    Column(
-        modifier = modifier.semantics {
-            contentDescription = "Binary step sequencer pin matrix"
-        },
-        verticalArrangement = Arrangement.spacedBy((4f * scale).dp),
-    ) {
-        // Step cursor amber LED bar along the top
-        Row(
+fun BraunPflasterPortraitLightPreview() {
+    BraunTheme(darkTheme = false) {
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height((4f * scale).dp),
-            horizontalArrangement = Arrangement.spacedBy((4f * scale).dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .fillMaxSize()
+                .background(LocalBraunColors.current.chassis)
+                .padding(12.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Spacer(modifier = Modifier.width(labelW))
-            Row(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy((4f * scale).dp),
-            ) {
-                for (step in 0 until steps) {
-                    val lit = activeStep == step
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height((3.5f * scale).dp)
-                            .then(
-                                if (lit) {
-                                    Modifier.braunDropShadow(
-                                        color = palette.amberLED.copy(alpha = 0.8f),
-                                        blurRadius = (3.5f * scale).dp,
-                                        cornerRadius = (2f * scale).dp,
-                                    )
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .clip(CircleShape)
-                            .background(if (lit) palette.amberLED else palette.inactiveLED),
-                    )
-                }
-            }
-        }
-
-        // Recessed pin-matrix socket field
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy((4f * scale).dp),
-        ) {
-            Column(
-                modifier = Modifier
-                    .width(labelW)
-                    .fillMaxHeight(),
-            ) {
-                for (row in 0 until 8) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.CenterEnd,
-                    ) {
-                        Text(
-                            text = KERF_BIT_LABELS[row],
-                            style = TextStyle(
-                                fontSize = (7.0f * scale).sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.mutedLabel.copy(alpha = 0.82f),
-                            ),
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                }
-            }
-
-            BoxWithConstraints(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clip(shape)
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(palette.lcdTop, palette.lcdMid, palette.lcdBottom),
-                        ),
-                    )
-                    .braunInnerShadow(
-                        color = palette.innerShadow,
-                        blurRadius = (4.0f * scale).dp,
-                        offsetX = (1.0f * scale).dp,
-                        offsetY = (2.2f * scale).dp,
-                        cornerRadius = (7f * scale).dp,
-                    )
-                    .border(
-                        width = 1.1.dp,
-                        brush = Brush.linearGradient(
-                            listOf(palette.lcdBorder, palette.lcdBorder.copy(alpha = 0.72f), palette.wellRimLight),
-                        ),
-                        shape = shape,
-                    )
-                    .pointerInput(steps) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            var lastStep = -1
-                            var lastBit = -1
-                            var paintTargetOn = true
-
-                            fun paintAt(pos: Offset) {
-                                val cellW = max(1f, size.width.toFloat() / steps.toFloat())
-                                val cellH = max(1f, size.height.toFloat() / 8f)
-                                val step = floor(pos.x / cellW).toInt().coerceIn(0, steps - 1)
-                                val row = floor(pos.y / cellH).toInt().coerceIn(0, 7)
-                                val bit = 7 - row
-                                if (step == lastStep && bit == lastBit) return
-
-                                val currentlySet = ((currentSequence.getOrElse(step) { 0 }) and (1 shl bit)) != 0
-                                if (lastStep < 0) {
-                                    paintTargetOn = !currentlySet
-                                    currentTogglePin(step, bit)
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                } else if (currentlySet != paintTargetOn) {
-                                    currentTogglePin(step, bit)
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                                lastStep = step
-                                lastBit = bit
-                            }
-
-                            paintAt(down.position)
-                            down.consume()
-
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!change.pressed) break
-                                paintAt(change.position)
-                                change.consume()
-                            }
-                        }
-                    },
-            ) {
-                val cellW = maxWidth.value / steps.toFloat()
-                val cellH = maxHeight.value / 8f
-                val pinSize = (min(cellW, cellH) * 0.56f).dp
-
-                Column(modifier = Modifier.fillMaxSize()) {
-                    for (row in 0 until 8) {
-                        val bit = 7 - row
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                        ) {
-                            for (step in 0 until steps) {
-                                val isSet = ((sequence.getOrElse(step) { 0 }) and (1 shl bit)) != 0
-                                val isStepLit = activeStep == step
-
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .background(
-                                            if (isStepLit) {
-                                                palette.orange.copy(alpha = if (palette.isDark) 0.11f else 0.08f)
-                                            } else {
-                                                Color.Transparent
-                                            },
-                                        ),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(pinSize)
-                                            .then(
-                                                if (isSet) {
-                                                    Modifier.braunDropShadow(
-                                                        color = palette.orange.copy(alpha = 0.55f),
-                                                        blurRadius = (2.8f * scale).dp,
-                                                        isCircle = true,
-                                                    )
-                                                } else {
-                                                    Modifier
-                                                },
-                                            )
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (isSet) {
-                                                    palette.orange
-                                                } else {
-                                                    palette.lcdSegmentOn.copy(alpha = 0.14f)
-                                                },
-                                            )
-                                            .border(
-                                                width = 0.7.dp,
-                                                color = if (isSet) {
-                                                    palette.orangeBright.copy(alpha = 0.75f)
-                                                } else {
-                                                    Color.Black.copy(alpha = 0.22f)
-                                                },
-                                                shape = CircleShape,
-                                            ),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            KerfSynthScreen(
+                uiState = BrownBlasterUiState(isPlaying = true, isKerfMode = true),
+                routeState = AudioRouteState(),
+                widthDp = 388f,
+                heightDp = 860f,
+                isWide = false,
+                scale = 1.0f,
+                onSetPowerVolume = {},
+                onCycleThemeMode = {},
+                onOpenFXOutputSheet = {},
+                actions = KerfActions(),
+            )
         }
     }
 }
 
-// MARK: - Compose Previews
-
+@Preview(name = "BraunPflaster Sequencer Dark", widthDp = 412, heightDp = 915, showBackground = true)
 @Composable
-private fun KerfPreviewHost(
-    darkTheme: Boolean,
-    isWide: Boolean,
-    matrixMode: Boolean = false,
-) {
-    val block = remember {
-        KerfBlockSculptor.defaultBlock().also { arr ->
-            KerfBlockSculptor.apply(KerfSculptTool.CARVE, 0.35f, 0.78f, 0.4f, 0.65f, arr)
-            KerfBlockSculptor.apply(KerfSculptTool.TWIST, 0.70f, -0.52f, -0.6f, 0.6f, arr)
-        }.toList()
-    }
-    val w = if (isWide) 840f else 388f
-    val h = if (isWide) 388f else 840f
-    val scale = if (isWide) 1.02f else 1.0f
-
-    BraunTheme(darkTheme = darkTheme) {
-        val palette = LocalBraunColors.current
+fun BraunPflasterSequencerDarkPreview() {
+    BraunTheme(darkTheme = true) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(palette.chassis),
+                .background(LocalBraunColors.current.chassis)
+                .padding(12.dp),
             contentAlignment = Alignment.Center,
         ) {
             KerfSynthScreen(
                 uiState = BrownBlasterUiState(
                     isPlaying = true,
                     isKerfMode = true,
-                    kerfBlock = block,
-                    kerfTool = KerfSculptTool.CARVE,
-                    kerfWaveFamily = KerfWaveFamily.BEND,
-                    kerfScale = KerfScale.MINOR_PENT,
-                    kerfSequence = KerfDsp.defaultSequenceBytes.toList(),
-                    kerfCurrentStep = 2,
-                    themeMode = if (darkTheme) AppThemeMode.DARK else AppThemeMode.LIGHT,
+                    kerfPattern = KerfPatternPreset.BACH_C_MINOR_FUGUE,
+                    kerfCurrentStep = 6,
                 ),
-                routeState = AudioRouteState(
-                    activeRoute = OutputRouteKind.PHONE,
-                    activeDeviceName = "Phone Speaker",
-                    isTablet = false,
-                ),
-                widthDp = w,
-                heightDp = h,
-                isWide = isWide,
-                scale = scale,
-                onTogglePlayback = {},
-                onSetVolume = {},
+                routeState = AudioRouteState(),
+                widthDp = 388f,
+                heightDp = 860f,
+                isWide = false,
+                scale = 1.0f,
+                onSetPowerVolume = {},
                 onCycleThemeMode = {},
                 onOpenFXOutputSheet = {},
                 actions = KerfActions(),
-                initialMatrixMode = matrixMode,
+                initialSequencerView = true,
             )
         }
     }
-}
-
-@Preview(name = "Kerf Portrait Light", widthDp = 412, heightDp = 915, showBackground = true)
-@Composable
-fun KerfPortraitLightPreview() {
-    KerfPreviewHost(darkTheme = false, isWide = false)
-}
-
-@Preview(name = "Kerf Matrix Dark", widthDp = 412, heightDp = 915, showBackground = true)
-@Composable
-fun KerfMatrixDarkPreview() {
-    KerfPreviewHost(darkTheme = true, isWide = false, matrixMode = true)
-}
-
-@Preview(name = "Kerf Landscape Light", widthDp = 915, heightDp = 412, showBackground = true)
-@Composable
-fun KerfLandscapeLightPreview() {
-    KerfPreviewHost(darkTheme = false, isWide = true)
 }

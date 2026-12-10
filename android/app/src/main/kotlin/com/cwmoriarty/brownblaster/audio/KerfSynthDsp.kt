@@ -49,6 +49,10 @@ enum class KerfScale(val displayName: String, val lcdCode: String, val intervals
         }
     }
 
+    val pitchClasses: Set<Int> by lazy {
+        intervals12.map { ((2 + it) % 12 + 12) % 12 }.toSet()
+    }
+
     fun frequencyHz(degree: Int, rootMidi: Int = 50, octaveOffset: Int = 0): Double {
         val clamped = degree.coerceIn(0, 11)
         val midi = rootMidi + intervals12[clamped] + octaveOffset * 12
@@ -302,7 +306,6 @@ class KerfDsp(
 ) {
     companion object {
         const val BLOCK_SIZE = KerfBlockSculptor.TABLE_SIZE
-        const val STEP_COUNT = 8
         const val VOICE_COUNT = 8
         const val RESONATOR_COUNT = 12
         private const val MIDI_QUEUE_CAPACITY = 32
@@ -312,31 +315,19 @@ class KerfDsp(
             KerfPatternPreset.entries.map { it.melodySteps.toTypedArray() }.toTypedArray()
         private val cachedPatternDivisions: DoubleArray =
             KerfPatternPreset.entries.map { it.stepsPerBeat }.toDoubleArray()
-
-        // Default musical 8-byte binary sequence (rich rhythmic pattern on unlock)
-        val defaultSequenceBytes = intArrayOf(
-            0b0011_0000, // Step 0: D3 accent + gate
-            0b0010_0010, // Step 1: G3 gate
-            0b0110_0100, // Step 2: C4 morph + gate
-            0b0000_0000, // Step 3: rest
-            0b0011_0011, // Step 4: A3 accent + gate
-            0b0010_1000, // Step 5: D4 oct + gate
-            0b1010_0101, // Step 6: D4 cut + gate
-            0b0110_0001, // Step 7: F3 morph + gate
-        )
     }
 
     val fxChain = KerfFXChain(sampleRate = sampleRate)
 
     private val blockBits = AtomicIntegerArray(BLOCK_SIZE)
-    private val seqBytes = AtomicIntegerArray(STEP_COUNT)
     private val waveFamilyRaw = AtomicInteger(KerfWaveFamily.BEND.ordinal)
     private val scaleRaw = AtomicInteger(KerfScale.MINOR_PENT.ordinal)
-    private val patternRaw = AtomicInteger(KerfPatternPreset.BINARY_MATRIX.ordinal)
+    private val patternRaw = AtomicInteger(KerfPatternPreset.BACH_C_MINOR_FUGUE.ordinal)
     private val strikeBits = AtomicInteger(0.48f.toRawBits())
     private val boreBits = AtomicInteger(0.58f.toRawBits())
     private val driftBits = AtomicInteger(0.42f.toRawBits())
-    private val bpmBits = AtomicInteger(112.0f.toRawBits())
+    private val decayBits = AtomicInteger(0.52f.toRawBits())
+    private val bpmBits = AtomicInteger(94.0f.toRawBits())
     private val pitchBendBits = AtomicInteger(0.0f.toRawBits())
     private val seqRunning = AtomicBoolean(true)
     private val currentStepAtom = AtomicInteger(0)
@@ -345,7 +336,7 @@ class KerfDsp(
     private val midiQueue = AtomicIntegerArray(MIDI_QUEUE_CAPACITY)
     private val midiWriteHead = AtomicLong(0L)
     private var midiReadHead = 0L
-    private var lastPatternRaw = KerfPatternPreset.BINARY_MATRIX.ordinal
+    private var lastPatternRaw = KerfPatternPreset.BACH_C_MINOR_FUGUE.ordinal
 
     private val voices = Array(VOICE_COUNT) { KerfVoice() }
     private val resonators = Array(RESONATOR_COUNT) { KerfResonatorBand() }
@@ -373,6 +364,7 @@ class KerfDsp(
     private var smoothStrike = 0.48
     private var smoothBore = 0.58
     private var smoothDrift = 0.42
+    private var smoothDecay = 0.52
     private var lfoPhase = 0.0
     private var seqSampleAccum = 0.0
     private var seqStepIndex = 0
@@ -390,9 +382,6 @@ class KerfDsp(
         for (i in 0 until BLOCK_SIZE) {
             blockBits.set(i, initBlock[i].toRawBits())
             localBlock[i] = initBlock[i].toDouble()
-        }
-        for (i in 0 until STEP_COUNT) {
-            seqBytes.set(i, defaultSequenceBytes[i])
         }
 
         val scaleSR = sampleRate / 48_000.0
@@ -414,19 +403,13 @@ class KerfDsp(
         }
     }
 
-    fun setSequenceBytes(bytes: IntArray) {
-        val count = min(bytes.size, STEP_COUNT)
-        for (i in 0 until count) {
-            seqBytes.set(i, bytes[i] and 0xFF)
-        }
-    }
-
     fun setWaveFamily(family: KerfWaveFamily) = waveFamilyRaw.set(family.ordinal)
     fun setScale(scale: KerfScale) = scaleRaw.set(scale.ordinal)
     fun setPattern(pattern: KerfPatternPreset) = patternRaw.set(pattern.ordinal)
     fun setStrike(value: Float) = strikeBits.set(value.coerceIn(0f, 1f).toRawBits())
     fun setBore(value: Float) = boreBits.set(value.coerceIn(0f, 1f).toRawBits())
     fun setDrift(value: Float) = driftBits.set(value.coerceIn(0f, 1f).toRawBits())
+    fun setDecay(value: Float) = decayBits.set(value.coerceIn(0f, 1f).toRawBits())
     fun setBpm(bpm: Float) = bpmBits.set(bpm.coerceIn(56f, 184f).toRawBits())
     fun setPitchBend(semitones: Float) = pitchBendBits.set(semitones.coerceIn(-2f, 2f).toRawBits())
     fun setSequencerRunning(running: Boolean) = seqRunning.set(running)
@@ -620,11 +603,12 @@ class KerfDsp(
         val targetStrike = Float.fromBits(strikeBits.get()).toDouble()
         val targetBore = Float.fromBits(boreBits.get()).toDouble()
         val targetDrift = Float.fromBits(driftBits.get()).toDouble()
+        val targetDecay = Float.fromBits(decayBits.get()).toDouble()
         smoothStrike += (targetStrike - smoothStrike) * 0.0015
         smoothBore += (targetBore - smoothBore) * 0.0015
         smoothDrift += (targetDrift - smoothDrift) * 0.0015
+        smoothDecay += (targetDecay - smoothDecay) * 0.0015
 
-        val scale = KerfScale.fromOrdinal(scaleRaw.get())
         val family = KerfWaveFamily.fromOrdinal(waveFamilyRaw.get())
 
         // Drain lock-free MIDI / chromatic keyboard / strum event ring
@@ -654,66 +638,43 @@ class KerfDsp(
             }
         }
 
-        // Advance sequencer (8-step binary matrix OR 32-step Bach/IDM melodic preset)
-        val pRaw = patternRaw.get()
-        if (pRaw != lastPatternRaw) {
-            lastPatternRaw = pRaw
+        // Advance 32-step melodic pattern sequencer
+        val rawPattern = patternRaw.get()
+        val pIdx = if (rawPattern in cachedPatternSteps.indices) rawPattern else 0
+        if (pIdx != lastPatternRaw) {
+            lastPatternRaw = pIdx
             seqStepIndex = 0
             seqSampleAccum = 0.0
         }
         if (seqRunning.get()) {
             val bpm = Float.fromBits(bpmBits.get()).toDouble()
-            val div = if (pRaw in cachedPatternDivisions.indices) cachedPatternDivisions[pRaw] else 2.0
+            val div = cachedPatternDivisions[pIdx]
             val samplesPerStep = (sampleRate * 60.0) / (max(40.0, bpm) * div)
             if (seqSampleAccum <= 0.0) {
-                if (pRaw == KerfPatternPreset.BINARY_MATRIX.ordinal || pRaw !in cachedPatternSteps.indices) {
-                    val step = seqStepIndex % STEP_COUNT
-                    val byte = seqBytes.get(step) and 0xFF
-                    currentStepAtom.set(step)
-                    if (byte != 0) {
-                        val deg = byte and 0b0000_0111
-                        val oct = if ((byte and 0b0000_1000) != 0) 1 else 0
-                        val accent = (byte and 0b0001_0000) != 0
-                        val gate = (byte and 0b0010_0000) != 0
-                        val morph = (byte and 0b0100_0000) != 0
-                        val cut = (byte and 0b1000_0000) != 0
-                        val vel = if (accent) 1.0 else if (gate) 0.76 else 0.45
-                        triggerNote(
-                            scale = scale,
-                            degree = deg,
-                            octaveOffset = oct,
-                            velocity = vel,
-                            morphBoost = if (morph) 0.65 else 0.0,
-                            cutActive = cut,
-                        )
-                    }
-                    seqStepIndex = (step + 1) % STEP_COUNT
-                } else {
-                    val steps = cachedPatternSteps[pRaw]
-                    val len = max(1, steps.size)
-                    val step = seqStepIndex % len
-                    currentStepAtom.set(step)
-                    val ev = steps[step]
-                    if (ev.note != null) {
-                        triggerMidiNote(
-                            midi = ev.note,
-                            velocity = ev.velocity.toDouble(),
-                            morphBoost = if (ev.morph) 0.55 else 0.0,
-                            cutActive = ev.cut,
-                            heldByMidi = false,
-                        )
-                    }
-                    if (ev.bassNote != null) {
-                        triggerMidiNote(
-                            midi = ev.bassNote,
-                            velocity = ev.velocity.toDouble() * 0.78,
-                            morphBoost = 0.0,
-                            cutActive = false,
-                            heldByMidi = false,
-                        )
-                    }
-                    seqStepIndex = (step + 1) % len
+                val steps = cachedPatternSteps[pIdx]
+                val len = max(1, steps.size)
+                val step = seqStepIndex % len
+                currentStepAtom.set(step)
+                val ev = steps[step]
+                if (ev.note != null) {
+                    triggerMidiNote(
+                        midi = ev.note,
+                        velocity = ev.velocity.toDouble(),
+                        morphBoost = if (ev.morph) 0.55 else 0.0,
+                        cutActive = ev.cut,
+                        heldByMidi = false,
+                    )
                 }
+                if (ev.bassNote != null) {
+                    triggerMidiNote(
+                        midi = ev.bassNote,
+                        velocity = ev.velocity.toDouble() * 0.78,
+                        morphBoost = 0.0,
+                        cutActive = false,
+                        heldByMidi = false,
+                    )
+                }
+                seqStepIndex = (step + 1) % len
                 seqSampleAccum += samplesPerStep
             }
             seqSampleAccum -= 1.0
@@ -725,10 +686,11 @@ class KerfDsp(
         val bendMult = if (bendSemi == 0.0) 1.0 else 2.0.pow(bendSemi / 12.0)
         val driftDetune = (1.0 + (0.002 + smoothDrift * 0.011) * sin(lfoPhase * 2.0 * PI)) * bendMult
 
-        val attackRate = 1.0 / ((0.065 - smoothStrike * 0.062) * sampleRate)
-        val decayTau = (1.65 - smoothStrike * 1.32) * sampleRate
-        val decayCoeff = exp(-1.0 / max(200.0, decayTau))
-        val holdDecayCoeff = exp(-1.0 / (2.8 * sampleRate))
+        // STRIKE controls attack punch & brightness; DECAY independently controls note tail length (60ms .. 3.2s)
+        val attackRate = 1.0 / ((0.060 - smoothStrike * 0.057) * sampleRate)
+        val decaySec = 0.06 + (smoothDecay * smoothDecay) * 3.14
+        val decayCoeff = exp(-1.0 / max(200.0, decaySec * sampleRate))
+        val holdDecayCoeff = exp(-1.0 / max(400.0, (0.45 + smoothDecay * 3.8) * sampleRate))
         val exciterDecay = exp(-1.0 / (0.006 * sampleRate))
 
         var dryL = 0.0

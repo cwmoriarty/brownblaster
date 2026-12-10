@@ -464,6 +464,7 @@ struct SevenSegmentClockView: View {
         case "d":      return 0b1011110
         case "E":      return 0b1111001
         case "F":      return 0b1110001
+        case "G":      return 0b0111101
         case "H":      return 0b1110110
         case "L":      return 0b0111000
         case "n":      return 0b1010100
@@ -816,41 +817,72 @@ struct BraunFaderCapView: View {
     }
 }
 
-// MARK: - Tactile Rotary Volume Knob
+// MARK: - Tactile Rotary Knob (With Optional Power-On-Volume Dead-Zone Click)
 
 struct BraunRotaryKnob: View {
     @Binding var volume: Float
     var showScaleNumbers: Bool = true
+    var isPowerSwitch: Bool = false
+    var isPoweredOn: Bool = true
+    var accessibilityLabelText: String = "Volume"
+    var onPowerVolumeChange: ((Float) -> Void)? = nil
+
+    // Rotary power-switch click thresholds:
+    // - Easy power OFF when turned down below 0.04
+    // - Deliberate small turn past dead zone (>= 0.11) to click ON
+    private static let powerOffThreshold: Float = 0.04
+    private static let powerOnDeadZone: Float = 0.11
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var dragStartVolume: Float?
+    @State private var virtualRaw: Float = 0
+    @State private var lastDragAngleDeg: Double?
+    @State private var localPowerOn: Bool = false
+    @State private var deadZoneCreep: Float = 0
+    @State private var preClickTicked: Bool = false
     @State private var useCircularMode: Bool?
     @State private var lastTickStep: Int = -1
     @State private var feedback = UIImpactFeedbackGenerator(style: .light)
+    @State private var clickFeedback = UIImpactFeedbackGenerator(style: .heavy)
+
+    private var displayedValue: Float {
+        if isPowerSwitch {
+            return isPoweredOn ? volume.clamped(to: Self.powerOffThreshold...1.0) : deadZoneCreep
+        }
+        return volume.clamped(to: 0...1)
+    }
 
     var body: some View {
         GeometryReader { geo in
             let side = min(geo.size.width, geo.size.height)
-            let renderNumbers = showScaleNumbers && side >= 104
-            let dialDiameter = side * (renderNumbers ? 0.61 : 0.70)
+            let renderNumbers = showScaleNumbers && side >= 100
+            let dialDiameter = side * (renderNumbers ? 0.60 : 0.70)
             let center = CGPoint(x: geo.size.width * 0.5, y: geo.size.height * 0.5)
-            let angleDegrees = -135.0 + Double(volume.clamped(to: 0...1)) * 270.0
+            let shown = displayedValue
+            let angleDegrees = -135.0 + Double(shown) * 270.0
+            let notchActive = !isPowerSwitch || isPoweredOn
 
             ZStack {
-                // Radial precision scale ticks + optional 0–10 numbers
+                // Radial precision scale ticks + optional OFF / 1–10 numbers
                 Canvas { context, size in
                     let c = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
                     let outerR = side * (renderNumbers ? 0.395 : 0.475)
                     let innerMinorR = side * (renderNumbers ? 0.352 : 0.420)
                     let innerMajorR = side * (renderNumbers ? 0.332 : 0.396)
                     let totalTicks = 40
-                    let activeThreshold = Int((volume.clamped(to: 0...1) * Float(totalTicks)).rounded())
+                    let activeThreshold = Int((shown * Float(totalTicks)).rounded())
                     let tickScale = max(0.85, side / 128.0)
 
                     for step in 0...totalTicks {
+                        // In power-switch mode, leave ticks 1..3 blank to visualize the click dead zone
+                        if isPowerSwitch && step >= 1 && step <= 3 {
+                            continue
+                        }
+
                         let deg = -135.0 + (Double(step) / Double(totalTicks)) * 270.0
                         let rad = (deg - 90.0) * .pi / 180.0
                         let isMajor = step.isMultiple(of: 4)
+                        let isClickDetent = isPowerSwitch && step == 4
                         let r0 = isMajor ? innerMajorR : innerMinorR
                         let p0 = CGPoint(x: c.x + cos(rad) * r0, y: c.y + sin(rad) * r0)
                         let p1 = CGPoint(x: c.x + cos(rad) * outerR, y: c.y + sin(rad) * outerR)
@@ -859,10 +891,18 @@ struct BraunRotaryKnob: View {
                         path.move(to: p0)
                         path.addLine(to: p1)
 
-                        let isActive = step <= activeThreshold
-                        let color = isActive
-                            ? BraunPalette.activeInk(for: colorScheme).opacity(isMajor ? 0.90 : 0.62)
-                            : BraunPalette.mutedInk(for: colorScheme).opacity(isMajor ? 0.48 : 0.28)
+                        let isActive = notchActive && step <= activeThreshold
+                        let color: Color
+                        if isClickDetent && !isPoweredOn {
+                            color = BraunPalette.orange.opacity(0.65)
+                        } else if isPowerSwitch && step == 0 && !isPoweredOn {
+                            color = BraunPalette.activeInk(for: colorScheme).opacity(0.82)
+                        } else if isActive {
+                            color = BraunPalette.activeInk(for: colorScheme).opacity(isMajor ? 0.90 : 0.62)
+                        } else {
+                            color = BraunPalette.mutedInk(for: colorScheme).opacity(isMajor ? 0.48 : 0.28)
+                        }
+
                         context.stroke(
                             path,
                             with: .color(color),
@@ -874,15 +914,23 @@ struct BraunRotaryKnob: View {
 
                         if renderNumbers && isMajor {
                             let digit = step / 4
-                            let labelR = side * 0.456
+                            let labelR = side * (isPowerSwitch && digit == 0 ? 0.468 : 0.456)
                             let labelPt = CGPoint(x: c.x + cos(rad) * labelR, y: c.y + sin(rad) * labelR)
-                            let text = Text("\(digit)")
-                                .font(BraunTypography.scaleLabel(size: max(7.5, side * 0.068), weight: .semibold))
-                                .foregroundStyle(
-                                    isActive
-                                        ? BraunPalette.activeInk(for: colorScheme).opacity(0.85)
-                                        : BraunPalette.mutedInk(for: colorScheme).opacity(0.68)
-                                )
+                            let labelStr = (isPowerSwitch && digit == 0) ? "OFF" : "\(digit)"
+                            let fontSize = (isPowerSwitch && digit == 0)
+                                ? max(6.2, side * 0.052)
+                                : max(7.5, side * 0.068)
+                            let labelColor: Color
+                            if isPowerSwitch && digit == 0 && !isPoweredOn {
+                                labelColor = BraunPalette.activeInk(for: colorScheme).opacity(0.88)
+                            } else if isActive {
+                                labelColor = BraunPalette.activeInk(for: colorScheme).opacity(0.85)
+                            } else {
+                                labelColor = BraunPalette.mutedInk(for: colorScheme).opacity(0.68)
+                            }
+                            let text = Text(labelStr)
+                                .font(BraunTypography.scaleLabel(size: fontSize, weight: (isPowerSwitch && digit == 0) ? .bold : .semibold))
+                                .foregroundStyle(labelColor)
                             context.draw(context.resolve(text), at: labelPt, anchor: .center)
                         }
                     }
@@ -954,9 +1002,9 @@ struct BraunRotaryKnob: View {
                             )
                     )
 
-                // Crisp Braun-orange radial position notch
+                // Crisp Braun-orange radial position notch (dims softly when switched OFF)
                 Capsule()
-                    .fill(BraunPalette.orange)
+                    .fill(notchActive ? BraunPalette.orange : BraunPalette.orange.opacity(0.38))
                     .frame(width: max(2.6, dialDiameter * 0.044), height: dialDiameter * 0.25)
                     .shadow(color: Color.black.opacity(0.45), radius: 0.8, x: 0, y: 0.4)
                     .offset(y: -dialDiameter * 0.285)
@@ -967,61 +1015,204 @@ struct BraunRotaryKnob: View {
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { value in
-                        if dragStartVolume == nil {
-                            dragStartVolume = volume
-                            lastTickStep = Int((volume * 20).rounded())
-                            let dx0 = value.startLocation.x - center.x
-                            let dy0 = value.startLocation.y - center.y
-                            useCircularMode = hypot(dx0, dy0) >= dialDiameter * 0.24
-                        }
-
-                        let updated: Float
-                        if useCircularMode == true {
-                            let dx = value.location.x - center.x
-                            let dy = value.location.y - center.y
-                            if hypot(dx, dy) > 8 {
-                                let deg = atan2(dx, -dy) * 180.0 / .pi
-                                if abs(deg) > 150 {
-                                    updated = volume < 0.5 ? 0.0 : 1.0
-                                } else {
-                                    let clampedDeg = min(max(deg, -135.0), 135.0)
-                                    updated = Float((clampedDeg + 135.0) / 270.0)
-                                }
-                            } else {
-                                updated = volume
-                            }
+                        if isPowerSwitch {
+                            handlePowerSwitchDrag(value: value, center: center, side: side, dialDiameter: dialDiameter)
                         } else {
-                            let start = dragStartVolume ?? volume
-                            let sensitivity = max(115.0, side * 0.9)
-                            let delta = Float((-value.translation.height + value.translation.width * 0.35) / sensitivity)
-                            updated = (start + delta).clamped(to: 0...1)
-                        }
-
-                        volume = updated
-                        let tickStep = Int((updated * 20).rounded())
-                        if tickStep != lastTickStep {
-                            lastTickStep = tickStep
-                            feedback.impactOccurred(intensity: 0.45)
+                            handleStandardDrag(value: value, center: center, side: side, dialDiameter: dialDiameter)
                         }
                     }
                     .onEnded { _ in
                         dragStartVolume = nil
+                        lastDragAngleDeg = nil
                         useCircularMode = nil
+                        preClickTicked = false
+                        if isPowerSwitch && !isPoweredOn && deadZoneCreep > 0 {
+                            withAnimation(.spring(response: 0.18, dampingFraction: 0.72)) {
+                                deadZoneCreep = 0
+                            }
+                        } else {
+                            deadZoneCreep = 0
+                        }
                     }
             )
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Volume")
-        .accessibilityValue("\(Int((volume * 100).rounded())) percent")
+        .accessibilityLabel(accessibilityLabelText)
+        .accessibilityValue(
+            isPowerSwitch && !isPoweredOn
+                ? "Off"
+                : "\(Int((displayedValue * 100).rounded())) percent"
+        )
+        .accessibilityHint(isPowerSwitch ? "Turn clockwise past the click to power on, or turn down to zero to power off" : "")
         .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment:
-                volume = (volume + 0.05).clamped(to: 0...1)
-            case .decrement:
-                volume = (volume - 0.05).clamped(to: 0...1)
-            @unknown default:
-                break
+            if isPowerSwitch {
+                switch direction {
+                case .increment:
+                    if !isPoweredOn {
+                        clickFeedback.impactOccurred(intensity: 0.9)
+                        commitPowerVolume(0.25)
+                    } else {
+                        commitPowerVolume((volume + 0.06).clamped(to: Self.powerOffThreshold...1.0))
+                    }
+                case .decrement:
+                    if isPoweredOn {
+                        let next = volume - 0.06
+                        if next < Self.powerOffThreshold {
+                            clickFeedback.impactOccurred(intensity: 0.75)
+                            commitPowerVolume(0.0)
+                        } else {
+                            commitPowerVolume(next)
+                        }
+                    }
+                @unknown default:
+                    break
+                }
+            } else {
+                switch direction {
+                case .increment:
+                    volume = (volume + 0.05).clamped(to: 0...1)
+                case .decrement:
+                    volume = (volume - 0.05).clamped(to: 0...1)
+                @unknown default:
+                    break
+                }
             }
+        }
+    }
+
+    private func commitPowerVolume(_ value: Float) {
+        if let onPowerVolumeChange {
+            onPowerVolumeChange(value)
+        } else {
+            volume = value
+        }
+    }
+
+    private func handlePowerSwitchDrag(
+        value: DragGesture.Value,
+        center: CGPoint,
+        side: CGFloat,
+        dialDiameter: CGFloat
+    ) {
+        if dragStartVolume == nil {
+            localPowerOn = isPoweredOn
+            let startVal: Float = isPoweredOn ? volume.clamped(to: Self.powerOffThreshold...1.0) : 0.0
+            dragStartVolume = startVal
+            virtualRaw = startVal
+            lastTickStep = Int((startVal * 20).rounded())
+            preClickTicked = false
+
+            let dx0 = value.startLocation.x - center.x
+            let dy0 = value.startLocation.y - center.y
+            let r0 = hypot(dx0, dy0)
+            let circular = r0 >= dialDiameter * 0.34
+            useCircularMode = circular
+            if circular {
+                lastDragAngleDeg = atan2(dx0, -dy0) * 180.0 / .pi
+            }
+            return
+        }
+
+        if useCircularMode == true {
+            let dx = value.location.x - center.x
+            let dy = value.location.y - center.y
+            if hypot(dx, dy) > 8 {
+                let deg = atan2(dx, -dy) * 180.0 / .pi
+                let prev = lastDragAngleDeg ?? deg
+                var delta = deg - prev
+                if delta > 180 { delta -= 360 }
+                if delta < -180 { delta += 360 }
+                lastDragAngleDeg = deg
+                virtualRaw = (virtualRaw + Float(delta / 270.0)).clamped(to: 0...1)
+            }
+        } else {
+            let start = dragStartVolume ?? 0
+            let sensitivity = max(110.0, side * 0.90)
+            let delta = Float((-value.translation.height + value.translation.width * 0.45) / sensitivity)
+            virtualRaw = (start + delta).clamped(to: 0...1)
+        }
+
+        if !localPowerOn {
+            if virtualRaw >= Self.powerOnDeadZone {
+                // Past the mechanical dead zone -> snap ON with heavy click!
+                localPowerOn = true
+                deadZoneCreep = 0
+                preClickTicked = false
+                clickFeedback.impactOccurred(intensity: 0.95)
+                let engaged = max(virtualRaw, Self.powerOnDeadZone)
+                lastTickStep = Int((engaged * 20).rounded())
+                commitPowerVolume(engaged)
+            } else {
+                // Spring resistance inside the dead zone before the switch clicks
+                deadZoneCreep = virtualRaw * 0.36
+                if virtualRaw >= 0.055 && !preClickTicked {
+                    preClickTicked = true
+                    feedback.impactOccurred(intensity: 0.35)
+                } else if virtualRaw < 0.03 {
+                    preClickTicked = false
+                }
+            }
+        } else {
+            if virtualRaw < Self.powerOffThreshold {
+                // Easy power OFF when turned down to zero
+                localPowerOn = false
+                deadZoneCreep = 0
+                preClickTicked = false
+                lastTickStep = 0
+                clickFeedback.impactOccurred(intensity: 0.75)
+                commitPowerVolume(0.0)
+            } else {
+                commitPowerVolume(virtualRaw)
+                let tickStep = Int((virtualRaw * 20).rounded())
+                if tickStep != lastTickStep {
+                    lastTickStep = tickStep
+                    feedback.impactOccurred(intensity: 0.42)
+                }
+            }
+        }
+    }
+
+    private func handleStandardDrag(
+        value: DragGesture.Value,
+        center: CGPoint,
+        side: CGFloat,
+        dialDiameter: CGFloat
+    ) {
+        if dragStartVolume == nil {
+            dragStartVolume = volume
+            lastTickStep = Int((volume * 20).rounded())
+            let dx0 = value.startLocation.x - center.x
+            let dy0 = value.startLocation.y - center.y
+            useCircularMode = hypot(dx0, dy0) >= dialDiameter * 0.24
+        }
+
+        let updated: Float
+        if useCircularMode == true {
+            let dx = value.location.x - center.x
+            let dy = value.location.y - center.y
+            if hypot(dx, dy) > 8 {
+                let deg = atan2(dx, -dy) * 180.0 / .pi
+                if abs(deg) > 150 {
+                    updated = volume < 0.5 ? 0.0 : 1.0
+                } else {
+                    let clampedDeg = min(max(deg, -135.0), 135.0)
+                    updated = Float((clampedDeg + 135.0) / 270.0)
+                }
+            } else {
+                updated = volume
+            }
+        } else {
+            let start = dragStartVolume ?? volume
+            let sensitivity = max(115.0, side * 0.9)
+            let delta = Float((-value.translation.height + value.translation.width * 0.35) / sensitivity)
+            updated = (start + delta).clamped(to: 0...1)
+        }
+
+        volume = updated
+        let tickStep = Int((updated * 20).rounded())
+        if tickStep != lastTickStep {
+            lastTickStep = tickStep
+            feedback.impactOccurred(intensity: 0.45)
         }
     }
 }
@@ -1476,142 +1667,6 @@ struct BraunSpectrumAnalyzerView: View {
             path.addQuadCurve(to: last, control: pts[pts.count - 1])
         }
         return path
-    }
-}
-
-// MARK: - Simplified Tactile Power Button (No LED dot, No ON/OFF text)
-
-struct BraunPowerSwitch: View {
-    let isOn: Bool
-    var hasError: Bool = false
-    var scale: CGFloat = 1.0
-    let action: () -> Void
-
-    @State private var feedback = UIImpactFeedbackGenerator(style: .medium)
-
-    var body: some View {
-        let cornerRadius = 11 * scale
-
-        Button {
-            feedback.impactOccurred(intensity: isOn ? 0.6 : 0.9)
-            action()
-        } label: {
-            BraunPanel(
-                cornerRadius: cornerRadius,
-                accentTint: isOn ? BraunPalette.orange.opacity(0.08) : .clear,
-                accentBorder: isOn ? BraunPalette.orange.opacity(0.55) : (hasError ? BraunPalette.orange.opacity(0.75) : nil)
-            ) {
-                GeometryReader { geo in
-                    let labelH = 12 * scale
-                    let padV = 7 * scale
-                    let avail = max(28, min(geo.size.width - 18 * scale, geo.size.height - labelH - padV * 2 - 4 * scale))
-                    let wellSize = min(64 * scale, avail)
-                    let buttonSize = wellSize * 0.82
-
-                    VStack(spacing: 4 * scale) {
-                        Spacer(minLength: 0)
-
-                        ZStack {
-                            // Deep recessed chamfered circular bezel well
-                            Circle()
-                                .fill(
-                                    BraunPalette.wellRecess
-                                        .shadow(.inner(color: BraunPalette.innerShadow, radius: 3.4 * scale, x: 1.0 * scale, y: 2.2 * scale))
-                                )
-                                .frame(width: wellSize, height: wellSize)
-                                .overlay(
-                                    Circle()
-                                        .strokeBorder(
-                                            LinearGradient(
-                                                colors: [Color.black.opacity(0.24), BraunPalette.wellRimLight],
-                                                startPoint: .topLeading,
-                                                endPoint: .bottomTrailing
-                                            ),
-                                            lineWidth: 1.1
-                                        )
-                                )
-
-                            // Tactile circular plunger: raised matte charcoal (OFF) vs depressed glowing orange (ON)
-                            Circle()
-                                .fill(
-                                    isOn
-                                        ? AnyShapeStyle(
-                                            LinearGradient(
-                                                colors: [BraunPalette.orangeBright, BraunPalette.orange, BraunPalette.orangeDeep],
-                                                startPoint: .topLeading,
-                                                endPoint: .bottomTrailing
-                                            )
-                                        )
-                                        : AnyShapeStyle(
-                                            LinearGradient(
-                                                colors: [BraunPalette.thumbCrown, BraunPalette.thumbMid, BraunPalette.thumbBottom],
-                                                startPoint: .topLeading,
-                                                endPoint: .bottomTrailing
-                                            )
-                                        )
-                                )
-                                .frame(width: buttonSize, height: buttonSize)
-                                .overlay(
-                                    Circle()
-                                        .inset(by: 0.9)
-                                        .strokeBorder(
-                                            LinearGradient(
-                                                colors: [Color.white.opacity(isOn ? 0.36 : 0.22), Color.black.opacity(isOn ? 0.22 : 0.45)],
-                                                startPoint: .topLeading,
-                                                endPoint: .bottomTrailing
-                                            ),
-                                            lineWidth: 1.0
-                                        )
-                                )
-                                .shadow(
-                                    color: isOn ? BraunPalette.orange.opacity(0.62) : BraunPalette.controlShadow,
-                                    radius: isOn ? 8.5 * scale : 5.0 * scale,
-                                    x: isOn ? 0.5 * scale : 1.5 * scale,
-                                    y: isOn ? 1.5 * scale : 4.2 * scale
-                                )
-                                .shadow(
-                                    color: BraunPalette.controlContact.opacity(isOn ? 0.45 : 0.85),
-                                    radius: isOn ? 1.0 * scale : 1.6 * scale,
-                                    x: 0,
-                                    y: isOn ? 0.7 * scale : 1.6 * scale
-                                )
-                                .offset(y: isOn ? 1.0 * scale : -0.4 * scale)
-                                .scaleEffect(isOn ? 0.96 : 1.0)
-
-                            Image(systemName: "power")
-                                .font(.system(size: buttonSize * 0.40, weight: .bold))
-                                .foregroundStyle(isOn ? Color.white : Color.white.opacity(0.45))
-                                .offset(y: isOn ? 1.0 * scale : -0.4 * scale)
-                        }
-
-                        Spacer(minLength: 0)
-
-                        Text(hasError && !isOn ? "RETRY" : "POWER")
-                            .font(BraunTypography.moduleTitle(size: 8.6 * scale))
-                            .tracking(0.8)
-                            .foregroundStyle(hasError && !isOn ? BraunPalette.orange : BraunPalette.mutedLabel)
-                            .lineLimit(1)
-                            .frame(height: labelH)
-                    }
-                    .padding(.vertical, padV)
-                    .frame(width: geo.size.width, height: geo.size.height)
-                }
-            }
-            .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .animation(.easeOut(duration: 0.16), value: isOn)
-        }
-        .buttonStyle(PowerPressStyle())
-        .accessibilityLabel("Power")
-        .accessibilityValue(isOn ? "On" : "Off")
-        .accessibilityAddTraits(.isToggle)
-    }
-}
-
-private struct PowerPressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.975 : 1.0)
-            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
     }
 }
 

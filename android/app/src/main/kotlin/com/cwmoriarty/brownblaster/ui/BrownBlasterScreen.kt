@@ -88,9 +88,8 @@ fun BrownBlasterScreen(
     uiState: BrownBlasterUiState,
     routeState: AudioRouteState,
     castState: CastState,
-    onTogglePlayback: () -> Unit,
+    onSetPowerVolume: (Float) -> Unit,
     onSetBandGain: (Float, Int) -> Unit,
-    onSetVolume: (Float) -> Unit,
     onAddSleepMinutes: (Int) -> Unit,
     onClearSleepTimer: () -> Unit,
     onCycleThemeMode: () -> Unit,
@@ -229,8 +228,7 @@ fun BrownBlasterScreen(
                             heightDp = usableH,
                             isWide = isWide,
                             scale = uiScale,
-                            onTogglePlayback = onTogglePlayback,
-                            onSetVolume = onSetVolume,
+                            onSetPowerVolume = onSetPowerVolume,
                             onCycleThemeMode = onCycleThemeMode,
                             onOpenFXOutputSheet = {
                                 onRefreshRoutes()
@@ -254,13 +252,12 @@ fun BrownBlasterScreen(
                             onToggleSpectrum = { isSpectrumMode = !isSpectrumMode },
                             onCycleThemeMode = onCycleThemeMode,
                             onSetBandGain = onSetBandGain,
-                            onSetVolume = onSetVolume,
+                            onSetPowerVolume = onSetPowerVolume,
                             onAddSleepMinutes = onAddSleepMinutes,
                             onClearSleepTimer = onClearSleepTimer,
                             onPresetPressDown = onPresetPressDown,
                             onPresetReleased = onPresetReleased,
                             onPresetCancelled = onPresetCancelled,
-                            onTogglePlayback = onTogglePlayback,
                             onOpenOutputSheet = {
                                 onRefreshRoutes()
                                 isShowingOutputSheet = true
@@ -278,13 +275,12 @@ fun BrownBlasterScreen(
                             onToggleSpectrum = { isSpectrumMode = !isSpectrumMode },
                             onCycleThemeMode = onCycleThemeMode,
                             onSetBandGain = onSetBandGain,
-                            onSetVolume = onSetVolume,
+                            onSetPowerVolume = onSetPowerVolume,
                             onAddSleepMinutes = onAddSleepMinutes,
                             onClearSleepTimer = onClearSleepTimer,
                             onPresetPressDown = onPresetPressDown,
                             onPresetReleased = onPresetReleased,
                             onPresetCancelled = onPresetCancelled,
-                            onTogglePlayback = onTogglePlayback,
                             onOpenOutputSheet = {
                                 onRefreshRoutes()
                                 isShowingOutputSheet = true
@@ -402,13 +398,12 @@ private fun LandscapeConsoleLayout(
     onToggleSpectrum: () -> Unit,
     onCycleThemeMode: () -> Unit,
     onSetBandGain: (Float, Int) -> Unit,
-    onSetVolume: (Float) -> Unit,
+    onSetPowerVolume: (Float) -> Unit,
     onAddSleepMinutes: (Int) -> Unit,
     onClearSleepTimer: () -> Unit,
     onPresetPressDown: (Int) -> Unit,
     onPresetReleased: (Int, Boolean) -> Unit,
     onPresetCancelled: (Int) -> Unit,
-    onTogglePlayback: () -> Unit,
     onOpenOutputSheet: () -> Unit,
 ) {
     val gap = 9f * scale
@@ -463,10 +458,11 @@ private fun LandscapeConsoleLayout(
             verticalArrangement = Arrangement.spacedBy(gap.dp),
         ) {
             VolumeModule(
-                volume = uiState.volume,
-                showNumbers = volumeH >= 132f,
+                dialValue = uiState.powerVolumeDialValue,
+                isPoweredOn = uiState.isPlaying,
+                showNumbers = volumeH >= 118f,
                 scale = scale,
-                onVolumeChange = onSetVolume,
+                onPowerVolumeChange = onSetPowerVolume,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(volumeH.dp),
@@ -486,13 +482,10 @@ private fun LandscapeConsoleLayout(
                     .fillMaxWidth()
                     .height(timerH.dp),
             )
-            BottomSplitModule(
-                widthDp = rightW,
+            OutputModule(
                 isPortrait = false,
                 scale = scale,
-                uiState = uiState,
                 routeState = routeState,
-                onTogglePlayback = onTogglePlayback,
                 onOpenOutputSheet = onOpenOutputSheet,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -514,19 +507,18 @@ private fun PortraitConsoleLayout(
     onToggleSpectrum: () -> Unit,
     onCycleThemeMode: () -> Unit,
     onSetBandGain: (Float, Int) -> Unit,
-    onSetVolume: (Float) -> Unit,
+    onSetPowerVolume: (Float) -> Unit,
     onAddSleepMinutes: (Int) -> Unit,
     onClearSleepTimer: () -> Unit,
     onPresetPressDown: (Int) -> Unit,
     onPresetReleased: (Int, Boolean) -> Unit,
     onPresetCancelled: (Int) -> Unit,
-    onTogglePlayback: () -> Unit,
     onOpenOutputSheet: () -> Unit,
 ) {
     val gap = 9f * scale
     val headerH = 42f * scale
     val bodyH = max(240f, heightDp - headerH - gap * 3f)
-    val bottomH = (bodyH * 0.185f).coerceIn(98f * scale, 142f * scale)
+    val bottomH = (bodyH * 0.165f).coerceIn(86f * scale, 122f * scale)
     val remaining = max(140f, bodyH - bottomH)
     val midH = (remaining * 0.355f).coerceIn(148f * scale, 245f * scale)
     val eqH = max(120f, remaining - midH)
@@ -585,23 +577,21 @@ private fun PortraitConsoleLayout(
                     .fillMaxHeight(),
             )
             VolumeModule(
-                volume = uiState.volume,
+                dialValue = uiState.powerVolumeDialValue,
+                isPoweredOn = uiState.isPlaying,
                 showNumbers = true,
                 scale = scale,
-                onVolumeChange = onSetVolume,
+                onPowerVolumeChange = onSetPowerVolume,
                 modifier = Modifier
                     .width(volumeW.dp)
                     .fillMaxHeight(),
             )
         }
 
-        BottomSplitModule(
-            widthDp = widthDp,
+        OutputModule(
             isPortrait = true,
             scale = scale,
-            uiState = uiState,
             routeState = routeState,
-            onTogglePlayback = onTogglePlayback,
             onOpenOutputSheet = onOpenOutputSheet,
             modifier = Modifier
                 .fillMaxWidth()
@@ -866,33 +856,62 @@ private fun ScaleColumn(
 
 @Composable
 private fun VolumeModule(
-    volume: Float,
+    dialValue: Float,
+    isPoweredOn: Boolean,
     showNumbers: Boolean,
     scale: Float,
-    onVolumeChange: (Float) -> Unit,
+    onPowerVolumeChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val palette = LocalBraunColors.current
     BraunPanel(
         cornerRadius = (11f * scale).dp,
         modifier = modifier,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = (10f * scale).dp, vertical = (7f * scale).dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy((3f * scale).dp),
-        ) {
-            BraunRotaryKnob(
-                volume = volume,
-                onVolumeChange = onVolumeChange,
-                showScaleNumbers = showNumbers,
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(top = (3f * scale).dp),
+                    .fillMaxSize()
+                    .padding(horizontal = (10f * scale).dp, vertical = (7f * scale).dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy((3f * scale).dp),
+            ) {
+                BraunRotaryKnob(
+                    volume = dialValue,
+                    onVolumeChange = onPowerVolumeChange,
+                    showScaleNumbers = showNumbers,
+                    label = "Power and Volume",
+                    isPowerSwitch = true,
+                    isPoweredOn = isPoweredOn,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(top = (3f * scale).dp),
+                )
+                ModuleLabel("VOLUME", scale = scale, modifier = Modifier.height((12f * scale).dp))
+            }
+
+            // Subtle Braun power pilot LED dot
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = (9f * scale).dp, end = (10f * scale).dp)
+                    .size((5.5f * scale).dp)
+                    .then(
+                        if (isPoweredOn) {
+                            Modifier.braunDropShadow(
+                                color = palette.amberLED.copy(alpha = 0.8f),
+                                blurRadius = (3.2f * scale).dp,
+                                isCircle = true,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .clip(CircleShape)
+                    .background(if (isPoweredOn) palette.amberLED else palette.inactiveLED)
+                    .border(0.45.dp, Color.Black.copy(alpha = 0.18f), CircleShape),
             )
-            ModuleLabel("VOLUME", scale = scale, modifier = Modifier.height((12f * scale).dp))
         }
     }
 }
@@ -1224,77 +1243,52 @@ private fun SleepPresetButton(
 }
 
 @Composable
-private fun BottomSplitModule(
-    widthDp: Float,
+private fun OutputModule(
     isPortrait: Boolean,
     scale: Float,
-    uiState: BrownBlasterUiState,
     routeState: AudioRouteState,
-    onTogglePlayback: () -> Unit,
     onOpenOutputSheet: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val gap = 9f * scale
-    val usable = max(0f, widthDp - gap)
-    val powerW = usable * 0.305f
-    val outputW = usable * 0.695f
-
-    Row(
+    BraunPanel(
+        cornerRadius = (11f * scale).dp,
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(gap.dp),
     ) {
-        BraunPowerSwitch(
-            isOn = uiState.isPlaying,
-            hasError = !uiState.playbackError.isNullOrEmpty(),
-            scale = scale,
-            onClick = onTogglePlayback,
+        Column(
             modifier = Modifier
-                .width(powerW.dp)
-                .fillMaxHeight(),
-        )
-
-        BraunPanel(
-            cornerRadius = (11f * scale).dp,
-            modifier = Modifier
-                .width(outputW.dp)
-                .fillMaxHeight(),
+                .fillMaxSize()
+                .padding(
+                    start = ((if (isPortrait) 14f else 8f) * scale).dp,
+                    end = ((if (isPortrait) 14f else 8f) * scale).dp,
+                    top = (8f * scale).dp,
+                    bottom = (7f * scale).dp,
+                ),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy((5f * scale).dp),
         ) {
-            Column(
+            Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(
-                        start = ((if (isPortrait) 12f else 8f) * scale).dp,
-                        end = ((if (isPortrait) 12f else 8f) * scale).dp,
-                        top = (8f * scale).dp,
-                        bottom = (7f * scale).dp,
-                    ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy((5f * scale).dp),
+                    .weight(1f)
+                    .fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(((if (isPortrait) 10f else 5f) * scale).dp),
             ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(((if (isPortrait) 8f else 5f) * scale).dp),
-                ) {
-                    for (kind in OutputRouteKind.entries) {
-                        OutputRouteColumn(
-                            kind = kind,
-                            isActive = routeState.activeRoute == kind,
-                            isTablet = routeState.isTablet,
-                            activeDeviceName = routeState.activeDeviceName,
-                            isPortrait = isPortrait,
-                            scale = scale,
-                            onClick = onOpenOutputSheet,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                        )
-                    }
+                for (kind in OutputRouteKind.entries) {
+                    OutputRouteColumn(
+                        kind = kind,
+                        isActive = routeState.activeRoute == kind,
+                        isTablet = routeState.isTablet,
+                        activeDeviceName = routeState.activeDeviceName,
+                        isPortrait = isPortrait,
+                        scale = scale,
+                        onClick = onOpenOutputSheet,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                    )
                 }
-
-                ModuleLabel("OUTPUT", scale = scale, modifier = Modifier.height((12f * scale).dp))
             }
+
+            ModuleLabel("OUTPUT", scale = scale, modifier = Modifier.height((12f * scale).dp))
         }
     }
 }
@@ -1814,9 +1808,8 @@ private fun PreviewHost(
                 isTablet = false,
             ),
             castState = CastState(),
-            onTogglePlayback = {},
+            onSetPowerVolume = {},
             onSetBandGain = { _, _ -> },
-            onSetVolume = {},
             onAddSleepMinutes = {},
             onClearSleepTimer = {},
             onCycleThemeMode = {},
