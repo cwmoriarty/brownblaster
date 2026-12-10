@@ -679,13 +679,26 @@ final class BrownNoiseEngine {
     var kerfWaveFamily: KerfWaveFamily = .bend {
         didSet {
             dspStorage.kerfDSP.setWaveFamily(kerfWaveFamily)
-            flashKerfLCD(kerfWaveFamily == .hair ? kerfPlaitsEngine.lcdCode : kerfWaveFamily.lcdCode)
+            let code: String = {
+                switch kerfWaveFamily {
+                case .hair:     return kerfPlaitsEngine.lcdCode
+                case .eightBit: return kerfEightBitEngine.lcdCode
+                default:        return kerfWaveFamily.lcdCode
+                }
+            }()
+            flashKerfLCD(code)
         }
     }
     var kerfPlaitsEngine: KerfPlaitsEngine = .virtualAnalog {
         didSet {
             dspStorage.kerfDSP.setPlaitsEngine(kerfPlaitsEngine)
             flashKerfLCD(kerfPlaitsEngine.lcdCode)
+        }
+    }
+    var kerfEightBitEngine: KerfEightBitEngine = .nesPulse {
+        didSet {
+            dspStorage.kerfDSP.setEightBitEngine(kerfEightBitEngine)
+            flashKerfLCD(kerfEightBitEngine.lcdCode)
         }
     }
     var kerfScale: KerfScale = .minorPent {
@@ -952,6 +965,7 @@ final class BrownNoiseEngine {
         dspStorage.kerfDSP.setBlock(kerfBlock)
         dspStorage.kerfDSP.setWaveFamily(kerfWaveFamily)
         dspStorage.kerfDSP.setPlaitsEngine(kerfPlaitsEngine)
+        dspStorage.kerfDSP.setEightBitEngine(kerfEightBitEngine)
         dspStorage.kerfDSP.setScale(kerfScale)
         dspStorage.kerfDSP.setStrike(kerfStrike)
         dspStorage.kerfDSP.setBore(kerfBore)
@@ -1049,6 +1063,22 @@ final class BrownNoiseEngine {
             kerfWaveFamily = .hair
         }
         kerfPlaitsEngine = kerfPlaitsEngine.stepped(by: delta)
+    }
+
+    /// Tapping "8-bit": enters 8-bit chiptune mode if not active, or scrolls to the next generator.
+    func selectOrCycleEightBitEngine() {
+        if kerfWaveFamily != .eightBit {
+            kerfWaveFamily = .eightBit
+        } else {
+            kerfEightBitEngine = kerfEightBitEngine.next()
+        }
+    }
+
+    func stepEightBitEngine(delta: Int) {
+        if kerfWaveFamily != .eightBit {
+            kerfWaveFamily = .eightBit
+        }
+        kerfEightBitEngine = kerfEightBitEngine.stepped(by: delta)
     }
 
     func selectKerfPattern(_ pattern: KerfPatternPreset, applyDefaultTempo: Bool = true) {
@@ -1200,6 +1230,11 @@ final class BrownNoiseEngine {
             setKerfSwing(Int((value * 128.0).rounded()))
         case .turingMachine:
             setKerfTuringAmount(Int((value * 128.0).rounded()))
+        case .eightBitEngine:
+            let all = KerfEightBitEngine.allCases
+            let idx = min(all.count - 1, Int(value * Float(all.count)))
+            if kerfWaveFamily != .eightBit { kerfWaveFamily = .eightBit }
+            if kerfEightBitEngine != all[idx] { kerfEightBitEngine = all[idx] }
 
         case .fxDistortionOn:   setKerfFXEnabled(.distortion, enabled: value >= 0.5)
         case .fxDistortionP1:   setKerfFXParam(.distortion, knob: 0, value: value)

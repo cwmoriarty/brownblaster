@@ -283,13 +283,32 @@ class BrownBlasterUiTest {
         composeRule.onNodeWithText("Done").performClick()
         composeRule.waitForIdle()
 
-        // Open Bluetooth MIDI sheet and verify 15 synth CC targets (including Swing & Turing Machine)
+        // Open Bluetooth MIDI sheet and verify 16 synth CC targets (including 8-bit chip engine, Swing & Turing)
         composeRule.onNodeWithContentDescription("Bluetooth MIDI").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Bluetooth MIDI").assertIsDisplayed()
-        composeRule.onNodeWithText("SYNTH (15)").assertIsDisplayed()
+        composeRule.onNodeWithText("SYNTH (16)").assertIsDisplayed()
         composeRule.onNodeWithText("Done").performClick()
         composeRule.waitForIdle()
+
+        // Tap 8-bit repeatedly -> scrolls through 10 PWM / Triangle / HPF video game generators
+        val eightBitBtn = composeRule.onNodeWithContentDescription("8-bit chip synth")
+        eightBitBtn.performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("01 · NES PULSE").assertIsDisplayed()
+        composeRule.onNodeWithText("DUTY").assertIsDisplayed()
+        composeRule.onNodeWithText("HPF").assertIsDisplayed()
+        eightBitBtn.performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("02 · SID PWM").assertIsDisplayed()
+        repeat(2) { eightBitBtn.performClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("04 · NES 4-BIT TRI").assertIsDisplayed()
+        repeat(3) { eightBitBtn.performClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("07 · HPF PULSE").assertIsDisplayed()
+        composeRule.onNodeWithText("CUTOFF").assertIsDisplayed()
+        composeRule.onNodeWithText("RESO").assertIsDisplayed()
 
         // Cycle scale, randomize melody, select Mask wave family (restores STRIKE/BORE/DRIFT/DECAY)
         composeRule.onNodeWithContentDescription("Musical scale").performClick()

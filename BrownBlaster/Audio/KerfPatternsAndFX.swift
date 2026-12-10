@@ -1358,6 +1358,173 @@ nonisolated enum KerfPlaitsEngine: Int, CaseIterable, Identifiable, Sendable {
     }
 }
 
+// MARK: - 10 Classic 8-Bit Video Game Sound Generators (PWM, Triangle & HPF)
+
+nonisolated enum KerfEightBitEngine: Int, CaseIterable, Identifiable, Sendable {
+    case nesPulse = 0
+    case sidPwm = 1
+    case dualPwm = 2
+    case nesTriangle = 3
+    case gbWaveTri = 4
+    case sidTriRing = 5
+    case hpfPulse = 6
+    case hpfTriangle = 7
+    case atariPolyHpf = 8
+    case chipArpPwm = 9
+
+    var id: Int { rawValue }
+
+    var bankLabel: String {
+        switch self {
+        case .nesPulse, .sidPwm, .dualPwm, .chipArpPwm: return "PWM"
+        case .nesTriangle, .gbWaveTri, .sidTriRing:     return "TRI"
+        case .hpfPulse, .hpfTriangle, .atariPolyHpf:    return "HPF"
+        }
+    }
+
+    var displayName: String {
+        switch self {
+        case .nesPulse:     return "01 · NES Pulse"
+        case .sidPwm:       return "02 · SID PWM"
+        case .dualPwm:      return "03 · Dual PWM"
+        case .nesTriangle:  return "04 · NES 4-Bit Tri"
+        case .gbWaveTri:    return "05 · GB Wave Tri"
+        case .sidTriRing:   return "06 · SID Tri Ring"
+        case .hpfPulse:     return "07 · HPF Pulse"
+        case .hpfTriangle:  return "08 · HPF Triangle"
+        case .atariPolyHpf: return "09 · Atari Poly HPF"
+        case .chipArpPwm:   return "10 · Chip Arp PWM"
+        }
+    }
+
+    var lcdCode: String {
+        switch self {
+        case .nesPulse:     return "P25"
+        case .sidPwm:       return "PUn"
+        case .dualPwm:      return "dPU"
+        case .nesTriangle:  return "trI"
+        case .gbWaveTri:    return "GbU"
+        case .sidTriRing:   return "rIn"
+        case .hpfPulse:     return "HPF"
+        case .hpfTriangle:  return "Htr"
+        case .atariPolyHpf: return "AtA"
+        case .chipArpPwm:   return "ArP"
+        }
+    }
+
+    /// Dynamic Braun rotary knob labels for each 8-bit video game generator.
+    var knobLabels: (String, String, String, String) {
+        switch self {
+        case .nesPulse:     return ("DUTY", "BIT", "HPF", "DECAY")
+        case .sidPwm:       return ("WIDTH", "PWM", "HPF", "DECAY")
+        case .dualPwm:      return ("WIDTH", "DETUNE", "HPF", "DECAY")
+        case .nesTriangle:  return ("STEPS", "SUB", "HPF", "DECAY")
+        case .gbWaveTri:    return ("MORPH", "CRUSH", "HPF", "DECAY")
+        case .sidTriRing:   return ("RATIO", "RING", "HPF", "DECAY")
+        case .hpfPulse:     return ("CUTOFF", "RESO", "DUTY", "DECAY")
+        case .hpfTriangle:  return ("CUTOFF", "RESO", "FOLD", "DECAY")
+        case .atariPolyHpf: return ("POLY", "HPF", "DUTY", "DECAY")
+        case .chipArpPwm:   return ("CHORD", "WIDTH", "HPF", "DECAY")
+        }
+    }
+
+    func next() -> KerfEightBitEngine {
+        let all = Self.allCases
+        return all[(rawValue + 1) % all.count]
+    }
+
+    func stepped(by delta: Int) -> KerfEightBitEngine {
+        let all = Self.allCases
+        let idx = ((rawValue + delta) % all.count + all.count) % all.count
+        return all[idx]
+    }
+
+    /// Generates a deterministic 128-sample chiptune waveform contour for the Braun LCD in 8-bit mode.
+    func previewWaveform(p1: Float, p2: Float, p3: Float, count: Int = 128) -> [Float] {
+        let a = Double(min(max(p1, 0), 1))
+        let b = Double(min(max(p2, 0), 1))
+        let c = Double(min(max(p3, 0), 1))
+        let twoPi = 2.0 * Double.pi
+        var out = [Float](repeating: 0, count: count)
+        var hpPrevIn = 0.0
+        var hpPrevOut = 0.0
+
+        for i in 0..<count {
+            let p = Double(i) / Double(max(1, count - 1))
+            let cyc = (p * 2.0).truncatingRemainder(dividingBy: 1.0)
+            let raw: Double
+            let hpfMix: Double
+            switch self {
+            case .nesPulse:
+                let pw = 0.08 + a * 0.44
+                let sq = cyc < pw ? 0.80 : -0.80
+                let steps = max(2.0, 16.0 - b * 12.0)
+                raw = floor(sq * steps + 0.5) / steps
+                hpfMix = c * 0.65
+            case .sidPwm:
+                let pw = min(max(0.12 + a * 0.68 + sin(p * twoPi) * (0.06 + b * 0.30), 0.06), 0.94)
+                raw = cyc < pw ? 0.80 : -0.80
+                hpfMix = c * 0.65
+            case .dualPwm:
+                let pw = 0.12 + a * 0.68
+                let c2 = (p * (2.05 + b * 0.45)).truncatingRemainder(dividingBy: 1.0)
+                raw = ((cyc < pw ? 0.5 : -0.5) + (c2 < (1.0 - pw) ? 0.5 : -0.5)) * 0.85
+                hpfMix = c * 0.65
+            case .nesTriangle:
+                let tri = 1.0 - 4.0 * abs(cyc - 0.5)
+                let levels = max(3.0, 16.0 - a * 12.0)
+                let q = floor(tri * levels + 0.5) / levels
+                let sub = 1.0 - 4.0 * abs(p - 0.5)
+                raw = (q + sub * b * 0.45) / (1.0 + b * 0.45)
+                hpfMix = c * 0.55
+            case .gbWaveTri:
+                let knee = 0.12 + a * 0.76
+                let wave = cyc < knee ? (2.0 * (cyc / knee) - 1.0) : (1.0 - 2.0 * ((cyc - knee) / (1.0 - knee)))
+                let lv = max(2.0, 14.0 - b * 11.0)
+                raw = floor(wave * lv + 0.5) / lv
+                hpfMix = c * 0.60
+            case .sidTriRing:
+                let triA = 1.0 - 4.0 * abs(cyc - 0.5)
+                let mult = 1.0 + floor(a * 5.0) * 0.5
+                let c2 = (p * 2.0 * mult).truncatingRemainder(dividingBy: 1.0)
+                let triB = 1.0 - 4.0 * abs(c2 - 0.5)
+                raw = triA * (1.0 - b * 0.7) + (triA * triB) * (0.3 + b * 0.85)
+                hpfMix = c * 0.60
+            case .hpfPulse:
+                let pw = 0.08 + c * 0.44
+                raw = (cyc < pw ? 0.82 : -0.82) + sin(cyc * twoPi * (2.0 + a * 6.0)) * (b * 0.32)
+                hpfMix = 0.30 + a * 0.62
+            case .hpfTriangle:
+                let tri = 1.0 - 4.0 * abs(cyc - 0.5)
+                raw = sin(tri * (1.0 + c * 3.5) * Double.pi * 0.5) + sin(cyc * twoPi * (3.0 + a * 5.0)) * (b * 0.28)
+                hpfMix = 0.30 + a * 0.62
+            case .atariPolyHpf:
+                let pw = 0.15 + c * 0.40
+                let sq = cyc < pw ? 0.65 : -0.65
+                let polyBit = ((i * Int(3 + a * 11)) ^ (i >> 1)) & 1
+                let poly = polyBit == 0 ? 0.72 : -0.72
+                raw = sq * (1.0 - a * 0.65) + poly * (0.25 + a * 0.65)
+                hpfMix = 0.25 + b * 0.68
+            case .chipArpPwm:
+                let pw = 0.10 + b * 0.42
+                let step = Int(p * 6.0) % 3
+                let mult = step == 0 ? 2.0 : (step == 1 ? (2.4 + a * 0.4) : 3.0)
+                let ac = (p * mult).truncatingRemainder(dividingBy: 1.0)
+                raw = ac < pw ? 0.82 : -0.82
+                hpfMix = c * 0.60
+            }
+
+            let alpha = 0.92 - hpfMix * 0.55
+            let hp = alpha * (hpPrevOut + raw - hpPrevIn)
+            hpPrevIn = raw
+            hpPrevOut = hp
+            let blended = raw * (1.0 - hpfMix * 0.78) + hp * (hpfMix * 0.95)
+            out[i] = Float(min(max(blended, -1.0), 1.0))
+        }
+        return out
+    }
+}
+
 // MARK: - 8 Reorderable FX Units (3 Knobs Each)
 
 nonisolated enum KerfFXType: Int, CaseIterable, Identifiable, Codable, Sendable {
@@ -1485,6 +1652,7 @@ nonisolated enum KerfMidiTarget: String, CaseIterable, Identifiable, Sendable {
     case plaitsEngine
     case swing
     case turingMachine
+    case eightBitEngine
 
     // 8 FX x (Enable + 3 Knobs) = 32 targets
     case fxDistortionOn, fxDistortionP1, fxDistortionP2, fxDistortionP3
@@ -1515,6 +1683,7 @@ nonisolated enum KerfMidiTarget: String, CaseIterable, Identifiable, Sendable {
         case .plaitsEngine:     return 27
         case .swing:            return 28
         case .turingMachine:    return 29
+        case .eightBitEngine:   return 62
         case .fxDistortionOn:   return 30
         case .fxDistortionP1:   return 31
         case .fxDistortionP2:   return 32
@@ -1567,6 +1736,7 @@ nonisolated enum KerfMidiTarget: String, CaseIterable, Identifiable, Sendable {
         case .plaitsEngine:     return "Plaits Engine (Hair)"
         case .swing:            return "Sequencer Swing"
         case .turingMachine:    return "Turing Machine"
+        case .eightBitEngine:   return "8-Bit Chip Engine"
         case .fxDistortionOn:   return "Distortion On/Off"
         case .fxDistortionP1:   return "Distortion Drive"
         case .fxDistortionP2:   return "Distortion Tone"

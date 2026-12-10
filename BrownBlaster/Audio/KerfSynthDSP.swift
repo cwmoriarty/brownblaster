@@ -348,6 +348,7 @@ nonisolated private struct KerfVoice {
     var svfBp2: Double = 0
     var sampleHold: Double = 0
     var sampleHoldPhase: Double = 0
+    var lfsr: UInt32 = 0x5A3D
     var morphBoost: Double = 0
     var cutPhase: Double = 0
     var cutActive: Bool = false
@@ -379,6 +380,7 @@ nonisolated private struct KerfVoice {
         self.svfLp2 = 0
         self.svfBp2 = 0
         self.sampleHoldPhase = 0
+        self.lfsr = 0x5A3D
         self.phaseA = 0
         self.phaseB = 0
         self.phaseC = 0
@@ -408,6 +410,7 @@ nonisolated private struct KerfVoice {
         svfBp2 = 0
         sampleHold = 0
         sampleHoldPhase = 0
+        lfsr = 0x5A3D
     }
 }
 
@@ -440,6 +443,7 @@ nonisolated final class KerfDSP: @unchecked Sendable {
     private let blockBits: UnsafeMutablePointer<Atomic<UInt32>>
     private let waveFamilyRaw = Atomic<Int>(KerfWaveFamily.bend.rawValue)
     private let plaitsEngineRaw = Atomic<Int>(KerfPlaitsEngine.virtualAnalog.rawValue)
+    private let eightBitEngineRaw = Atomic<Int>(KerfEightBitEngine.nesPulse.rawValue)
     private let scaleRaw = Atomic<Int>(KerfScale.minorPent.rawValue)
     private let patternRaw = Atomic<Int>(KerfPatternPreset.bachCMinorFugue.rawValue)
     private let strikeBits = Atomic<UInt32>(Float(0.48).bitPattern)
@@ -583,6 +587,10 @@ nonisolated final class KerfDSP: @unchecked Sendable {
 
     func setPlaitsEngine(_ engine: KerfPlaitsEngine) {
         plaitsEngineRaw.store(engine.rawValue, ordering: .relaxed)
+    }
+
+    func setEightBitEngine(_ engine: KerfEightBitEngine) {
+        eightBitEngineRaw.store(engine.rawValue, ordering: .relaxed)
     }
 
     func setScale(_ scale: KerfScale) {
@@ -764,6 +772,177 @@ nonisolated final class KerfDSP: @unchecked Sendable {
 
         case .hair:
             return 0.0
+        }
+    }
+
+    /// Evaluates one audio sample for a single voice using one of the 10 retro 8-bit video game
+    /// sound generators (PWM, 4-bit Triangle, SID Ring, Atari Poly, and resonant SVF HPF).
+    @inline(__always)
+    private func evalEightBitVoice(
+        _ v: inout KerfVoice,
+        engine: KerfEightBitEngine,
+        freq: Double,
+        p1: Double,
+        p2: Double,
+        p3: Double
+    ) -> Double {
+        let twoPi = 2.0 * Double.pi
+        let sr = sampleRate
+        let invSR = 1.0 / sr
+        let f = min(max(freq, 24.0), sr * 0.42)
+        let dt = f * invSR
+
+        @inline(__always) func advance(_ ph: inout Double, _ inc: Double) -> Bool {
+            ph += inc
+            if ph >= 1.0 {
+                ph -= floor(ph)
+                return true
+            }
+            return false
+        }
+
+        @inline(__always) func applySVFHighPass(_ x: Double, cutoffHz: Double, reso: Double) -> Double {
+            let fc = min(max(cutoffHz, 28.0), sr * 0.24)
+            let coeff = min(0.76, 2.0 * sin(Double.pi * fc * invSR))
+            let damp = max(0.24, 1.45 - min(max(reso, 0.0), 0.96) * 1.18)
+            let hp = x - v.svfLp - damp * v.svfBp
+            v.svfBp += coeff * hp
+            v.svfLp += coeff * v.svfBp
+            if !v.svfBp.isFinite || abs(v.svfBp) > 8.0 || !v.svfLp.isFinite {
+                v.svfBp = 0
+                v.svfLp = 0
+                return x * 0.6
+            }
+            return tanh(hp * 0.92)
+        }
+
+        switch engine {
+        case .nesPulse:
+            // 01: NES 2A03 Pulse with classic duty ratios (12.5%..50%), 4-bit DAC grit & console HPF
+            _ = advance(&v.phaseA, dt)
+            let pw = 0.08 + p1 * 0.44
+            var sig = v.phaseA < pw ? 0.78 : -0.78
+            if p2 > 0.05 {
+                let lv = max(2.0, 14.0 - p2 * 11.0)
+                sig = floor((sig + sin(v.phaseA * twoPi) * 0.18 * p2) * lv + 0.5) / lv
+            }
+            let hpfHz = 32.0 * pow(125.0, p3)
+            return applySVFHighPass(sig, cutoffHz: hpfHz, reso: 0.16)
+
+        case .sidPwm:
+            // 02: Commodore 64 SID animated LFO pulse-width modulation + crisp HPF
+            _ = advance(&v.phaseA, dt)
+            _ = advance(&v.phaseB, (0.45 + p2 * 5.2) * invSR)
+            let lfo = sin(v.phaseB * twoPi)
+            let pw = min(max(0.10 + p1 * 0.78 + lfo * (0.04 + p2 * 0.34), 0.06), 0.94)
+            let sig = v.phaseA < pw ? 0.78 : -0.78
+            let hpfHz = 32.0 * pow(125.0, p3)
+            return applySVFHighPass(sig, cutoffHz: hpfHz, reso: 0.24)
+
+        case .dualPwm:
+            // 03: Twin detuned arcade / C64 PWM stack with opposing modulation + HPF
+            _ = advance(&v.phaseA, dt)
+            let detRatio = pow(2.0, 0.006 + p2 * 0.048)
+            _ = advance(&v.phaseB, min(0.45, dt * detRatio))
+            _ = advance(&v.phaseC, 0.85 * invSR)
+            let mod = sin(v.phaseC * twoPi) * 0.16
+            let pwA = min(max(0.14 + p1 * 0.68 + mod, 0.07), 0.93)
+            let pwB = min(max(0.14 + p1 * 0.68 - mod, 0.07), 0.93)
+            let sqA = v.phaseA < pwA ? 0.54 : -0.54
+            let sqB = v.phaseB < pwB ? 0.54 : -0.54
+            let hpfHz = 32.0 * pow(125.0, p3)
+            return applySVFHighPass(sqA + sqB, cutoffHz: hpfHz, reso: 0.20)
+
+        case .nesTriangle:
+            // 04: NES 2A03 32-step (4-bit quantized) staircase triangle + sub-octave + HPF
+            _ = advance(&v.phaseA, dt)
+            _ = advance(&v.phaseB, dt * 0.5)
+            let rawTri = 1.0 - 4.0 * abs(v.phaseA - 0.5)
+            let levels = max(3.0, 16.0 - p1 * 12.0)
+            let stepped = floor(rawTri * levels + 0.5) / levels
+            let subTri = 1.0 - 4.0 * abs(v.phaseB - 0.5)
+            let sig = (stepped * 0.88 + subTri * p2 * 0.52) / (1.0 + p2 * 0.35)
+            let hpfHz = 30.0 * pow(110.0, p3)
+            return applySVFHighPass(sig, cutoffHz: hpfHz, reso: 0.14)
+
+        case .gbWaveTri:
+            // 05: Game Boy DMG 4-bit programmable wave channel (triangle -> sharkfin -> saw) + HPF
+            _ = advance(&v.phaseA, dt)
+            let knee = 0.08 + p1 * 0.84
+            let ph = v.phaseA
+            let wave = ph < knee ? (2.0 * (ph / knee) - 1.0) : (1.0 - 2.0 * ((ph - knee) / (1.0 - knee)))
+            let levels = max(2.0, 15.0 - p2 * 12.0)
+            let q = floor(wave * levels + 0.5) / levels
+            let hpfHz = 42.0 * pow(100.0, p3)
+            return applySVFHighPass(q * 0.88, cutoffHz: hpfHz, reso: 0.18)
+
+        case .sidTriRing:
+            // 06: C64 SID triangle with harmonic ring modulation + HPF
+            let ratios: [Double] = [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0]
+            let rIdx = min(ratios.count - 1, Int(p1 * Double(ratios.count)))
+            _ = advance(&v.phaseA, dt)
+            _ = advance(&v.phaseB, min(0.46, dt * ratios[rIdx]))
+            let triA = 1.0 - 4.0 * abs(v.phaseA - 0.5)
+            let triB = 1.0 - 4.0 * abs(v.phaseB - 0.5)
+            let sig = triA * (1.0 - p2 * 0.68) + (triA * triB) * (0.28 + p2 * 0.92)
+            let hpfHz = 35.0 * pow(115.0, p3)
+            return applySVFHighPass(sig * 0.88, cutoffHz: hpfHz, reso: 0.22)
+
+        case .hpfPulse:
+            // 07: Dedicated Resonant SVF High-Pass Pulse (glassy arcade / thin Game Boy / acid chip)
+            _ = advance(&v.phaseA, dt)
+            let pw = 0.08 + p3 * 0.44
+            let sq = v.phaseA < pw ? 0.82 : -0.82
+            let hpfHz = 65.0 * pow(82.0, p1)
+            let reso = 0.15 + p2 * 0.80
+            return applySVFHighPass(sq, cutoffHz: hpfHz, reso: reso)
+
+        case .hpfTriangle:
+            // 08: Resonant SVF High-Pass 4-bit Triangle Chime with wavefold overtones
+            _ = advance(&v.phaseA, dt)
+            let rawTri = 1.0 - 4.0 * abs(v.phaseA - 0.5)
+            let folded = sin(rawTri * (1.0 + p3 * 3.8) * Double.pi * 0.5)
+            let q = floor(folded * 12.0 + 0.5) / 12.0
+            let hpfHz = 65.0 * pow(82.0, p1)
+            let reso = 0.15 + p2 * 0.80
+            return applySVFHighPass(q * 0.90, cutoffHz: hpfHz, reso: reso)
+
+        case .atariPolyHpf:
+            // 09: Atari 2600 TIA / POKEY LFSR poly-counter buzz & pulse + resonant HPF
+            _ = advance(&v.phaseA, dt)
+            let polyRate = dt * (1.0 + floor(p1 * 6.0) * 0.5)
+            if advance(&v.phaseB, min(0.48, polyRate)) {
+                let bit = ((v.lfsr ^ (v.lfsr >> 2) ^ (v.lfsr >> 5)) & 1)
+                v.lfsr = (v.lfsr >> 1) | (bit << 14)
+                if v.lfsr == 0 { v.lfsr = 0x5A3D }
+                v.sampleHold = (v.lfsr & 1) == 0 ? 0.78 : -0.78
+            }
+            let pw = 0.12 + p3 * 0.40
+            let sq = v.phaseA < pw ? 0.72 : -0.72
+            let sig = sq * (1.0 - p1 * 0.62) + v.sampleHold * (0.22 + p1 * 0.68)
+            let hpfHz = 45.0 * pow(105.0, p2)
+            return applySVFHighPass(sig, cutoffHz: hpfHz, reso: 0.34)
+
+        case .chipArpPwm:
+            // 10: Classic C64 / NES fast 3-note chord arpeggio PWM + HPF
+            let arpChords: [(Double, Double)] = [
+                (3.0, 7.0),   // Minor
+                (4.0, 7.0),   // Major
+                (5.0, 7.0),   // Sus4
+                (3.0, 10.0),  // Min7
+                (4.0, 11.0),  // Maj7
+                (7.0, 12.0),  // Power / Oct
+            ]
+            let cIdx = min(arpChords.count - 1, Int(p1 * Double(arpChords.count)))
+            _ = advance(&v.phaseC, 21.0 * invSR)
+            let arpStep = Int(v.phaseC * 3.0) % 3
+            let semi: Double = arpStep == 0 ? 0.0 : (arpStep == 1 ? arpChords[cIdx].0 : arpChords[cIdx].1)
+            let arpDt = min(0.46, dt * pow(2.0, semi / 12.0))
+            _ = advance(&v.phaseA, arpDt)
+            let pw = 0.08 + p2 * 0.44
+            let sq = v.phaseA < pw ? 0.80 : -0.80
+            let hpfHz = 35.0 * pow(120.0, p3)
+            return applySVFHighPass(sq, cutoffHz: hpfHz, reso: 0.22)
         }
     }
 
@@ -1195,6 +1374,7 @@ nonisolated final class KerfDSP: @unchecked Sendable {
 
         let family = KerfWaveFamily(rawValue: waveFamilyRaw.load(ordering: .relaxed)) ?? .bend
         let plaitsEngine = KerfPlaitsEngine(rawValue: plaitsEngineRaw.load(ordering: .relaxed)) ?? .virtualAnalog
+        let eightBitEngine = KerfEightBitEngine(rawValue: eightBitEngineRaw.load(ordering: .relaxed)) ?? .nesPulse
 
         // Drain lock-free MIDI / keyboard event ring
         let writeHead = midiWriteHead.load(ordering: .acquiring)
@@ -1343,7 +1523,9 @@ nonisolated final class KerfDSP: @unchecked Sendable {
 
         // STRIKE controls attack punch & brightness; DECAY independently controls note tail length (60ms .. 3.2s)
         let isHairMode = family == .hair
-        let attackSec = isHairMode ? 0.004 : (0.060 - smoothStrike * 0.057)
+        let isEightBitMode = family == .eightBit
+        let isDirectEngine = isHairMode || isEightBitMode
+        let attackSec = isDirectEngine ? 0.003 : (0.060 - smoothStrike * 0.057)
         let attackRate = 1.0 / max(1.0, attackSec * sampleRate)
         let decaySec = 0.06 + (smoothDecay * smoothDecay) * 3.14
         let decayCoeff = exp(-1.0 / max(200.0, decaySec * sampleRate))
@@ -1385,6 +1567,18 @@ nonisolated final class KerfDSP: @unchecked Sendable {
                 )
                 voices[i].exciterEnv *= exciterDecay
                 sig = sample * voices[i].env * voices[i].velocity
+            } else if isEightBitMode {
+                let fNote = voices[i].freqHz * bendMult
+                let sample = evalEightBitVoice(
+                    &voices[i],
+                    engine: eightBitEngine,
+                    freq: fNote,
+                    p1: smoothStrike,
+                    p2: smoothBore,
+                    p3: smoothDrift
+                )
+                voices[i].exciterEnv *= exciterDecay
+                sig = sample * voices[i].env * voices[i].velocity
             } else {
                 // Exciter strike transient (filtered noise burst into resonator)
                 let ex = voices[i].exciterEnv * nextNoise() * (0.18 + smoothStrike * 0.42)
@@ -1420,9 +1614,9 @@ nonisolated final class KerfDSP: @unchecked Sendable {
 
         var mixL: Double
         var mixR: Double
-        if isHairMode {
-            // Hair (Plaits) mode keeps the 4 knobs 100% dedicated to Harmonics/Timbre/Morph/Decay
-            // and routes directly into the reorderable 8-FX stereo rack.
+        if isDirectEngine {
+            // Hair (Plaits) & 8-Bit (Chip) modes keep the 4 knobs 100% dedicated to the engine
+            // and route directly into the reorderable 8-FX stereo rack.
             mixL = dryL
             mixR = dryR
         } else {

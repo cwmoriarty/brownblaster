@@ -190,16 +190,76 @@ class KerfSynthDspTest {
         val longHairTail = measureTailEnergy(KerfWaveFamily.HAIR, 0.95f)
         assertTrue("Hair long decay must sustain more energy than short decay", longHairTail > shortHairTail * 4.0)
 
-        // Verify MIDI CC map includes Decay (CC 72), Plaits (CC 27), Swing (CC 28), Turing (CC 29): 15 synth + 32 FX = 47 total
+        // Verify all 10 retro 8-bit PWM / Triangle / HPF video game generators
+        assertEquals(10, KerfEightBitEngine.entries.size)
+        assertEquals(setOf("PWM", "TRI", "HPF"), KerfEightBitEngine.entries.map { it.bankLabel }.toSet())
+        assertEquals(10, KerfEightBitEngine.entries.map { it.lcdCode }.toSet().size)
+        dsp.setSequencerRunning(false)
+        dsp.setWaveFamily(KerfWaveFamily.EIGHT_BIT)
+        dsp.setStrike(0.55f)
+        dsp.setBore(0.65f)
+        dsp.setDrift(0.35f)
+        dsp.setDecay(0.55f)
+        for (chip in KerfEightBitEngine.entries) {
+            assertEquals(4, chip.knobLabels.size)
+            assertEquals("DECAY", chip.knobLabels[3])
+            val preview = chip.previewWaveform(0.45f, 0.55f, 0.35f)
+            assertEquals(128, preview.size)
+            assertTrue("8-bit preview flat for ${chip.displayName}", preview.max() - preview.min() > 0.08f)
+
+            dsp.resetAudioState()
+            dsp.setEightBitEngine(chip)
+            dsp.enqueueMidiNoteOn(57, 0.92f, sustain = false)
+            var sumSq = 0.0
+            var peak = 0.0
+            repeat(8_000) {
+                dsp.renderFrame()
+                assertTrue("8-bit left finite (${chip.displayName})", dsp.lastLeft.isFinite())
+                assertTrue("8-bit right finite (${chip.displayName})", dsp.lastRight.isFinite())
+                sumSq += 0.5 * (dsp.lastLeft * dsp.lastLeft + dsp.lastRight * dsp.lastRight)
+                peak = maxOf(peak, abs(dsp.lastLeft), abs(dsp.lastRight))
+            }
+            val rms = sqrt(sumSq / 8_000)
+            assertTrue("Expected audible 8-bit RMS for ${chip.displayName}, got $rms", rms in 0.01..1.2)
+            assertTrue("Expected bounded 8-bit peak for ${chip.displayName}, got $peak", peak < 1.5)
+        }
+
+        // Verify resonant HPF_PULSE attenuates A2 bass fundamental as cutoff rises
+        fun measureChipHpfEnergy(cutoffNorm: Float): Double {
+            val d = KerfDsp(BrownBandCurve.SAMPLE_RATE)
+            d.setSequencerRunning(false)
+            d.setWaveFamily(KerfWaveFamily.EIGHT_BIT)
+            d.setEightBitEngine(KerfEightBitEngine.HPF_PULSE)
+            for (fx in KerfFXType.entries) d.fxChain.setEnabled(fx, false)
+            d.setStrike(cutoffNorm)
+            d.setBore(0.85f)
+            d.setDrift(0.50f)
+            d.setDecay(0.65f)
+            d.enqueueMidiNoteOn(45, 0.95f, sustain = true)
+            var e = 0.0
+            repeat(12_000) {
+                d.renderFrame()
+                assertTrue(d.lastLeft.isFinite() && d.lastRight.isFinite())
+                e += 0.5 * (d.lastLeft * d.lastLeft + d.lastRight * d.lastRight)
+            }
+            return e / 12_000.0
+        }
+        assertTrue(
+            "High HPF cutoff must attenuate low bass fundamental",
+            measureChipHpfEnergy(0.02f) > measureChipHpfEnergy(0.92f) * 2.0,
+        )
+
+        // Verify MIDI CC map includes Decay (72), Plaits (27), Swing (28), Turing (29), 8-Bit (62): 16 synth + 32 FX = 48 total
         val synthTargets = KerfMidiTarget.entries.filter { !it.isFx }
         val fxTargets = KerfMidiTarget.entries.filter { it.isFx }
-        assertEquals(15, synthTargets.size)
+        assertEquals(16, synthTargets.size)
         assertEquals(32, fxTargets.size)
         assertEquals(72, KerfMidiTarget.DECAY.defaultCC)
         assertEquals(27, KerfMidiTarget.PLAITS_ENGINE.defaultCC)
         assertEquals(28, KerfMidiTarget.SWING.defaultCC)
         assertEquals(29, KerfMidiTarget.TURING_MACHINE.defaultCC)
-        assertEquals(47, KerfMidiTarget.entries.map { it.defaultCC }.toSet().size)
+        assertEquals(62, KerfMidiTarget.EIGHT_BIT_ENGINE.defaultCC)
+        assertEquals(48, KerfMidiTarget.entries.map { it.defaultCC }.toSet().size)
 
         // All 8 FX enabled in forward and reversed order + polyphonic MIDI chord & pitch bend
         val allEnabled = KerfFXType.entries.map { fx ->

@@ -216,6 +216,7 @@ struct KerfSynthView: View {
         let toolH = (compact ? 23 : 26) * scale
         let keyboardH = (compact ? 50 : 60) * scale
         let isHairMode = engine.kerfWaveFamily == .hair
+        let isEightBitMode = engine.kerfWaveFamily == .eightBit
 
         return VStack(spacing: (compact ? 6 : 7) * scale) {
             if isHairMode {
@@ -288,12 +289,111 @@ struct KerfSynthView: View {
                 .frame(height: toolH)
 
                 // Live Mutable Plaits waveform LCD (drag X/Y to sweep Timbre & Morph live)
-                KerfPlaitsLCDCanvas(
-                    plaitsEngine: plaits,
-                    harmonics: engine.kerfStrike,
-                    timbre: engine.kerfBore,
-                    morph: engine.kerfDrift,
+                KerfEngineLCDCanvas(
+                    samples: plaits.previewWaveform(
+                        harmonics: engine.kerfStrike,
+                        timbre: engine.kerfBore,
+                        morph: engine.kerfDrift
+                    ),
+                    xParam: engine.kerfBore,
+                    yParam: engine.kerfDrift,
                     scale: scale,
+                    accessibilityLabelText: "Plaits waveform display",
+                    accessibilityValueText: plaits.displayName,
+                    onDragXY: { x, y in
+                        engine.kerfBore = x
+                        engine.kerfDrift = y
+                    }
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if isEightBitMode {
+                // 10 Retro 8-Bit Video Game Sound Generators (PWM, Triangle & HPF)
+                let chip = engine.kerfEightBitEngine
+                let badgeColor: Color = {
+                    switch chip.bankLabel {
+                    case "PWM": return BraunPalette.orange
+                    case "TRI": return BraunPalette.plaitsGreen
+                    default:    return BraunPalette.charcoal
+                    }
+                }()
+                HStack(spacing: 4.5 * scale) {
+                    Button {
+                        feedback.impactOccurred(intensity: 0.45)
+                        engine.stepEightBitEngine(delta: -1)
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 8.5 * scale, weight: .bold))
+                            .foregroundStyle(BraunPalette.charcoal)
+                            .frame(width: 26 * scale, height: toolH)
+                    }
+                    .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5 * scale))
+                    .accessibilityLabel("Previous 8-bit generator")
+
+                    Button {
+                        feedback.impactOccurred(intensity: 0.5)
+                        engine.selectOrCycleEightBitEngine()
+                    } label: {
+                        HStack(spacing: 5.5 * scale) {
+                            Text(chip.bankLabel)
+                                .font(BraunTypography.keycap(size: (compact ? 6.6 : 7.0) * scale, weight: .bold))
+                                .tracking(0.4)
+                                .foregroundStyle(badgeColor)
+                                .padding(.horizontal, 4.5 * scale)
+                                .padding(.vertical, 1.5 * scale)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 3 * scale, style: .continuous)
+                                        .fill(badgeColor.opacity(0.14))
+                                )
+
+                            Text(chip.displayName.uppercased())
+                                .font(BraunTypography.keycap(size: (compact ? 7.8 : 8.4) * scale, weight: .bold))
+                                .tracking(0.35)
+                                .foregroundStyle(BraunPalette.charcoal)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.65)
+                        }
+                        .padding(.horizontal, 8 * scale)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: toolH)
+                        .background(
+                            RoundedRectangle(cornerRadius: 5 * scale, style: .continuous)
+                                .fill(BraunPalette.wellRecess.opacity(0.65))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 5 * scale, style: .continuous)
+                                        .strokeBorder(BraunPalette.border.opacity(0.85), lineWidth: 0.75)
+                                )
+                        )
+                    }
+                    .buttonStyle(KerfPressStyle())
+                    .accessibilityLabel("Active 8-bit generator \(chip.displayName)")
+                    .accessibilityHint("Tap to cycle to the next 8-bit video game generator")
+
+                    Button {
+                        feedback.impactOccurred(intensity: 0.45)
+                        engine.stepEightBitEngine(delta: 1)
+                    } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 8.5 * scale, weight: .bold))
+                            .foregroundStyle(BraunPalette.charcoal)
+                            .frame(width: 26 * scale, height: toolH)
+                    }
+                    .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5 * scale))
+                    .accessibilityLabel("Next 8-bit generator")
+                }
+                .frame(height: toolH)
+
+                // Live 8-bit PWM / Triangle / HPF waveform LCD (drag X/Y to sweep knobs 2 & 3 live)
+                KerfEngineLCDCanvas(
+                    samples: chip.previewWaveform(
+                        p1: engine.kerfStrike,
+                        p2: engine.kerfBore,
+                        p3: engine.kerfDrift
+                    ),
+                    xParam: engine.kerfBore,
+                    yParam: engine.kerfDrift,
+                    scale: scale,
+                    accessibilityLabelText: "8-bit waveform display",
+                    accessibilityValueText: chip.displayName,
                     onDragXY: { x, y in
                         engine.kerfBore = x
                         engine.kerfDrift = y
@@ -450,10 +550,11 @@ struct KerfSynthView: View {
     // MARK: - Rotary Dial Panels (Dynamic for Hair Plaits vs STRIKE · BORE · DRIFT · DECAY)
 
     private var activeKnobLabels: (String, String, String, String) {
-        if engine.kerfWaveFamily == .hair {
-            return engine.kerfPlaitsEngine.knobLabels
+        switch engine.kerfWaveFamily {
+        case .hair:     return engine.kerfPlaitsEngine.knobLabels
+        case .eightBit: return engine.kerfEightBitEngine.knobLabels
+        default:        return ("STRIKE", "BORE", "DRIFT", "DECAY")
         }
-        return ("STRIKE", "BORE", "DRIFT", "DECAY")
     }
 
     private var portraitDialsPanel: some View {
@@ -772,9 +873,12 @@ struct KerfSynthView: View {
 
         return Button {
             feedback.impactOccurred(intensity: 0.55)
-            if family == .hair {
+            switch family {
+            case .hair:
                 engine.selectOrCycleHairEngine()
-            } else {
+            case .eightBit:
+                engine.selectOrCycleEightBitEngine()
+            default:
                 engine.kerfWaveFamily = family
             }
         } label: {
@@ -802,10 +906,12 @@ struct KerfSynthView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(KerfPressStyle())
-        .accessibilityLabel(family == .hair ? "Hair Plaits synth" : "\(family.label) wave family")
+        .accessibilityLabel(
+            family == .hair ? "Hair Plaits synth" : (family == .eightBit ? "8-bit chip synth" : "\(family.label) wave family")
+        )
         .accessibilityValue(
             isActive
-                ? (family == .hair ? engine.kerfPlaitsEngine.displayName : "Active")
+                ? (family == .hair ? engine.kerfPlaitsEngine.displayName : (family == .eightBit ? engine.kerfEightBitEngine.displayName : "Active"))
                 : "Inactive"
         )
     }
@@ -1439,12 +1545,13 @@ private struct KerfMelodyRollView: View {
     }
 }
 
-private struct KerfPlaitsLCDCanvas: View {
-    let plaitsEngine: KerfPlaitsEngine
-    let harmonics: Float
-    let timbre: Float
-    let morph: Float
+private struct KerfEngineLCDCanvas: View {
+    let samples: [Float]
+    let xParam: Float
+    let yParam: Float
     let scale: CGFloat
+    let accessibilityLabelText: String
+    let accessibilityValueText: String
     let onDragXY: (Float, Float) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
@@ -1454,7 +1561,6 @@ private struct KerfPlaitsLCDCanvas: View {
     var body: some View {
         let radius = 7 * scale
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        let samples = plaitsEngine.previewWaveform(harmonics: harmonics, timbre: timbre, morph: morph)
 
         GeometryReader { geo in
             ZStack {
@@ -1566,9 +1672,9 @@ private struct KerfPlaitsLCDCanvas: View {
                         style: StrokeStyle(lineWidth: 1.9 * scale, lineCap: .round, lineJoin: .round)
                     )
 
-                    // Interactive Braun XY reticle mapped to Timbre (X) & Morph (Y)
-                    let cx = padX + CGFloat(min(max(timbre, 0), 1)) * plotW
-                    let cy = padY + (1.0 - CGFloat(min(max(morph, 0), 1))) * plotH
+                    // Interactive Braun XY reticle mapped to knobs 2 (X) & 3 (Y)
+                    let cx = padX + CGFloat(min(max(xParam, 0), 1)) * plotW
+                    let cy = padY + (1.0 - CGFloat(min(max(yParam, 0), 1))) * plotH
                     var vCross = Path()
                     vCross.move(to: CGPoint(x: cx, y: padY))
                     vCross.addLine(to: CGPoint(x: cx, y: size.height - padY))
@@ -1620,9 +1726,9 @@ private struct KerfPlaitsLCDCanvas: View {
             )
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Plaits waveform display")
-        .accessibilityValue(plaitsEngine.displayName)
-        .accessibilityHint("Drag horizontally and vertically to modulate timbre and morph")
+        .accessibilityLabel(accessibilityLabelText)
+        .accessibilityValue(accessibilityValueText)
+        .accessibilityHint("Drag horizontally and vertically to modulate sound parameters")
     }
 }
 

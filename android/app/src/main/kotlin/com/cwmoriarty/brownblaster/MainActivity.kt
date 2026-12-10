@@ -184,6 +184,8 @@ class MainActivity : ComponentActivity() {
                             onSelectWaveFamily = engine::setKerfWaveFamily,
                             onSelectOrCycleHair = engine::selectOrCycleHairEngine,
                             onStepPlaitsEngine = engine::stepPlaitsEngine,
+                            onSelectOrCycleEightBit = engine::selectOrCycleEightBitEngine,
+                            onStepEightBitEngine = engine::stepEightBitEngine,
                             onToggleFX = engine::toggleKerfFX,
                             onSetFXParam = engine::setKerfFXParam,
                             onMoveFX = engine::moveKerfFX,

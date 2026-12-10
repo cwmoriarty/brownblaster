@@ -65,6 +65,7 @@ data class BrownBlasterUiState(
     val kerfTool: KerfSculptTool = KerfSculptTool.CARVE,
     val kerfWaveFamily: KerfWaveFamily = KerfWaveFamily.BEND,
     val kerfPlaitsEngine: KerfPlaitsEngine = KerfPlaitsEngine.VIRTUAL_ANALOG,
+    val kerfEightBitEngine: KerfEightBitEngine = KerfEightBitEngine.NES_PULSE,
     val kerfScale: KerfScale = KerfScale.MINOR_PENT,
     val kerfStrike: Float = 0.48f,
     val kerfBore: Float = 0.58f,
@@ -365,6 +366,7 @@ class BrownNoiseEngine(context: Context) {
         dsp.kerfDsp.setBlock(kerfBlockArray)
         dsp.kerfDsp.setWaveFamily(st.kerfWaveFamily)
         dsp.kerfDsp.setPlaitsEngine(st.kerfPlaitsEngine)
+        dsp.kerfDsp.setEightBitEngine(st.kerfEightBitEngine)
         dsp.kerfDsp.setScale(st.kerfScale)
         dsp.kerfDsp.setStrike(st.kerfStrike)
         dsp.kerfDsp.setBore(st.kerfBore)
@@ -415,7 +417,12 @@ class BrownNoiseEngine(context: Context) {
     fun setKerfWaveFamily(family: KerfWaveFamily) {
         dsp.kerfDsp.setWaveFamily(family)
         _uiState.update { it.copy(kerfWaveFamily = family) }
-        flashKerfLcd(if (family == KerfWaveFamily.HAIR) _uiState.value.kerfPlaitsEngine.lcdCode else family.lcdCode)
+        val code = when (family) {
+            KerfWaveFamily.HAIR -> _uiState.value.kerfPlaitsEngine.lcdCode
+            KerfWaveFamily.EIGHT_BIT -> _uiState.value.kerfEightBitEngine.lcdCode
+            else -> family.lcdCode
+        }
+        flashKerfLcd(code)
     }
 
     /** Tapping "Hair": enters Mutable Plaits mode if not active, or cycles to the next Plaits engine. */
@@ -440,6 +447,31 @@ class BrownNoiseEngine(context: Context) {
         dsp.kerfDsp.setWaveFamily(KerfWaveFamily.HAIR)
         dsp.kerfDsp.setPlaitsEngine(next)
         _uiState.update { it.copy(kerfWaveFamily = KerfWaveFamily.HAIR, kerfPlaitsEngine = next) }
+        flashKerfLcd(next.lcdCode)
+    }
+
+    /** Tapping "8-bit": enters 8-bit chiptune mode if not active, or scrolls to the next generator. */
+    fun selectOrCycleEightBitEngine() {
+        val st = _uiState.value
+        if (st.kerfWaveFamily != KerfWaveFamily.EIGHT_BIT) {
+            dsp.kerfDsp.setWaveFamily(KerfWaveFamily.EIGHT_BIT)
+            dsp.kerfDsp.setEightBitEngine(st.kerfEightBitEngine)
+            _uiState.update { it.copy(kerfWaveFamily = KerfWaveFamily.EIGHT_BIT) }
+            flashKerfLcd(st.kerfEightBitEngine.lcdCode)
+        } else {
+            val next = st.kerfEightBitEngine.next()
+            dsp.kerfDsp.setEightBitEngine(next)
+            _uiState.update { it.copy(kerfEightBitEngine = next) }
+            flashKerfLcd(next.lcdCode)
+        }
+    }
+
+    fun stepEightBitEngine(delta: Int) {
+        val st = _uiState.value
+        val next = st.kerfEightBitEngine.stepped(delta)
+        dsp.kerfDsp.setWaveFamily(KerfWaveFamily.EIGHT_BIT)
+        dsp.kerfDsp.setEightBitEngine(next)
+        _uiState.update { it.copy(kerfWaveFamily = KerfWaveFamily.EIGHT_BIT, kerfEightBitEngine = next) }
         flashKerfLcd(next.lcdCode)
     }
 
@@ -738,6 +770,15 @@ class BrownNoiseEngine(context: Context) {
             }
             KerfMidiTarget.SWING -> setKerfSwing((value * 128f).roundToInt())
             KerfMidiTarget.TURING_MACHINE -> setKerfTuringAmount((value * 128f).roundToInt())
+            KerfMidiTarget.EIGHT_BIT_ENGINE -> {
+                val all = KerfEightBitEngine.entries
+                val idx = (value * all.size).toInt().coerceIn(0, all.lastIndex)
+                val targetEng = all[idx]
+                dsp.kerfDsp.setWaveFamily(KerfWaveFamily.EIGHT_BIT)
+                dsp.kerfDsp.setEightBitEngine(targetEng)
+                _uiState.update { it.copy(kerfWaveFamily = KerfWaveFamily.EIGHT_BIT, kerfEightBitEngine = targetEng) }
+                flashKerfLcd(targetEng.lcdCode)
+            }
 
             KerfMidiTarget.FX_DISTORTION_ON -> setKerfFXEnabled(KerfFXType.DISTORTION, value >= 0.5f)
             KerfMidiTarget.FX_DISTORTION_P1 -> setKerfFXParam(KerfFXType.DISTORTION, 0, value)

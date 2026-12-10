@@ -929,6 +929,144 @@ enum class KerfPlaitsEngine(
     }
 }
 
+// MARK: - 10 Classic 8-Bit Video Game Sound Generators (PWM, Triangle & HPF)
+
+enum class KerfEightBitEngine(
+    val bankLabel: String,
+    val displayName: String,
+    val lcdCode: String,
+    val knob0: String,
+    val knob1: String,
+    val knob2: String,
+    val knob3: String = "DECAY",
+) {
+    NES_PULSE("PWM", "01 · NES Pulse", "P25", "DUTY", "BIT", "HPF"),
+    SID_PWM("PWM", "02 · SID PWM", "PUn", "WIDTH", "PWM", "HPF"),
+    DUAL_PWM("PWM", "03 · Dual PWM", "dPU", "WIDTH", "DETUNE", "HPF"),
+    NES_TRIANGLE("TRI", "04 · NES 4-Bit Tri", "trI", "STEPS", "SUB", "HPF"),
+    GB_WAVE_TRI("TRI", "05 · GB Wave Tri", "GbU", "MORPH", "CRUSH", "HPF"),
+    SID_TRI_RING("TRI", "06 · SID Tri Ring", "rIn", "RATIO", "RING", "HPF"),
+    HPF_PULSE("HPF", "07 · HPF Pulse", "HPF", "CUTOFF", "RESO", "DUTY"),
+    HPF_TRIANGLE("HPF", "08 · HPF Triangle", "Htr", "CUTOFF", "RESO", "FOLD"),
+    ATARI_POLY_HPF("HPF", "09 · Atari Poly HPF", "AtA", "POLY", "HPF", "DUTY"),
+    CHIP_ARP_PWM("PWM", "10 · Chip Arp PWM", "ArP", "CHORD", "WIDTH", "HPF");
+
+    val knobLabels: List<String>
+        get() = listOf(knob0, knob1, knob2, knob3)
+
+    fun next(): KerfEightBitEngine = entries[(ordinal + 1) % entries.size]
+
+    fun stepped(delta: Int): KerfEightBitEngine {
+        val count = entries.size
+        val idx = ((ordinal + delta) % count + count) % count
+        return entries[idx]
+    }
+
+    /** Generates a deterministic 128-sample chiptune waveform contour for the Braun LCD in 8-bit mode. */
+    fun previewWaveform(p1: Float, p2: Float, p3: Float, count: Int = 128): FloatArray {
+        val a = p1.coerceIn(0f, 1f).toDouble()
+        val b = p2.coerceIn(0f, 1f).toDouble()
+        val c = p3.coerceIn(0f, 1f).toDouble()
+        val twoPi = 2.0 * PI
+        val denom = max(1, count - 1).toDouble()
+        val out = FloatArray(count)
+        var hpPrevIn = 0.0
+        var hpPrevOut = 0.0
+
+        for (i in 0 until count) {
+            val p = i.toDouble() / denom
+            val cyc = (p * 2.0) % 1.0
+            val raw: Double
+            val hpfMix: Double
+            when (this) {
+                NES_PULSE -> {
+                    val pw = 0.08 + a * 0.44
+                    val sq = if (cyc < pw) 0.80 else -0.80
+                    val steps = max(2.0, 16.0 - b * 12.0)
+                    raw = floor(sq * steps + 0.5) / steps
+                    hpfMix = c * 0.65
+                }
+                SID_PWM -> {
+                    val pw = (0.12 + a * 0.68 + sin(p * twoPi) * (0.06 + b * 0.30)).coerceIn(0.06, 0.94)
+                    raw = if (cyc < pw) 0.80 else -0.80
+                    hpfMix = c * 0.65
+                }
+                DUAL_PWM -> {
+                    val pw = 0.12 + a * 0.68
+                    val c2 = (p * (2.05 + b * 0.45)) % 1.0
+                    raw = ((if (cyc < pw) 0.5 else -0.5) + (if (c2 < (1.0 - pw)) 0.5 else -0.5)) * 0.85
+                    hpfMix = c * 0.65
+                }
+                NES_TRIANGLE -> {
+                    val tri = 1.0 - 4.0 * abs(cyc - 0.5)
+                    val levels = max(3.0, 16.0 - a * 12.0)
+                    val q = floor(tri * levels + 0.5) / levels
+                    val sub = 1.0 - 4.0 * abs(p - 0.5)
+                    raw = (q + sub * b * 0.45) / (1.0 + b * 0.45)
+                    hpfMix = c * 0.55
+                }
+                GB_WAVE_TRI -> {
+                    val knee = 0.12 + a * 0.76
+                    val wave = if (cyc < knee) (2.0 * (cyc / knee) - 1.0) else (1.0 - 2.0 * ((cyc - knee) / (1.0 - knee)))
+                    val lv = max(2.0, 14.0 - b * 11.0)
+                    raw = floor(wave * lv + 0.5) / lv
+                    hpfMix = c * 0.60
+                }
+                SID_TRI_RING -> {
+                    val triA = 1.0 - 4.0 * abs(cyc - 0.5)
+                    val mult = 1.0 + floor(a * 5.0) * 0.5
+                    val c2 = (p * 2.0 * mult) % 1.0
+                    val triB = 1.0 - 4.0 * abs(c2 - 0.5)
+                    raw = triA * (1.0 - b * 0.7) + (triA * triB) * (0.3 + b * 0.85)
+                    hpfMix = c * 0.60
+                }
+                HPF_PULSE -> {
+                    val pw = 0.08 + c * 0.44
+                    raw = (if (cyc < pw) 0.82 else -0.82) + sin(cyc * twoPi * (2.0 + a * 6.0)) * (b * 0.32)
+                    hpfMix = 0.30 + a * 0.62
+                }
+                HPF_TRIANGLE -> {
+                    val tri = 1.0 - 4.0 * abs(cyc - 0.5)
+                    raw = sin(tri * (1.0 + c * 3.5) * PI * 0.5) + sin(cyc * twoPi * (3.0 + a * 5.0)) * (b * 0.28)
+                    hpfMix = 0.30 + a * 0.62
+                }
+                ATARI_POLY_HPF -> {
+                    val pw = 0.15 + c * 0.40
+                    val sq = if (cyc < pw) 0.65 else -0.65
+                    val polyBit = ((i * (3 + a * 11).toInt()) xor (i ushr 1)) and 1
+                    val poly = if (polyBit == 0) 0.72 else -0.72
+                    raw = sq * (1.0 - a * 0.65) + poly * (0.25 + a * 0.65)
+                    hpfMix = 0.25 + b * 0.68
+                }
+                CHIP_ARP_PWM -> {
+                    val pw = 0.10 + b * 0.42
+                    val step = (p * 6.0).toInt() % 3
+                    val mult = when (step) {
+                        0 -> 2.0
+                        1 -> 2.4 + a * 0.4
+                        else -> 3.0
+                    }
+                    val ac = (p * mult) % 1.0
+                    raw = if (ac < pw) 0.82 else -0.82
+                    hpfMix = c * 0.60
+                }
+            }
+
+            val alpha = 0.92 - hpfMix * 0.55
+            val hp = alpha * (hpPrevOut + raw - hpPrevIn)
+            hpPrevIn = raw
+            hpPrevOut = hp
+            val blended = raw * (1.0 - hpfMix * 0.78) + hp * (hpfMix * 0.95)
+            out[i] = blended.coerceIn(-1.0, 1.0).toFloat()
+        }
+        return out
+    }
+
+    companion object {
+        fun fromOrdinal(ord: Int): KerfEightBitEngine = entries.getOrElse(ord) { NES_PULSE }
+    }
+}
+
 // MARK: - 8 Reorderable FX Units (3 Knobs Each)
 
 enum class KerfFXType(
@@ -1003,6 +1141,7 @@ enum class KerfMidiTarget(
     PLAITS_ENGINE("Plaits Engine (Hair)", 27),
     SWING("Sequencer Swing", 28),
     TURING_MACHINE("Turing Machine", 29),
+    EIGHT_BIT_ENGINE("8-Bit Chip Engine", 62),
 
     FX_DISTORTION_ON("Distortion On/Off", 30, true),
     FX_DISTORTION_P1("Distortion Drive", 31, true),

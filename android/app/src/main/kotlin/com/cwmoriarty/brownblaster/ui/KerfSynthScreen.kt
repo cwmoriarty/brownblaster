@@ -115,6 +115,8 @@ data class KerfActions(
     val onSelectWaveFamily: (KerfWaveFamily) -> Unit = {},
     val onSelectOrCycleHair: () -> Unit = {},
     val onStepPlaitsEngine: (Int) -> Unit = {},
+    val onSelectOrCycleEightBit: () -> Unit = {},
+    val onStepEightBitEngine: (Int) -> Unit = {},
     val onToggleFX: (KerfFXType) -> Unit = {},
     val onSetFXParam: (KerfFXType, Int, Float) -> Unit = { _, _, _ -> },
     val onMoveFX: (Int, Int) -> Unit = { _, _ -> },
@@ -609,6 +611,7 @@ private fun KerfBlockViewport(
     val keyboardH = ((if (compact) 50f else 60f) * scale).dp
     val iconBtnW = ((if (compact) 25f else 28f) * scale).dp
     val isHairMode = uiState.kerfWaveFamily == KerfWaveFamily.HAIR
+    val isEightBitMode = uiState.kerfWaveFamily == KerfWaveFamily.EIGHT_BIT
     val titleShape = RoundedCornerShape((5f * scale).dp)
 
     val activePitchClasses = remember(uiState.kerfSequencerRunning, uiState.kerfPattern, uiState.kerfScale) {
@@ -727,12 +730,141 @@ private fun KerfBlockViewport(
             }
 
             // Live Mutable Plaits waveform LCD (drag X/Y to sweep Timbre & Morph live)
-            KerfPlaitsLcdCanvas(
-                plaitsEngine = plaits,
-                harmonics = uiState.kerfStrike,
-                timbre = uiState.kerfBore,
-                morph = uiState.kerfDrift,
+            val plaitsSamples = remember(plaits, uiState.kerfStrike, uiState.kerfBore, uiState.kerfDrift) {
+                plaits.previewWaveform(uiState.kerfStrike, uiState.kerfBore, uiState.kerfDrift)
+            }
+            KerfEngineLcdCanvas(
+                samples = plaitsSamples,
+                xParam = uiState.kerfBore,
+                yParam = uiState.kerfDrift,
                 scale = scale,
+                description = "Plaits waveform display",
+                stateDesc = plaits.displayName,
+                onDragXY = { x, y ->
+                    actions.onSetBore(x)
+                    actions.onSetDrift(y)
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            )
+        } else if (isEightBitMode) {
+            // 10 Retro 8-Bit Video Game Sound Generators (PWM, Triangle & HPF)
+            val chip = uiState.kerfEightBitEngine
+            val badgeColor = when (chip.bankLabel) {
+                "PWM" -> palette.orange
+                "TRI" -> palette.plaitsGreen
+                else -> palette.charcoal
+            }
+            val navW = (26f * scale).dp
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(toolH),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy((4.5f * scale).dp),
+            ) {
+                BraunKeycap(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        actions.onStepEightBitEngine(-1)
+                    },
+                    cornerRadius = (5f * scale).dp,
+                    modifier = Modifier
+                        .width(navW)
+                        .fillMaxHeight()
+                        .semantics {
+                            contentDescription = "Previous 8-bit generator"
+                            role = Role.Button
+                        },
+                ) {
+                    BraunChevronGlyph(pointLeft = true, color = palette.charcoal, modifier = Modifier.size((9f * scale).dp))
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(titleShape)
+                        .background(palette.wellRecess.copy(alpha = 0.65f))
+                        .border(0.75.dp, palette.border.copy(alpha = 0.85f), titleShape)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            actions.onSelectOrCycleEightBit()
+                        }
+                        .padding(horizontal = (7f * scale).dp)
+                        .semantics {
+                            contentDescription = "Active 8-bit generator ${chip.displayName}"
+                            role = Role.Button
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy((5.5f * scale).dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape((3f * scale).dp))
+                                .background(badgeColor.copy(alpha = 0.14f))
+                                .padding(horizontal = (4.5f * scale).dp, vertical = (1.5f * scale).dp),
+                        ) {
+                            Text(
+                                text = chip.bankLabel,
+                                style = TextStyle(
+                                    fontSize = ((if (compact) 6.4f else 6.8f) * scale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.4.sp,
+                                    color = badgeColor,
+                                ),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                        Text(
+                            text = chip.displayName.uppercase(Locale.US),
+                            style = TextStyle(
+                                fontSize = ((if (compact) 7.5f else 8.2f) * scale).sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.35.sp,
+                                color = palette.charcoal,
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                BraunKeycap(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        actions.onStepEightBitEngine(1)
+                    },
+                    cornerRadius = (5f * scale).dp,
+                    modifier = Modifier
+                        .width(navW)
+                        .fillMaxHeight()
+                        .semantics {
+                            contentDescription = "Next 8-bit generator"
+                            role = Role.Button
+                        },
+                ) {
+                    BraunChevronGlyph(pointLeft = false, color = palette.charcoal, modifier = Modifier.size((9f * scale).dp))
+                }
+            }
+
+            val chipSamples = remember(chip, uiState.kerfStrike, uiState.kerfBore, uiState.kerfDrift) {
+                chip.previewWaveform(uiState.kerfStrike, uiState.kerfBore, uiState.kerfDrift)
+            }
+            KerfEngineLcdCanvas(
+                samples = chipSamples,
+                xParam = uiState.kerfBore,
+                yParam = uiState.kerfDrift,
+                scale = scale,
+                description = "8-bit waveform display",
+                stateDesc = chip.displayName,
                 onDragXY = { x, y ->
                     actions.onSetBore(x)
                     actions.onSetDrift(y)
@@ -973,10 +1105,10 @@ private fun KerfDialsPanel(
     actions: KerfActions,
     modifier: Modifier = Modifier,
 ) {
-    val labels = if (uiState.kerfWaveFamily == KerfWaveFamily.HAIR) {
-        uiState.kerfPlaitsEngine.knobLabels
-    } else {
-        listOf("STRIKE", "BORE", "DRIFT", "DECAY")
+    val labels = when (uiState.kerfWaveFamily) {
+        KerfWaveFamily.HAIR -> uiState.kerfPlaitsEngine.knobLabels
+        KerfWaveFamily.EIGHT_BIT -> uiState.kerfEightBitEngine.knobLabels
+        else -> listOf("STRIKE", "BORE", "DRIFT", "DECAY")
     }
 
     BraunPanel(
@@ -1578,13 +1710,14 @@ private fun KerfWaveOutputPanel(
                     family = family,
                     isActive = uiState.kerfWaveFamily == family,
                     activePlaitsName = uiState.kerfPlaitsEngine.displayName,
+                    activeEightBitName = uiState.kerfEightBitEngine.displayName,
                     isPortrait = isPortrait,
                     scale = scale,
                     onSelect = {
-                        if (family == KerfWaveFamily.HAIR) {
-                            actions.onSelectOrCycleHair()
-                        } else {
-                            actions.onSelectWaveFamily(family)
+                        when (family) {
+                            KerfWaveFamily.HAIR -> actions.onSelectOrCycleHair()
+                            KerfWaveFamily.EIGHT_BIT -> actions.onSelectOrCycleEightBit()
+                            else -> actions.onSelectWaveFamily(family)
                         }
                     },
                     modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -1607,6 +1740,7 @@ private fun KerfWaveColumn(
     family: KerfWaveFamily,
     isActive: Boolean,
     activePlaitsName: String,
+    activeEightBitName: String,
     isPortrait: Boolean,
     scale: Float,
     onSelect: () -> Unit,
@@ -1635,9 +1769,17 @@ private fun KerfWaveColumn(
                 },
             )
             .semantics {
-                contentDescription = if (family == KerfWaveFamily.HAIR) "Hair Plaits synth" else "${family.label} wave family"
+                contentDescription = when (family) {
+                    KerfWaveFamily.HAIR -> "Hair Plaits synth"
+                    KerfWaveFamily.EIGHT_BIT -> "8-bit chip synth"
+                    else -> "${family.label} wave family"
+                }
                 stateDescription = if (isActive) {
-                    if (family == KerfWaveFamily.HAIR) activePlaitsName else "Active"
+                    when (family) {
+                        KerfWaveFamily.HAIR -> activePlaitsName
+                        KerfWaveFamily.EIGHT_BIT -> activeEightBitName
+                        else -> "Active"
+                    }
                 } else {
                     "Inactive"
                 }
@@ -2408,15 +2550,16 @@ private fun KerfMelodyRollView(
     }
 }
 
-// MARK: - Recessed Braun LCD Plaits Waveform Display (Hair Mode)
+// MARK: - Recessed Braun LCD Engine Waveform Display (Hair Plaits & 8-Bit Chip Modes)
 
 @Composable
-private fun KerfPlaitsLcdCanvas(
-    plaitsEngine: KerfPlaitsEngine,
-    harmonics: Float,
-    timbre: Float,
-    morph: Float,
+private fun KerfEngineLcdCanvas(
+    samples: FloatArray,
+    xParam: Float,
+    yParam: Float,
     scale: Float,
+    description: String,
+    stateDesc: String,
     onDragXY: (Float, Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -2425,9 +2568,6 @@ private fun KerfPlaitsLcdCanvas(
     val currentOnDragXY by rememberUpdatedState(onDragXY)
     val radius = (7f * scale).dp
     val shape = RoundedCornerShape(radius)
-    val samples = remember(plaitsEngine, harmonics, timbre, morph) {
-        plaitsEngine.previewWaveform(harmonics, timbre, morph)
-    }
 
     Box(
         modifier = modifier
@@ -2491,8 +2631,8 @@ private fun KerfPlaitsLcdCanvas(
                 }
             }
             .semantics {
-                contentDescription = "Plaits waveform display"
-                stateDescription = plaitsEngine.displayName
+                contentDescription = description
+                stateDescription = stateDesc
             },
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -2585,9 +2725,9 @@ private fun KerfPlaitsLcdCanvas(
                 style = Stroke(width = (1.9f * scale).dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
             )
 
-            // Interactive Braun XY reticle mapped to Timbre (X) and Morph (Y)
-            val cx = padX + timbre.coerceIn(0f, 1f) * plotW
-            val cy = padY + (1f - morph.coerceIn(0f, 1f)) * plotH
+            // Interactive Braun XY reticle mapped to knobs 2 (X) and 3 (Y)
+            val cx = padX + xParam.coerceIn(0f, 1f) * plotW
+            val cy = padY + (1f - yParam.coerceIn(0f, 1f)) * plotH
             drawLine(
                 color = palette.orange.copy(alpha = 0.28f),
                 start = Offset(cx, padY),

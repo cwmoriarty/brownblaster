@@ -274,6 +274,7 @@ private class KerfVoice {
     var morphBoost = 0.0
     var cutPhase = 0.0
     var cutActive = false
+    var lfsr = 0x5A3D
     var pan = 0.0
     var age = 0L
 
@@ -302,6 +303,7 @@ private class KerfVoice {
         this.svfLp2 = 0.0
         this.svfBp2 = 0.0
         this.sampleHoldPhase = 0.0
+        this.lfsr = 0x5A3D
         this.phaseA = 0.0
         this.phaseB = 0.0
         this.phaseC = 0.0
@@ -331,6 +333,7 @@ private class KerfVoice {
         svfBp2 = 0.0
         sampleHold = 0.0
         sampleHoldPhase = 0.0
+        lfsr = 0x5A3D
     }
 }
 
@@ -372,6 +375,7 @@ class KerfDsp(
     private val blockBits = AtomicIntegerArray(BLOCK_SIZE)
     private val waveFamilyRaw = AtomicInteger(KerfWaveFamily.BEND.ordinal)
     private val plaitsEngineRaw = AtomicInteger(KerfPlaitsEngine.VIRTUAL_ANALOG.ordinal)
+    private val eightBitEngineRaw = AtomicInteger(KerfEightBitEngine.NES_PULSE.ordinal)
     private val scaleRaw = AtomicInteger(KerfScale.MINOR_PENT.ordinal)
     private val patternRaw = AtomicInteger(KerfPatternPreset.BACH_C_MINOR_FUGUE.ordinal)
     private val strikeBits = AtomicInteger(0.48f.toRawBits())
@@ -470,6 +474,7 @@ class KerfDsp(
 
     fun setWaveFamily(family: KerfWaveFamily) = waveFamilyRaw.set(family.ordinal)
     fun setPlaitsEngine(engine: KerfPlaitsEngine) = plaitsEngineRaw.set(engine.ordinal)
+    fun setEightBitEngine(engine: KerfEightBitEngine) = eightBitEngineRaw.set(engine.ordinal)
     fun setScale(scale: KerfScale) = scaleRaw.set(scale.ordinal)
     fun setPattern(pattern: KerfPatternPreset) = patternRaw.set(pattern.ordinal)
     fun setStrike(value: Float) = strikeBits.set(value.coerceIn(0f, 1f).toRawBits())
@@ -602,6 +607,148 @@ class KerfDsp(
                 out * 0.72 + curveVal * 0.28
             }
             KerfWaveFamily.HAIR -> 0.0
+        }
+    }
+
+    private val chipRingRatios = doubleArrayOf(0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0)
+    private val chipArpSecond = doubleArrayOf(3.0, 4.0, 5.0, 3.0, 4.0, 7.0)
+    private val chipArpThird = doubleArrayOf(7.0, 7.0, 7.0, 10.0, 11.0, 12.0)
+
+    private fun evalEightBitVoice(
+        v: KerfVoice,
+        engine: KerfEightBitEngine,
+        freq: Double,
+        p1: Double,
+        p2: Double,
+        p3: Double,
+    ): Double {
+        val twoPi = 2.0 * PI
+        val sr = sampleRate
+        val invSR = 1.0 / sr
+        val f = freq.coerceIn(24.0, sr * 0.42)
+        val dt = f * invSR
+
+        fun wrapPhase(p: Double): Double = if (p >= 1.0) p - floor(p) else p
+
+        fun applySVFHighPass(x: Double, cutoffHz: Double, reso: Double): Double {
+            val fc = cutoffHz.coerceIn(28.0, sr * 0.24)
+            val coeff = min(0.76, 2.0 * sin(PI * fc * invSR))
+            val damp = max(0.24, 1.45 - reso.coerceIn(0.0, 0.96) * 1.18)
+            val hp = x - v.svfLp - damp * v.svfBp
+            v.svfBp += coeff * hp
+            v.svfLp += coeff * v.svfBp
+            if (!v.svfBp.isFinite() || abs(v.svfBp) > 8.0 || !v.svfLp.isFinite()) {
+                v.svfBp = 0.0
+                v.svfLp = 0.0
+                return x * 0.6
+            }
+            return tanh(hp * 0.92)
+        }
+
+        return when (engine) {
+            KerfEightBitEngine.NES_PULSE -> {
+                v.phaseA = wrapPhase(v.phaseA + dt)
+                val pw = 0.08 + p1 * 0.44
+                var sig = if (v.phaseA < pw) 0.78 else -0.78
+                if (p2 > 0.05) {
+                    val lv = max(2.0, 14.0 - p2 * 11.0)
+                    sig = floor((sig + sin(v.phaseA * twoPi) * 0.18 * p2) * lv + 0.5) / lv
+                }
+                applySVFHighPass(sig, cutoffHz = 32.0 * 125.0.pow(p3), reso = 0.16)
+            }
+            KerfEightBitEngine.SID_PWM -> {
+                v.phaseA = wrapPhase(v.phaseA + dt)
+                v.phaseB = wrapPhase(v.phaseB + (0.45 + p2 * 5.2) * invSR)
+                val lfo = sin(v.phaseB * twoPi)
+                val pw = (0.10 + p1 * 0.78 + lfo * (0.04 + p2 * 0.34)).coerceIn(0.06, 0.94)
+                val sig = if (v.phaseA < pw) 0.78 else -0.78
+                applySVFHighPass(sig, cutoffHz = 32.0 * 125.0.pow(p3), reso = 0.24)
+            }
+            KerfEightBitEngine.DUAL_PWM -> {
+                v.phaseA = wrapPhase(v.phaseA + dt)
+                val detRatio = 2.0.pow(0.006 + p2 * 0.048)
+                v.phaseB = wrapPhase(v.phaseB + min(0.45, dt * detRatio))
+                v.phaseC = wrapPhase(v.phaseC + 0.85 * invSR)
+                val mod = sin(v.phaseC * twoPi) * 0.16
+                val pwA = (0.14 + p1 * 0.68 + mod).coerceIn(0.07, 0.93)
+                val pwB = (0.14 + p1 * 0.68 - mod).coerceIn(0.07, 0.93)
+                val sqA = if (v.phaseA < pwA) 0.54 else -0.54
+                val sqB = if (v.phaseB < pwB) 0.54 else -0.54
+                applySVFHighPass(sqA + sqB, cutoffHz = 32.0 * 125.0.pow(p3), reso = 0.20)
+            }
+            KerfEightBitEngine.NES_TRIANGLE -> {
+                v.phaseA = wrapPhase(v.phaseA + dt)
+                v.phaseB = wrapPhase(v.phaseB + dt * 0.5)
+                val rawTri = 1.0 - 4.0 * abs(v.phaseA - 0.5)
+                val levels = max(3.0, 16.0 - p1 * 12.0)
+                val stepped = floor(rawTri * levels + 0.5) / levels
+                val subTri = 1.0 - 4.0 * abs(v.phaseB - 0.5)
+                val sig = (stepped * 0.88 + subTri * p2 * 0.52) / (1.0 + p2 * 0.35)
+                applySVFHighPass(sig, cutoffHz = 30.0 * 110.0.pow(p3), reso = 0.14)
+            }
+            KerfEightBitEngine.GB_WAVE_TRI -> {
+                v.phaseA = wrapPhase(v.phaseA + dt)
+                val knee = 0.08 + p1 * 0.84
+                val ph = v.phaseA
+                val wave = if (ph < knee) (2.0 * (ph / knee) - 1.0) else (1.0 - 2.0 * ((ph - knee) / (1.0 - knee)))
+                val levels = max(2.0, 15.0 - p2 * 12.0)
+                val q = floor(wave * levels + 0.5) / levels
+                applySVFHighPass(q * 0.88, cutoffHz = 42.0 * 100.0.pow(p3), reso = 0.18)
+            }
+            KerfEightBitEngine.SID_TRI_RING -> {
+                val rIdx = (p1 * chipRingRatios.size).toInt().coerceIn(0, chipRingRatios.lastIndex)
+                v.phaseA = wrapPhase(v.phaseA + dt)
+                v.phaseB = wrapPhase(v.phaseB + min(0.46, dt * chipRingRatios[rIdx]))
+                val triA = 1.0 - 4.0 * abs(v.phaseA - 0.5)
+                val triB = 1.0 - 4.0 * abs(v.phaseB - 0.5)
+                val sig = triA * (1.0 - p2 * 0.68) + (triA * triB) * (0.28 + p2 * 0.92)
+                applySVFHighPass(sig * 0.88, cutoffHz = 35.0 * 115.0.pow(p3), reso = 0.22)
+            }
+            KerfEightBitEngine.HPF_PULSE -> {
+                v.phaseA = wrapPhase(v.phaseA + dt)
+                val pw = 0.08 + p3 * 0.44
+                val sq = if (v.phaseA < pw) 0.82 else -0.82
+                applySVFHighPass(sq, cutoffHz = 65.0 * 82.0.pow(p1), reso = 0.15 + p2 * 0.80)
+            }
+            KerfEightBitEngine.HPF_TRIANGLE -> {
+                v.phaseA = wrapPhase(v.phaseA + dt)
+                val rawTri = 1.0 - 4.0 * abs(v.phaseA - 0.5)
+                val folded = sin(rawTri * (1.0 + p3 * 3.8) * PI * 0.5)
+                val q = floor(folded * 12.0 + 0.5) / 12.0
+                applySVFHighPass(q * 0.90, cutoffHz = 65.0 * 82.0.pow(p1), reso = 0.15 + p2 * 0.80)
+            }
+            KerfEightBitEngine.ATARI_POLY_HPF -> {
+                v.phaseA = wrapPhase(v.phaseA + dt)
+                val polyRate = dt * (1.0 + floor(p1 * 6.0) * 0.5)
+                val nextB = v.phaseB + min(0.48, polyRate)
+                val wrappedB = nextB >= 1.0
+                v.phaseB = wrapPhase(nextB)
+                if (wrappedB) {
+                    val bit = (v.lfsr xor (v.lfsr ushr 2) xor (v.lfsr ushr 5)) and 1
+                    v.lfsr = ((v.lfsr ushr 1) or (bit shl 14)) and 0x7FFF
+                    if (v.lfsr == 0) v.lfsr = 0x5A3D
+                    v.sampleHold = if ((v.lfsr and 1) == 0) 0.78 else -0.78
+                }
+                val pw = 0.12 + p3 * 0.40
+                val sq = if (v.phaseA < pw) 0.72 else -0.72
+                val sig = sq * (1.0 - p1 * 0.62) + v.sampleHold * (0.22 + p1 * 0.68)
+                applySVFHighPass(sig, cutoffHz = 45.0 * 105.0.pow(p2), reso = 0.34)
+            }
+            KerfEightBitEngine.CHIP_ARP_PWM -> {
+                val cIdx = (p1 * chipArpSecond.size).toInt().coerceIn(0, chipArpSecond.lastIndex)
+                v.phaseC = wrapPhase(v.phaseC + 21.0 * invSR)
+                val arpStep = (v.phaseC * 3.0).toInt() % 3
+                val semi = when (arpStep) {
+                    0 -> 0.0
+                    1 -> chipArpSecond[cIdx]
+                    else -> chipArpThird[cIdx]
+                }
+                val arpDt = min(0.46, dt * 2.0.pow(semi / 12.0))
+                v.phaseA = wrapPhase(v.phaseA + arpDt)
+                val pw = 0.08 + p2 * 0.44
+                val sq = if (v.phaseA < pw) 0.80 else -0.80
+                applySVFHighPass(sq, cutoffHz = 35.0 * 120.0.pow(p3), reso = 0.22)
+            }
         }
     }
 
@@ -993,6 +1140,7 @@ class KerfDsp(
 
         val family = KerfWaveFamily.fromOrdinal(waveFamilyRaw.get())
         val plaitsEngine = KerfPlaitsEngine.fromOrdinal(plaitsEngineRaw.get())
+        val eightBitEngine = KerfEightBitEngine.fromOrdinal(eightBitEngineRaw.get())
 
         // Drain lock-free MIDI / chromatic keyboard / strum event ring
         val writeHead = midiWriteHead.get()
@@ -1154,7 +1302,9 @@ class KerfDsp(
 
         // STRIKE controls attack punch & brightness; DECAY independently controls note tail length (60ms .. 3.2s)
         val isHairMode = family == KerfWaveFamily.HAIR
-        val attackSec = if (isHairMode) 0.004 else (0.060 - smoothStrike * 0.057)
+        val isEightBitMode = family == KerfWaveFamily.EIGHT_BIT
+        val isDirectEngine = isHairMode || isEightBitMode
+        val attackSec = if (isDirectEngine) 0.003 else (0.060 - smoothStrike * 0.057)
         val attackRate = 1.0 / max(1.0, attackSec * sampleRate)
         val decaySec = 0.06 + (smoothDecay * smoothDecay) * 3.14
         val decayCoeff = exp(-1.0 / max(200.0, decaySec * sampleRate))
@@ -1196,6 +1346,18 @@ class KerfDsp(
                 )
                 v.exciterEnv *= exciterDecay
                 sig = sample * v.env * v.velocity
+            } else if (isEightBitMode) {
+                val fNote = v.freqHz * bendMult
+                val sample = evalEightBitVoice(
+                    v = v,
+                    engine = eightBitEngine,
+                    freq = fNote,
+                    p1 = smoothStrike,
+                    p2 = smoothBore,
+                    p3 = smoothDrift,
+                )
+                v.exciterEnv *= exciterDecay
+                sig = sample * v.env * v.velocity
             } else {
                 val ex = v.exciterEnv * nextNoise() * (0.18 + smoothStrike * 0.42)
                 v.exciterEnv *= exciterDecay
@@ -1224,7 +1386,7 @@ class KerfDsp(
 
         var mixL: Double
         var mixR: Double
-        if (isHairMode) {
+        if (isDirectEngine) {
             mixL = dryL
             mixR = dryR
         } else {
