@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.cwmoriarty.brownblaster.audio.AppThemeMode
+import com.cwmoriarty.brownblaster.audio.KerfWaveFamily
 import com.cwmoriarty.brownblaster.audio.OutputRouteKind
 import kotlin.math.PI
 import kotlin.math.cos
@@ -254,5 +255,224 @@ fun BraunOutputRouteGlyph(
                 }
             }
         }
+    }
+}
+
+@Composable
+fun BraunLoopGlyph(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = maxOf(1.25f, minOf(w, h) * 0.13f)
+        val topY = h * 0.28f
+        val botY = h * 0.72f
+        val leftX = w * 0.14f
+        val rightX = w * 0.86f
+        val arrow = minOf(w, h) * 0.17f
+
+        // Upper right-going loop path
+        val upper = Path().apply {
+            moveTo(leftX, h * 0.46f)
+            lineTo(leftX, topY + arrow * 0.5f)
+            quadraticTo(leftX, topY, leftX + arrow * 0.7f, topY)
+            lineTo(rightX - arrow * 0.2f, topY)
+        }
+        drawPath(upper, color, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        val upperHead = Path().apply {
+            moveTo(rightX - arrow * 1.1f, topY - arrow * 0.8f)
+            lineTo(rightX, topY)
+            lineTo(rightX - arrow * 1.1f, topY + arrow * 0.8f)
+        }
+        drawPath(upperHead, color, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+
+        // Lower left-going loop path
+        val lower = Path().apply {
+            moveTo(rightX, h * 0.54f)
+            lineTo(rightX, botY - arrow * 0.5f)
+            quadraticTo(rightX, botY, rightX - arrow * 0.7f, botY)
+            lineTo(leftX + arrow * 0.2f, botY)
+        }
+        drawPath(lower, color, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        val lowerHead = Path().apply {
+            moveTo(leftX + arrow * 1.1f, botY - arrow * 0.8f)
+            lineTo(leftX, botY)
+            lineTo(leftX + arrow * 1.1f, botY + arrow * 0.8f)
+        }
+        drawPath(lowerHead, color, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+@Composable
+fun BraunExitGlyph(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = maxOf(1.3f, minOf(w, h) * 0.14f)
+        val topY = h * 0.30f
+        val botY = h * 0.76f
+        val leftX = w * 0.18f
+        val rightX = w * 0.80f
+        val r = (botY - topY) * 0.5f
+        val arrow = minOf(w, h) * 0.19f
+
+        val path = Path().apply {
+            moveTo(leftX + arrow * 0.2f, topY)
+            lineTo(rightX - r, topY)
+            arcTo(
+                rect = Rect(rightX - r * 2f, topY, rightX, botY),
+                startAngleDegrees = -90f,
+                sweepAngleDegrees = 180f,
+                forceMoveTo = false,
+            )
+            lineTo(w * 0.34f, botY)
+        }
+        drawPath(path, color, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+
+        val head = Path().apply {
+            moveTo(leftX + arrow * 1.15f, topY - arrow * 0.9f)
+            lineTo(leftX, topY)
+            lineTo(leftX + arrow * 1.15f, topY + arrow * 0.9f)
+        }
+        drawPath(head, color, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+@Composable
+fun BraunWaveFamilyGlyph(
+    family: KerfWaveFamily,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val side = minOf(w, h)
+        val stroke = maxOf(1.25f, side * 0.11f)
+
+        when (family) {
+            KerfWaveFamily.MASK -> {
+                // Split rectangular mask window (matching SF Symbol square.split.2x1)
+                val padX = w * 0.12f
+                val padY = h * 0.16f
+                val rw = w - padX * 2f
+                val rh = h - padY * 2f
+                drawRoundRect(
+                    color = color,
+                    topLeft = Offset(padX, padY),
+                    size = Size(rw, rh),
+                    cornerRadius = CornerRadius(side * 0.14f, side * 0.14f),
+                    style = Stroke(width = stroke),
+                )
+                drawLine(
+                    color = color,
+                    start = Offset(w * 0.5f, padY),
+                    end = Offset(w * 0.5f, padY + rh),
+                    strokeWidth = stroke,
+                )
+                // Subtle masked hatch bar on right half
+                drawRoundRect(
+                    color = color.copy(alpha = 0.25f),
+                    topLeft = Offset(w * 0.5f + stroke * 0.5f, padY + stroke * 0.5f),
+                    size = Size(rw * 0.5f - stroke, rh - stroke),
+                    cornerRadius = CornerRadius(side * 0.08f, side * 0.08f),
+                )
+            }
+            KerfWaveFamily.BEND -> {
+                // Sculpted warped waveform path
+                val cy = h * 0.5f
+                val path = Path().apply {
+                    moveTo(w * 0.08f, cy)
+                    cubicTo(w * 0.22f, h * 0.10f, w * 0.36f, h * 0.12f, w * 0.48f, cy)
+                    cubicTo(w * 0.60f, h * 0.88f, w * 0.78f, h * 0.86f, w * 0.92f, cy)
+                }
+                drawPath(path, color, style = Stroke(width = stroke * 1.08f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+            KerfWaveFamily.EIGHT_BIT -> {
+                // Crisp quantized stairstep waveform
+                val path = Path().apply {
+                    moveTo(w * 0.10f, h * 0.78f)
+                    lineTo(w * 0.32f, h * 0.78f)
+                    lineTo(w * 0.32f, h * 0.58f)
+                    lineTo(w * 0.54f, h * 0.58f)
+                    lineTo(w * 0.54f, h * 0.38f)
+                    lineTo(w * 0.74f, h * 0.38f)
+                    lineTo(w * 0.74f, h * 0.20f)
+                    lineTo(w * 0.90f, h * 0.20f)
+                }
+                drawPath(path, color, style = Stroke(width = stroke * 1.05f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+        }
+    }
+}
+
+@Composable
+fun BraunMinusGlyph(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val stroke = maxOf(1.4f, minOf(size.width, size.height) * 0.16f)
+        drawLine(
+            color = color,
+            start = Offset(size.width * 0.18f, size.height * 0.5f),
+            end = Offset(size.width * 0.82f, size.height * 0.5f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+@Composable
+fun BraunPlusGlyph(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val stroke = maxOf(1.4f, minOf(size.width, size.height) * 0.16f)
+        drawLine(
+            color = color,
+            start = Offset(size.width * 0.18f, size.height * 0.5f),
+            end = Offset(size.width * 0.82f, size.height * 0.5f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = color,
+            start = Offset(size.width * 0.5f, size.height * 0.18f),
+            end = Offset(size.width * 0.5f, size.height * 0.82f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+@Composable
+fun BraunTrashGlyph(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = maxOf(1.2f, minOf(w, h) * 0.11f)
+        // Lid bar + top handle
+        drawLine(color, Offset(w * 0.16f, h * 0.26f), Offset(w * 0.84f, h * 0.26f), strokeWidth = stroke, cap = StrokeCap.Round)
+        drawLine(color, Offset(w * 0.38f, h * 0.14f), Offset(w * 0.62f, h * 0.14f), strokeWidth = stroke, cap = StrokeCap.Round)
+        // Tapered body
+        val body = Path().apply {
+            moveTo(w * 0.24f, h * 0.28f)
+            lineTo(w * 0.30f, h * 0.86f)
+            lineTo(w * 0.70f, h * 0.86f)
+            lineTo(w * 0.76f, h * 0.28f)
+        }
+        drawPath(body, color, style = Stroke(stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawLine(color, Offset(w * 0.43f, h * 0.42f), Offset(w * 0.45f, h * 0.72f), strokeWidth = stroke * 0.85f, cap = StrokeCap.Round)
+        drawLine(color, Offset(w * 0.57f, h * 0.42f), Offset(w * 0.55f, h * 0.72f), strokeWidth = stroke * 0.85f, cap = StrokeCap.Round)
     }
 }

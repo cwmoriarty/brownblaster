@@ -312,12 +312,18 @@ class BrownNoiseDsp(
     }
 
     private val smoothingAlpha = 1.0 - exp(-1.0 / (0.012 * sampleRate))
+    private val kerfCrossfadeAlpha = 1.0 - exp(-1.0 / (0.015 * sampleRate))
     private val coeffs: Array<SteepBandCoeffs>
     private val states: Array<BandFilterState>
     private val targetGainBits = AtomicIntegerArray(BAND_COUNT)
     private val ringBuffer = FloatArray(RING_SIZE)
     private val ringWriteIndex = AtomicLong(0L)
     private val captureEnabled = AtomicBoolean(false)
+
+    // Hidden Kerf synthesizer DSP + smooth 15 ms crossfade state
+    val kerfDsp = KerfDsp(sampleRate = sampleRate)
+    private val kerfEnabled = AtomicBoolean(false)
+    private var kerfMix = 0.0
 
     // Smoothed master output gain (volume * fadeMultiplier, or 0 when casting)
     private val targetOutputGainBits = AtomicIntegerArray(1)
@@ -354,6 +360,10 @@ class BrownNoiseDsp(
 
     fun setCaptureEnabled(enabled: Boolean) {
         captureEnabled.set(enabled)
+    }
+
+    fun setKerfEnabled(enabled: Boolean) {
+        kerfEnabled.set(enabled)
     }
 
     fun setTargetOutputGain(gain: Float, immediate: Boolean = false) {
@@ -402,13 +412,16 @@ class BrownNoiseDsp(
         val shouldCapture = captureEnabled.get()
         var writePos = ringWriteIndex.get()
         val targetMaster = Float.fromBits(targetOutputGainBits.get(0)).toDouble()
+        val isKerf = kerfEnabled.get()
 
-        var allSilent = true
-        for (i in 0 until BAND_COUNT) {
-            val target = Float.fromBits(targetGainBits.get(i)).toDouble()
-            if (target > 0.0 || states[i].currentGain > 0.0) {
-                allSilent = false
-                break
+        var allSilent = !isKerf && kerfMix <= 1e-5
+        if (allSilent) {
+            for (i in 0 until BAND_COUNT) {
+                val target = Float.fromBits(targetGainBits.get(i)).toDouble()
+                if (target > 0.0 || states[i].currentGain > 0.0) {
+                    allSilent = false
+                    break
+                }
             }
         }
 
@@ -418,6 +431,7 @@ class BrownNoiseDsp(
                 out[s] = 0.0f
             }
             currentOutputGain = targetMaster
+            kerfMix = 0.0
             if (shouldCapture) {
                 for (f in 0 until frameCount) {
                     ringBuffer[(writePos and RING_MASK.toLong()).toInt()] = 0.0f
@@ -429,44 +443,69 @@ class BrownNoiseDsp(
         }
 
         var masterGain = currentOutputGain
+        var curKerfMix = kerfMix
+        val kerfTarget = if (isKerf) 1.0 else 0.0
+        val kAlpha = kerfCrossfadeAlpha
+
         for (frame in 0 until frameCount) {
             masterGain += (targetMaster - masterGain) * alpha
             if (targetMaster == 0.0 && masterGain < 1e-6) {
                 masterGain = 0.0
             }
 
+            curKerfMix += (kerfTarget - curKerfMix) * kAlpha
+            if (!isKerf && curKerfMix < 1e-5) {
+                curKerfMix = 0.0
+            } else if (isKerf && curKerfMix > 0.99999) {
+                curKerfMix = 1.0
+            }
+
             var sumL = 0.0
             var sumR = 0.0
 
-            for (i in 0 until BAND_COUNT) {
-                val target = Float.fromBits(targetGainBits.get(i)).toDouble()
-                val st = states[i]
-                var g = st.currentGain
-                if (target == 0.0 && g == 0.0) {
-                    continue
-                }
-                g += (target - g) * alpha
-                if (target == 0.0 && g < 1e-6) {
-                    st.currentGain = 0.0
-                    st.clearDelays()
-                    continue
-                }
-                st.currentGain = g
+            if (curKerfMix < 0.99999) {
+                for (i in 0 until BAND_COUNT) {
+                    val target = Float.fromBits(targetGainBits.get(i)).toDouble()
+                    val st = states[i]
+                    var g = st.currentGain
+                    if (target == 0.0 && g == 0.0) {
+                        continue
+                    }
+                    g += (target - g) * alpha
+                    if (target == 0.0 && g < 1e-6) {
+                        st.currentGain = 0.0
+                        st.clearDelays()
+                        continue
+                    }
+                    st.currentGain = g
 
-                // Independent per-band stereo white noise prevents comb filtering at crossovers.
-                val xL = nextWhiteLeft(st)
-                val xR = nextWhiteRight(st)
-                val c = coeffs[i]
-                val yL = st.left.process(xL, c)
-                val yR = st.right.process(xR, c)
-                val weight = g * c.bandScale
-                sumL += yL * weight
-                sumR += yR * weight
+                    // Independent per-band stereo white noise prevents comb filtering at crossovers.
+                    val xL = nextWhiteLeft(st)
+                    val xR = nextWhiteRight(st)
+                    val c = coeffs[i]
+                    val yL = st.left.process(xL, c)
+                    val yR = st.right.process(xR, c)
+                    val weight = g * c.bandScale
+                    sumL += yL * weight
+                    sumR += yR * weight
+                }
             }
 
+            var kerfL = 0.0
+            var kerfR = 0.0
+            if (curKerfMix > 0.0) {
+                kerfDsp.renderFrame()
+                kerfL = kerfDsp.lastLeft
+                kerfR = kerfDsp.lastRight
+            }
+
+            val brownWeight = 1.0 - curKerfMix
+            val mixedL = sumL * brownWeight + kerfL * curKerfMix
+            val mixedR = sumR * brownWeight + kerfR * curKerfMix
+
             // Linear up to +/-0.85 (0% THD); smooth knee above 0.85 into (-0.98, 0.98).
-            val preMasterL = BrownBandCurve.softLimit(sumL)
-            val preMasterR = BrownBandCurve.softLimit(sumR)
+            val preMasterL = BrownBandCurve.softLimit(mixedL)
+            val preMasterR = BrownBandCurve.softLimit(mixedR)
 
             val base = frame * 2
             out[base] = (preMasterL * masterGain).toFloat()
@@ -480,6 +519,7 @@ class BrownNoiseDsp(
             }
         }
         currentOutputGain = masterGain
+        kerfMix = curKerfMix
 
         if (shouldCapture) {
             ringWriteIndex.set(writePos)

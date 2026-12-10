@@ -1,5 +1,6 @@
 package com.cwmoriarty.brownblaster.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -39,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,9 +49,11 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -71,6 +75,7 @@ import com.cwmoriarty.brownblaster.audio.CastDevice
 import com.cwmoriarty.brownblaster.audio.CastState
 import com.cwmoriarty.brownblaster.audio.OutputRouteKind
 import com.cwmoriarty.brownblaster.audio.SpectrumAnalyzer
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
@@ -94,14 +99,85 @@ fun BrownBlasterScreen(
     onStartCastDiscovery: () -> Unit,
     onConnectCast: (CastDevice) -> Unit,
     onDisconnectCast: () -> Unit,
+    onEnterKerfMode: () -> Unit = {},
+    kerfActions: KerfActions = KerfActions(),
     initialSpectrumMode: Boolean = false,
 ) {
     val palette = LocalBraunColors.current
+    val haptic = LocalHapticFeedback.current
     var isSpectrumMode by remember { mutableStateOf(initialSpectrumMode) }
     var isShowingOutputSheet by remember { mutableStateOf(false) }
 
-    LaunchedEffect(isSpectrumMode) {
-        onSpectrumModeChanged(isSpectrumMode)
+    // Hidden Kerf unlock state:
+    // Trigger A: all 12 EQ sliders at OFF + hold 60 (~1.1s)
+    // Trigger B: hold 15 and 60 simultaneously (~1.1s)
+    var isHolding15 by remember { mutableStateOf(false) }
+    var isHolding60 by remember { mutableStateOf(false) }
+    var isChargingKerfUnlock by remember { mutableStateOf(false) }
+    var suppressTapDuringHold by remember { mutableStateOf(false) }
+
+    val shouldHoldUnlock = !uiState.isKerfMode &&
+        ((isHolding15 && isHolding60) || (isHolding60 && uiState.allBandsAtMinimum))
+
+    LaunchedEffect(shouldHoldUnlock) {
+        if (shouldHoldUnlock) {
+            delay(350L)
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            isChargingKerfUnlock = true
+            suppressTapDuringHold = true
+            delay(750L)
+            isChargingKerfUnlock = false
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            onEnterKerfMode()
+        } else {
+            isChargingKerfUnlock = false
+        }
+    }
+
+    LaunchedEffect(uiState.isKerfMode) {
+        if (uiState.isKerfMode) {
+            isHolding15 = false
+            isHolding60 = false
+            isChargingKerfUnlock = false
+            suppressTapDuringHold = false
+        }
+    }
+
+    BackHandler(enabled = uiState.isKerfMode) {
+        kerfActions.onExitKerf()
+    }
+
+    val onPresetPressDown: (Int) -> Unit = { minutes ->
+        if (minutes == 15) isHolding15 = true
+        if (minutes == 60) isHolding60 = true
+        if (isHolding15 && isHolding60) {
+            suppressTapDuringHold = true
+        }
+    }
+
+    val onPresetReleased: (Int, Boolean) -> Unit = { minutes, insideBounds ->
+        val shouldTap = insideBounds && !suppressTapDuringHold && !uiState.isKerfMode
+        if (minutes == 15) isHolding15 = false
+        if (minutes == 60) isHolding60 = false
+        if (!isHolding15 && !isHolding60) {
+            suppressTapDuringHold = false
+        }
+        if (shouldTap) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onAddSleepMinutes(minutes)
+        }
+    }
+
+    val onPresetCancelled: (Int) -> Unit = { minutes ->
+        if (minutes == 15) isHolding15 = false
+        if (minutes == 60) isHolding60 = false
+        if (!isHolding15 && !isHolding60) {
+            suppressTapDuringHold = false
+        }
+    }
+
+    LaunchedEffect(isSpectrumMode, uiState.isKerfMode) {
+        onSpectrumModeChanged(isSpectrumMode && !uiState.isKerfMode)
     }
 
     DisposableEffect(Unit) {
@@ -134,46 +210,77 @@ fun BrownBlasterScreen(
                     .align(Alignment.Center)
                     .size(width = usableW.dp, height = usableH.dp),
             ) {
-                if (isWide) {
-                    LandscapeConsoleLayout(
-                        widthDp = usableW,
-                        heightDp = usableH,
-                        scale = uiScale,
-                        uiState = uiState,
-                        routeState = routeState,
-                        isSpectrumMode = isSpectrumMode,
-                        onToggleSpectrum = { isSpectrumMode = !isSpectrumMode },
-                        onCycleThemeMode = onCycleThemeMode,
-                        onSetBandGain = onSetBandGain,
-                        onSetVolume = onSetVolume,
-                        onAddSleepMinutes = onAddSleepMinutes,
-                        onClearSleepTimer = onClearSleepTimer,
-                        onTogglePlayback = onTogglePlayback,
-                        onOpenOutputSheet = {
-                            onRefreshRoutes()
-                            isShowingOutputSheet = true
-                        },
-                    )
-                } else {
-                    PortraitConsoleLayout(
-                        widthDp = usableW,
-                        heightDp = usableH,
-                        scale = uiScale,
-                        uiState = uiState,
-                        routeState = routeState,
-                        isSpectrumMode = isSpectrumMode,
-                        onToggleSpectrum = { isSpectrumMode = !isSpectrumMode },
-                        onCycleThemeMode = onCycleThemeMode,
-                        onSetBandGain = onSetBandGain,
-                        onSetVolume = onSetVolume,
-                        onAddSleepMinutes = onAddSleepMinutes,
-                        onClearSleepTimer = onClearSleepTimer,
-                        onTogglePlayback = onTogglePlayback,
-                        onOpenOutputSheet = {
-                            onRefreshRoutes()
-                            isShowingOutputSheet = true
-                        },
-                    )
+                Crossfade(
+                    targetState = uiState.isKerfMode,
+                    animationSpec = tween(durationMillis = 280),
+                    label = "consoleModeCrossfade",
+                ) { kerfActive ->
+                    if (kerfActive) {
+                        KerfSynthScreen(
+                            uiState = uiState,
+                            routeState = routeState,
+                            widthDp = usableW,
+                            heightDp = usableH,
+                            isWide = isWide,
+                            scale = uiScale,
+                            onTogglePlayback = onTogglePlayback,
+                            onSetVolume = onSetVolume,
+                            onCycleThemeMode = onCycleThemeMode,
+                            onOpenOutputSheet = {
+                                onRefreshRoutes()
+                                isShowingOutputSheet = true
+                            },
+                            actions = kerfActions,
+                        )
+                    } else if (isWide) {
+                        LandscapeConsoleLayout(
+                            widthDp = usableW,
+                            heightDp = usableH,
+                            scale = uiScale,
+                            uiState = uiState,
+                            routeState = routeState,
+                            isSpectrumMode = isSpectrumMode,
+                            isChargingKerfUnlock = isChargingKerfUnlock,
+                            onToggleSpectrum = { isSpectrumMode = !isSpectrumMode },
+                            onCycleThemeMode = onCycleThemeMode,
+                            onSetBandGain = onSetBandGain,
+                            onSetVolume = onSetVolume,
+                            onAddSleepMinutes = onAddSleepMinutes,
+                            onClearSleepTimer = onClearSleepTimer,
+                            onPresetPressDown = onPresetPressDown,
+                            onPresetReleased = onPresetReleased,
+                            onPresetCancelled = onPresetCancelled,
+                            onTogglePlayback = onTogglePlayback,
+                            onOpenOutputSheet = {
+                                onRefreshRoutes()
+                                isShowingOutputSheet = true
+                            },
+                        )
+                    } else {
+                        PortraitConsoleLayout(
+                            widthDp = usableW,
+                            heightDp = usableH,
+                            scale = uiScale,
+                            uiState = uiState,
+                            routeState = routeState,
+                            isSpectrumMode = isSpectrumMode,
+                            isChargingKerfUnlock = isChargingKerfUnlock,
+                            onToggleSpectrum = { isSpectrumMode = !isSpectrumMode },
+                            onCycleThemeMode = onCycleThemeMode,
+                            onSetBandGain = onSetBandGain,
+                            onSetVolume = onSetVolume,
+                            onAddSleepMinutes = onAddSleepMinutes,
+                            onClearSleepTimer = onClearSleepTimer,
+                            onPresetPressDown = onPresetPressDown,
+                            onPresetReleased = onPresetReleased,
+                            onPresetCancelled = onPresetCancelled,
+                            onTogglePlayback = onTogglePlayback,
+                            onOpenOutputSheet = {
+                                onRefreshRoutes()
+                                isShowingOutputSheet = true
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -225,12 +332,16 @@ private fun LandscapeConsoleLayout(
     uiState: BrownBlasterUiState,
     routeState: AudioRouteState,
     isSpectrumMode: Boolean,
+    isChargingKerfUnlock: Boolean,
     onToggleSpectrum: () -> Unit,
     onCycleThemeMode: () -> Unit,
     onSetBandGain: (Float, Int) -> Unit,
     onSetVolume: (Float) -> Unit,
     onAddSleepMinutes: (Int) -> Unit,
     onClearSleepTimer: () -> Unit,
+    onPresetPressDown: (Int) -> Unit,
+    onPresetReleased: (Int, Boolean) -> Unit,
+    onPresetCancelled: (Int) -> Unit,
     onTogglePlayback: () -> Unit,
     onOpenOutputSheet: () -> Unit,
 ) {
@@ -296,11 +407,15 @@ private fun LandscapeConsoleLayout(
             )
             SleepTimerModule(
                 remainingSeconds = uiState.remainingSeconds,
+                isChargingKerfUnlock = isChargingKerfUnlock,
                 stacked = false,
                 useTwoByTwo = true,
                 scale = scale,
                 onAddMinutes = onAddSleepMinutes,
                 onClear = onClearSleepTimer,
+                onPresetPressDown = onPresetPressDown,
+                onPresetReleased = onPresetReleased,
+                onPresetCancelled = onPresetCancelled,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(timerH.dp),
@@ -329,12 +444,16 @@ private fun PortraitConsoleLayout(
     uiState: BrownBlasterUiState,
     routeState: AudioRouteState,
     isSpectrumMode: Boolean,
+    isChargingKerfUnlock: Boolean,
     onToggleSpectrum: () -> Unit,
     onCycleThemeMode: () -> Unit,
     onSetBandGain: (Float, Int) -> Unit,
     onSetVolume: (Float) -> Unit,
     onAddSleepMinutes: (Int) -> Unit,
     onClearSleepTimer: () -> Unit,
+    onPresetPressDown: (Int) -> Unit,
+    onPresetReleased: (Int, Boolean) -> Unit,
+    onPresetCancelled: (Int) -> Unit,
     onTogglePlayback: () -> Unit,
     onOpenOutputSheet: () -> Unit,
 ) {
@@ -386,11 +505,15 @@ private fun PortraitConsoleLayout(
         ) {
             SleepTimerModule(
                 remainingSeconds = uiState.remainingSeconds,
+                isChargingKerfUnlock = isChargingKerfUnlock,
                 stacked = true,
                 useTwoByTwo = useTwoByTwo,
                 scale = scale,
                 onAddMinutes = onAddSleepMinutes,
                 onClear = onClearSleepTimer,
+                onPresetPressDown = onPresetPressDown,
+                onPresetReleased = onPresetReleased,
+                onPresetCancelled = onPresetCancelled,
                 modifier = Modifier
                     .width(timerW.dp)
                     .fillMaxHeight(),
@@ -711,18 +834,22 @@ private fun VolumeModule(
 @Composable
 private fun SleepTimerModule(
     remainingSeconds: Int,
+    isChargingKerfUnlock: Boolean,
     stacked: Boolean,
     useTwoByTwo: Boolean,
     scale: Float,
     onAddMinutes: (Int) -> Unit,
     onClear: () -> Unit,
+    onPresetPressDown: (Int) -> Unit,
+    onPresetReleased: (Int, Boolean) -> Unit,
+    onPresetCancelled: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalBraunColors.current
     val haptic = LocalHapticFeedback.current
-    val isActive = remainingSeconds > 0
-    val unitLabel = if (remainingSeconds > 3600) "HR" else null
-    val readout = formatSleepReadout(remainingSeconds)
+    val isActive = remainingSeconds > 0 || isChargingKerfUnlock
+    val unitLabel = if (isChargingKerfUnlock) null else if (remainingSeconds > 3600) "HR" else null
+    val readout = if (isChargingKerfUnlock) "88:88" else formatSleepReadout(remainingSeconds)
 
     BraunPanel(
         cornerRadius = (11f * scale).dp,
@@ -756,6 +883,9 @@ private fun SleepTimerModule(
                     PresetGridTwoByTwo(
                         scale = scale,
                         onAddMinutes = onAddMinutes,
+                        onPresetPressDown = onPresetPressDown,
+                        onPresetReleased = onPresetReleased,
+                        onPresetCancelled = onPresetCancelled,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height((62f * scale).dp),
@@ -773,6 +903,9 @@ private fun SleepTimerModule(
                                 minutes = minutes,
                                 scale = scale,
                                 onAddMinutes = onAddMinutes,
+                                onPresetPressDown = onPresetPressDown,
+                                onPresetReleased = onPresetReleased,
+                                onPresetCancelled = onPresetCancelled,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight(),
@@ -801,6 +934,9 @@ private fun SleepTimerModule(
                     PresetGridTwoByTwo(
                         scale = scale,
                         onAddMinutes = onAddMinutes,
+                        onPresetPressDown = onPresetPressDown,
+                        onPresetReleased = onPresetReleased,
+                        onPresetCancelled = onPresetCancelled,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight(),
@@ -817,7 +953,7 @@ private fun SleepTimerModule(
             ) {
                 ModuleLabel("SLEEP TIMER", scale = scale)
 
-                if (isActive) {
+                if (remainingSeconds > 0) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
@@ -851,6 +987,9 @@ private fun SleepTimerModule(
 private fun PresetGridTwoByTwo(
     scale: Float,
     onAddMinutes: (Int) -> Unit,
+    onPresetPressDown: (Int) -> Unit,
+    onPresetReleased: (Int, Boolean) -> Unit,
+    onPresetCancelled: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val gap = (5f * scale).dp
@@ -864,8 +1003,24 @@ private fun PresetGridTwoByTwo(
                 .fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(gap),
         ) {
-            SleepPresetButton(15, scale, onAddMinutes, Modifier.weight(1f).fillMaxHeight())
-            SleepPresetButton(30, scale, onAddMinutes, Modifier.weight(1f).fillMaxHeight())
+            SleepPresetButton(
+                minutes = 15,
+                scale = scale,
+                onAddMinutes = onAddMinutes,
+                onPresetPressDown = onPresetPressDown,
+                onPresetReleased = onPresetReleased,
+                onPresetCancelled = onPresetCancelled,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
+            SleepPresetButton(
+                minutes = 30,
+                scale = scale,
+                onAddMinutes = onAddMinutes,
+                onPresetPressDown = onPresetPressDown,
+                onPresetReleased = onPresetReleased,
+                onPresetCancelled = onPresetCancelled,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
         }
         Row(
             modifier = Modifier
@@ -873,8 +1028,24 @@ private fun PresetGridTwoByTwo(
                 .fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(gap),
         ) {
-            SleepPresetButton(45, scale, onAddMinutes, Modifier.weight(1f).fillMaxHeight())
-            SleepPresetButton(60, scale, onAddMinutes, Modifier.weight(1f).fillMaxHeight())
+            SleepPresetButton(
+                minutes = 45,
+                scale = scale,
+                onAddMinutes = onAddMinutes,
+                onPresetPressDown = onPresetPressDown,
+                onPresetReleased = onPresetReleased,
+                onPresetCancelled = onPresetCancelled,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
+            SleepPresetButton(
+                minutes = 60,
+                scale = scale,
+                onAddMinutes = onAddMinutes,
+                onPresetPressDown = onPresetPressDown,
+                onPresetReleased = onPresetReleased,
+                onPresetCancelled = onPresetCancelled,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
         }
     }
 }
@@ -884,32 +1055,105 @@ private fun SleepPresetButton(
     minutes: Int,
     scale: Float,
     onAddMinutes: (Int) -> Unit,
+    onPresetPressDown: (Int) -> Unit,
+    onPresetReleased: (Int, Boolean) -> Unit,
+    onPresetCancelled: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalBraunColors.current
     val haptic = LocalHapticFeedback.current
 
-    BraunKeycap(
-        onClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onAddMinutes(minutes)
-        },
-        cornerRadius = (5.5f * scale).dp,
-        modifier = modifier.semantics {
-            contentDescription = "Add $minutes minutes to sleep timer"
-            role = Role.Button
-        },
-    ) {
-        Text(
-            text = minutes.toString(),
-            style = TextStyle(
-                fontSize = (10.5f * scale).sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFeatureSettings = "tnum",
-                color = palette.charcoal,
-            ),
-            maxLines = 1,
-        )
+    if (minutes == 15 || minutes == 60) {
+        var isPressed by remember { mutableStateOf(false) }
+        val currentPressDown by rememberUpdatedState(onPresetPressDown)
+        val currentReleased by rememberUpdatedState(onPresetReleased)
+        val currentCancelled by rememberUpdatedState(onPresetCancelled)
+        val currentAddMinutes by rememberUpdatedState(onAddMinutes)
+
+        DisposableEffect(Unit) {
+            onDispose {
+                if (isPressed) {
+                    isPressed = false
+                    currentCancelled(minutes)
+                }
+            }
+        }
+
+        BraunKeycapSurface(
+            isPressed = isPressed,
+            isActive = false,
+            cornerRadius = (5.5f * scale).dp,
+            modifier = modifier
+                .pointerInput(minutes) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val downEvent = awaitPointerEvent()
+                            val down = downEvent.changes.firstOrNull { it.pressed && !it.previousPressed } ?: continue
+                            isPressed = true
+                            currentPressDown(minutes)
+                            var lastPos = down.position
+                            var releasedNormally = false
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                lastPos = change.position
+                                if (!change.pressed) {
+                                    releasedNormally = true
+                                    break
+                                }
+                            }
+                            isPressed = false
+                            val inside = releasedNormally &&
+                                lastPos.x in 0f..size.width.toFloat() &&
+                                lastPos.y in 0f..size.height.toFloat()
+                            currentReleased(minutes, inside)
+                        }
+                    }
+                }
+                .semantics {
+                    contentDescription = "Add $minutes minutes to sleep timer"
+                    role = Role.Button
+                    onClick {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        currentAddMinutes(minutes)
+                        true
+                    }
+                },
+        ) {
+            Text(
+                text = minutes.toString(),
+                style = TextStyle(
+                    fontSize = (10.5f * scale).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum",
+                    color = palette.charcoal,
+                ),
+                maxLines = 1,
+            )
+        }
+    } else {
+        BraunKeycap(
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onAddMinutes(minutes)
+            },
+            cornerRadius = (5.5f * scale).dp,
+            modifier = modifier.semantics {
+                contentDescription = "Add $minutes minutes to sleep timer"
+                role = Role.Button
+            },
+        ) {
+            Text(
+                text = minutes.toString(),
+                style = TextStyle(
+                    fontSize = (10.5f * scale).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum",
+                    color = palette.charcoal,
+                ),
+                maxLines = 1,
+            )
+        }
     }
 }
 

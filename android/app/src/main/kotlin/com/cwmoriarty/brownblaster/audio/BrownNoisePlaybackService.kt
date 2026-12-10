@@ -75,9 +75,12 @@ class BrownNoisePlaybackService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_START_OR_UPDATE, null -> {
-                val isPlaying = engine.uiState.value.isPlaying
+                val state = engine.uiState.value
+                val isPlaying = state.isPlaying
+                val title = if (state.isKerfMode) "Kerf Synth" else "Brown Noise"
+                updateMetadata(title = title)
                 updatePlaybackState(isPlaying = isPlaying)
-                val notification = buildNotification(isPlaying = isPlaying)
+                val notification = buildNotification(isPlaying = isPlaying, title = title)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     startForeground(
                         NOTIFICATION_ID,
@@ -101,6 +104,15 @@ class BrownNoisePlaybackService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    private fun updateMetadata(title: String) {
+        mediaSession?.setMetadata(
+            MediaMetadataCompat.Builder()
+                .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
+                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, "BrownBlaster")
+                .build(),
+        )
+    }
+
     private fun updatePlaybackState(isPlaying: Boolean) {
         val state = if (isPlaying) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED
         mediaSession?.setPlaybackState(
@@ -116,7 +128,7 @@ class BrownNoisePlaybackService : Service() {
         )
     }
 
-    private fun buildNotification(isPlaying: Boolean): Notification {
+    private fun buildNotification(isPlaying: Boolean, title: String): Notification {
         val openIntent = PendingIntent.getActivity(
             this,
             0,
@@ -138,7 +150,7 @@ class BrownNoisePlaybackService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_brownblaster)
-            .setContentTitle("Brown Noise")
+            .setContentTitle(title)
             .setContentText("BrownBlaster")
             .setContentIntent(openIntent)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

@@ -30,6 +30,7 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlin.random.Random
 
 enum class AppThemeMode(val storageValue: String) {
     SYSTEM("system"),
@@ -58,7 +59,26 @@ data class BrownBlasterUiState(
     val spectrumLevels: List<Float> = List(SpectrumAnalyzer.POINT_COUNT) { 0.0f },
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val isCastingExternally: Boolean = false,
-)
+    val isKerfMode: Boolean = false,
+    val kerfBlock: List<Float> = KerfBlockSculptor.defaultBlock().toList(),
+    val kerfTool: KerfSculptTool = KerfSculptTool.CARVE,
+    val kerfWaveFamily: KerfWaveFamily = KerfWaveFamily.BEND,
+    val kerfScale: KerfScale = KerfScale.MINOR_PENT,
+    val kerfStrike: Float = 0.48f,
+    val kerfBore: Float = 0.58f,
+    val kerfDrift: Float = 0.42f,
+    val kerfBpm: Float = 112.0f,
+    val kerfSequencerRunning: Boolean = true,
+    val kerfSequence: List<Int> = KerfDsp.defaultSequenceBytes.toList(),
+    val kerfCurrentStep: Int = 0,
+    val kerfStatusFlash: String? = null,
+    val kerfGestureLoopEnabled: Boolean = false,
+    val kerfGestureTrail: List<KerfGesturePoint> = emptyList(),
+    val kerfGestureCursor: Pair<Float, Float>? = null,
+) {
+    val allBandsAtMinimum: Boolean
+        get() = bandGains.all { it <= BrownBandCurve.MUTE_THRESHOLD_DB }
+}
 
 class BrownNoiseEngine(context: Context) {
     companion object {
@@ -107,6 +127,12 @@ class BrownNoiseEngine(context: Context) {
     private var fadeJob: Job? = null
     private var sleepJob: Job? = null
     private var spectrumJob: Job? = null
+    private var kerfTickJob: Job? = null
+    private var kerfFlashJob: Job? = null
+    private var kerfBlockArray = KerfBlockSculptor.defaultBlock()
+    private var kerfSequenceArray = KerfDsp.defaultSequenceBytes.copyOf()
+    private val kerfTrailList = mutableListOf<KerfGesturePoint>()
+    private var kerfGesturePlaybackIndex = 0
     private var sleepDeadlineElapsedMs: Long? = null
     private var isSleepFadingOut = false
     private var wasPlayingBeforeFocusLoss = false
@@ -285,6 +311,290 @@ class BrownNoiseEngine(context: Context) {
             dsp.clearRingBuffer()
             spectrumAnalyzer.reset()
             _uiState.update { it.copy(spectrumLevels = List(SpectrumAnalyzer.POINT_COUNT) { 0.0f }) }
+        }
+    }
+
+    // MARK: - Hidden Kerf Synth Controls
+
+    fun enterKerfMode() {
+        val st = _uiState.value
+        if (st.isKerfMode) return
+        clearSleepTimer()
+        dsp.kerfDsp.setBlock(kerfBlockArray)
+        dsp.kerfDsp.setSequenceBytes(kerfSequenceArray)
+        dsp.kerfDsp.setWaveFamily(st.kerfWaveFamily)
+        dsp.kerfDsp.setScale(st.kerfScale)
+        dsp.kerfDsp.setStrike(st.kerfStrike)
+        dsp.kerfDsp.setBore(st.kerfBore)
+        dsp.kerfDsp.setDrift(st.kerfDrift)
+        dsp.kerfDsp.setBpm(st.kerfBpm)
+        dsp.kerfDsp.setSequencerRunning(st.kerfSequencerRunning)
+        dsp.setKerfEnabled(true)
+        _uiState.update { it.copy(isKerfMode = true) }
+        flashKerfLcd("CrF")
+        startKerfUiTick()
+        if (!st.isPlaying) {
+            start()
+        } else {
+            updateForegroundService(shouldRun = true)
+        }
+    }
+
+    fun exitKerfMode() {
+        if (!_uiState.value.isKerfMode) return
+        stop(fadeDurationSec = 0.15)
+        kerfTickJob?.cancel()
+        kerfTickJob = null
+        kerfFlashJob?.cancel()
+        kerfFlashJob = null
+        dsp.setKerfEnabled(false)
+        dsp.kerfDsp.resetAudioState()
+        _uiState.update {
+            it.copy(
+                isKerfMode = false,
+                kerfStatusFlash = null,
+                kerfGestureCursor = null,
+            )
+        }
+    }
+
+    fun setKerfTool(tool: KerfSculptTool) {
+        _uiState.update { it.copy(kerfTool = tool) }
+        flashKerfLcd(tool.lcdCode)
+    }
+
+    fun setKerfWaveFamily(family: KerfWaveFamily) {
+        dsp.kerfDsp.setWaveFamily(family)
+        _uiState.update { it.copy(kerfWaveFamily = family) }
+        flashKerfLcd(family.lcdCode)
+    }
+
+    fun cycleKerfScale() {
+        val next = _uiState.value.kerfScale.next()
+        dsp.kerfDsp.setScale(next)
+        _uiState.update { it.copy(kerfScale = next) }
+        flashKerfLcd(next.lcdCode)
+    }
+
+    fun setKerfStrike(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        dsp.kerfDsp.setStrike(clamped)
+        _uiState.update { it.copy(kerfStrike = clamped) }
+    }
+
+    fun setKerfBore(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        dsp.kerfDsp.setBore(clamped)
+        _uiState.update { it.copy(kerfBore = clamped) }
+    }
+
+    fun setKerfDrift(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        dsp.kerfDsp.setDrift(clamped)
+        _uiState.update { it.copy(kerfDrift = clamped) }
+    }
+
+    fun setKerfBpm(bpm: Float) {
+        val clamped = bpm.coerceIn(56f, 184f)
+        dsp.kerfDsp.setBpm(clamped)
+        _uiState.update { it.copy(kerfBpm = clamped) }
+    }
+
+    fun toggleKerfSequencer() {
+        val next = !_uiState.value.kerfSequencerRunning
+        dsp.kerfDsp.setSequencerRunning(next)
+        _uiState.update { it.copy(kerfSequencerRunning = next) }
+        flashKerfLcd(if (next) "SEq" else "FrEE")
+    }
+
+    fun beginKerfSculptStroke() {
+        if (_uiState.value.kerfGestureLoopEnabled) {
+            kerfTrailList.clear()
+            kerfGesturePlaybackIndex = 0
+            _uiState.update { it.copy(kerfGestureTrail = emptyList()) }
+        }
+    }
+
+    fun sculptKerfBlock(u: Float, v: Float, deltaX: Float) {
+        val st = _uiState.value
+        val updated = kerfBlockArray.copyOf()
+        KerfBlockSculptor.apply(
+            tool = st.kerfTool,
+            u = u,
+            v = v,
+            deltaX = deltaX,
+            strength = 0.42f,
+            block = updated,
+        )
+        kerfBlockArray = updated
+        dsp.kerfDsp.setBlock(updated)
+        if (st.kerfGestureLoopEnabled && kerfTrailList.size < 72) {
+            kerfTrailList.add(KerfGesturePoint(u = u, v = v, tool = st.kerfTool))
+        }
+        _uiState.update {
+            it.copy(
+                kerfBlock = updated.toList(),
+                kerfGestureCursor = u to v,
+                kerfGestureTrail = if (st.kerfGestureLoopEnabled) kerfTrailList.toList() else it.kerfGestureTrail,
+            )
+        }
+    }
+
+    fun endKerfSculptStroke() {
+        if (!_uiState.value.kerfGestureLoopEnabled) {
+            _uiState.update { it.copy(kerfGestureCursor = null) }
+        }
+    }
+
+    fun resetKerfBlock() {
+        kerfTrailList.clear()
+        kerfGesturePlaybackIndex = 0
+        val fresh = KerfBlockSculptor.defaultBlock()
+        kerfBlockArray = fresh
+        dsp.kerfDsp.setBlock(fresh)
+        _uiState.update {
+            it.copy(
+                kerfBlock = fresh.toList(),
+                kerfGestureTrail = emptyList(),
+                kerfGestureCursor = null,
+            )
+        }
+        flashKerfLcd("rSt")
+    }
+
+    fun toggleKerfGestureLoop() {
+        val next = !_uiState.value.kerfGestureLoopEnabled
+        if (!next) {
+            kerfTrailList.clear()
+            kerfGesturePlaybackIndex = 0
+            _uiState.update {
+                it.copy(
+                    kerfGestureLoopEnabled = false,
+                    kerfGestureTrail = emptyList(),
+                    kerfGestureCursor = null,
+                )
+            }
+            flashKerfLcd("HoLd")
+        } else {
+            _uiState.update { it.copy(kerfGestureLoopEnabled = true) }
+            flashKerfLcd("Loop")
+        }
+    }
+
+    fun toggleKerfPin(step: Int, bit: Int) {
+        if (step !in kerfSequenceArray.indices || bit !in 0..7) return
+        kerfSequenceArray[step] = (kerfSequenceArray[step] xor (1 shl bit)) and 0xFF
+        dsp.kerfDsp.setSequenceBytes(kerfSequenceArray)
+        _uiState.update { it.copy(kerfSequence = kerfSequenceArray.toList()) }
+    }
+
+    fun clearKerfSequence() {
+        kerfSequenceArray = IntArray(KerfDsp.STEP_COUNT)
+        dsp.kerfDsp.setSequenceBytes(kerfSequenceArray)
+        _uiState.update { it.copy(kerfSequence = kerfSequenceArray.toList()) }
+        flashKerfLcd("CLr")
+    }
+
+    fun triggerKerfNote(degree: Int) {
+        if (!_uiState.value.isPlaying) {
+            start()
+        }
+        dsp.kerfDsp.triggerPadNote(degree)
+    }
+
+    fun randomizeKerfPatch() {
+        val bytes = IntArray(KerfDsp.STEP_COUNT)
+        for (s in 0 until KerfDsp.STEP_COUNT) {
+            if (s == 0 || Random.nextDouble() < 0.72) {
+                val deg = Random.nextInt(0, 8)
+                val oct = if (Random.nextDouble() < 0.28) (1 shl 3) else 0
+                val acc = if (s % 4 == 0 || Random.nextDouble() < 0.25) (1 shl 4) else 0
+                val gate = 1 shl 5
+                val morph = if (Random.nextDouble() < 0.30) (1 shl 6) else 0
+                val cut = if (Random.nextDouble() < 0.16) (1 shl 7) else 0
+                bytes[s] = deg or oct or acc or gate or morph or cut
+            }
+        }
+        kerfSequenceArray = bytes
+        dsp.kerfDsp.setSequenceBytes(bytes)
+
+        val block = KerfBlockSculptor.defaultBlock()
+        val tools = listOf(
+            KerfSculptTool.CARVE,
+            KerfSculptTool.PULL,
+            KerfSculptTool.PINCH,
+            KerfSculptTool.TWIST,
+        )
+        repeat(4) {
+            val t = tools[Random.nextInt(tools.size)]
+            KerfBlockSculptor.apply(
+                tool = t,
+                u = 0.12f + Random.nextFloat() * 0.76f,
+                v = -0.85f + Random.nextFloat() * 1.70f,
+                deltaX = -1f + Random.nextFloat() * 2f,
+                strength = 0.65f,
+                block = block,
+            )
+        }
+        kerfBlockArray = block
+        dsp.kerfDsp.setBlock(block)
+        _uiState.update {
+            it.copy(
+                kerfSequence = bytes.toList(),
+                kerfBlock = block.toList(),
+            )
+        }
+        flashKerfLcd("rnd")
+    }
+
+    fun flashKerfLcd(code: String) {
+        kerfFlashJob?.cancel()
+        _uiState.update { it.copy(kerfStatusFlash = code) }
+        kerfFlashJob = scope.launch {
+            delay(900L)
+            _uiState.update { it.copy(kerfStatusFlash = null) }
+        }
+    }
+
+    private fun startKerfUiTick() {
+        kerfTickJob?.cancel()
+        kerfTickJob = scope.launch {
+            while (isActive) {
+                val st = _uiState.value
+                if (!st.isKerfMode) return@launch
+                val step = dsp.kerfDsp.currentPlayingStep
+                var updatedBlockList: List<Float>? = null
+                var updatedCursor: Pair<Float, Float>? = null
+
+                if (st.kerfGestureLoopEnabled && kerfTrailList.isNotEmpty() && st.isPlaying) {
+                    val pt = kerfTrailList[kerfGesturePlaybackIndex % kerfTrailList.size]
+                    kerfGesturePlaybackIndex = (kerfGesturePlaybackIndex + 1) % kerfTrailList.size
+                    val nextBlock = kerfBlockArray.copyOf()
+                    KerfBlockSculptor.apply(
+                        tool = pt.tool,
+                        u = pt.u,
+                        v = pt.v,
+                        deltaX = 0.2f,
+                        strength = 0.16f,
+                        block = nextBlock,
+                    )
+                    kerfBlockArray = nextBlock
+                    dsp.kerfDsp.setBlock(nextBlock)
+                    updatedBlockList = nextBlock.toList()
+                    updatedCursor = pt.u to pt.v
+                }
+
+                if (st.kerfCurrentStep != step || updatedBlockList != null) {
+                    _uiState.update { cur ->
+                        cur.copy(
+                            kerfCurrentStep = step,
+                            kerfBlock = updatedBlockList ?: cur.kerfBlock,
+                            kerfGestureCursor = updatedCursor ?: cur.kerfGestureCursor,
+                        )
+                    }
+                }
+                delay(33L) // ~30 fps
+            }
         }
     }
 

@@ -143,20 +143,18 @@ fun BraunPanel(
 // MARK: - Shared Tactile Beveled Keycap Surface
 
 @Composable
-fun BraunKeycap(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    cornerRadius: Dp = 6.dp,
+fun BraunKeycapSurface(
+    isPressed: Boolean,
     isActive: Boolean = false,
+    cornerRadius: Dp = 6.dp,
+    modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val palette = LocalBraunColors.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
     val offsetY by animateFloatAsState(
         targetValue = if (isPressed) 1.1f else 0f,
         animationSpec = tween(durationMillis = 80),
-        label = "keycapPress",
+        label = "keycapSurfacePress",
     )
     val shape = RoundedCornerShape(cornerRadius)
 
@@ -207,13 +205,32 @@ fun BraunKeycap(
                     palette.keyBorder
                 },
                 shape = shape,
-            )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
             ),
         contentAlignment = Alignment.Center,
+        content = content,
+    )
+}
+
+@Composable
+fun BraunKeycap(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 6.dp,
+    isActive: Boolean = false,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    BraunKeycapSurface(
+        isPressed = isPressed,
+        isActive = isActive,
+        cornerRadius = cornerRadius,
+        modifier = modifier.clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = onClick,
+        ),
         content = content,
     )
 }
@@ -265,6 +282,7 @@ fun SevenSegmentClockView(
     isActive: Boolean,
     unitLabel: String? = null,
     scale: Float = 1.0f,
+    description: String = "Sleep timer readout",
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalBraunColors.current
@@ -301,8 +319,8 @@ fun SevenSegmentClockView(
                 shape = shape,
             )
             .semantics {
-                contentDescription = "Sleep timer readout"
-                stateDescription = if (isActive) text else "Off"
+                contentDescription = description
+                stateDescription = if (isActive) text.trim() else "Off"
             },
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -419,6 +437,27 @@ private fun segmentMask(ch: Char): Int = when (ch) {
     '8' -> 0b1111111
     '9' -> 0b1101111
     '-' -> 0b1000000
+    'A' -> 0b1110111
+    'b' -> 0b1111100
+    'C' -> 0b0111001
+    'c' -> 0b1011000
+    'd' -> 0b1011110
+    'E' -> 0b1111001
+    'F' -> 0b1110001
+    'H' -> 0b1110110
+    'h' -> 0b1110100
+    'I' -> 0b0000110
+    'L' -> 0b0111000
+    'n' -> 0b1010100
+    'O' -> 0b0111111
+    'o' -> 0b1011100
+    'P' -> 0b1110011
+    'q' -> 0b1100111
+    'r' -> 0b1010000
+    'S' -> 0b1101101
+    't' -> 0b1111000
+    'U' -> 0b0111110
+    'Y' -> 0b1101110
     else -> 0b0000000
 }
 
@@ -1275,6 +1314,7 @@ fun BraunRotaryKnob(
     volume: Float,
     onVolumeChange: (Float) -> Unit,
     showScaleNumbers: Boolean = true,
+    label: String = "Volume",
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalBraunColors.current
@@ -1285,7 +1325,7 @@ fun BraunRotaryKnob(
     BoxWithConstraints(
         modifier = modifier
             .semantics {
-                contentDescription = "Volume"
+                contentDescription = label
                 stateDescription = "${(volume * 100f).roundToInt()} percent"
             },
         contentAlignment = Alignment.Center,
@@ -1518,6 +1558,8 @@ fun BraunRotaryKnob(
 fun BraunSpeakerGrille(
     isActive: Boolean,
     onClick: () -> Unit,
+    activeDescription: String = "Spectrum analyzer view",
+    inactiveDescription: String = "Fader view",
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalBraunColors.current
@@ -1566,7 +1608,7 @@ fun BraunSpeakerGrille(
             )
             .semantics {
                 contentDescription = "Speaker grille"
-                stateDescription = if (isActive) "Spectrum analyzer view" else "Fader view"
+                stateDescription = if (isActive) activeDescription else inactiveDescription
                 role = Role.Button
             }
             .padding(horizontal = 5.dp, vertical = 2.5.dp),

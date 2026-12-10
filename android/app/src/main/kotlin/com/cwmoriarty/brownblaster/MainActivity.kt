@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cwmoriarty.brownblaster.audio.AppThemeMode
 import com.cwmoriarty.brownblaster.ui.BraunTheme
 import com.cwmoriarty.brownblaster.ui.BrownBlasterScreen
+import com.cwmoriarty.brownblaster.ui.KerfActions
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -96,7 +97,9 @@ class MainActivity : ComponentActivity() {
                 val observer = LifecycleEventObserver { _, event ->
                     when (event) {
                         Lifecycle.Event.ON_STOP -> engine.setSpectrumMonitoring(false)
-                        Lifecycle.Event.ON_START -> if (spectrumRequested) engine.setSpectrumMonitoring(true)
+                        Lifecycle.Event.ON_START -> if (spectrumRequested && !engine.uiState.value.isKerfMode) {
+                            engine.setSpectrumMonitoring(true)
+                        }
                         else -> Unit
                     }
                 }
@@ -138,6 +141,29 @@ class MainActivity : ComponentActivity() {
                     onStartCastDiscovery = engine.castProvider::startDiscovery,
                     onConnectCast = engine.castProvider::connect,
                     onDisconnectCast = engine.castProvider::disconnect,
+                    onEnterKerfMode = engine::enterKerfMode,
+                    kerfActions = remember(engine) {
+                        KerfActions(
+                            onExitKerf = engine::exitKerfMode,
+                            onSelectTool = engine::setKerfTool,
+                            onToggleGestureLoop = engine::toggleKerfGestureLoop,
+                            onResetBlock = engine::resetKerfBlock,
+                            onBeginSculptStroke = engine::beginKerfSculptStroke,
+                            onSculptBlock = engine::sculptKerfBlock,
+                            onEndSculptStroke = engine::endKerfSculptStroke,
+                            onTriggerNote = engine::triggerKerfNote,
+                            onTogglePin = engine::toggleKerfPin,
+                            onClearSequence = engine::clearKerfSequence,
+                            onSetStrike = engine::setKerfStrike,
+                            onSetBore = engine::setKerfBore,
+                            onSetDrift = engine::setKerfDrift,
+                            onSetBpm = engine::setKerfBpm,
+                            onToggleSequencer = engine::toggleKerfSequencer,
+                            onCycleScale = engine::cycleKerfScale,
+                            onRandomizePatch = engine::randomizeKerfPatch,
+                            onSelectWaveFamily = engine::setKerfWaveFamily,
+                        )
+                    },
                 )
             }
         }

@@ -4,7 +4,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
 import org.junit.Test
@@ -61,5 +63,57 @@ class BrownBlasterUiTest {
         composeRule.waitForIdle()
         power.performClick()
         composeRule.waitForIdle()
+    }
+
+    @Test
+    fun simultaneous15And60HoldUnlocksHiddenKerfSynthMode() {
+        val node15 = composeRule.onNodeWithContentDescription("Add 15 minutes to sleep timer")
+        val node60 = composeRule.onNodeWithContentDescription("Add 60 minutes to sleep timer")
+        val bounds15 = node15.fetchSemanticsNode().boundsInRoot
+        val bounds60 = node60.fetchSemanticsNode().boundsInRoot
+
+        // Press and hold 15 and 60 simultaneously with two pointers
+        composeRule.onRoot().performTouchInput {
+            down(0, bounds15.center)
+            advanceEventTime(50L)
+            down(1, bounds60.center)
+        }
+        composeRule.mainClock.advanceTimeBy(1400L)
+        composeRule.waitForIdle()
+
+        // Release both pointers after unlock
+        composeRule.onRoot().performTouchInput {
+            up(0)
+            up(1)
+        }
+        composeRule.waitForIdle()
+
+        // Verify hidden Braun Kerf synthesizer interface is active
+        composeRule.onNodeWithText("KRF").assertIsDisplayed()
+        composeRule.onNodeWithText("KERF SYNTH").assertIsDisplayed()
+        composeRule.onNodeWithText("CARVE").assertIsDisplayed()
+        composeRule.onNodeWithText("STRIKE").assertIsDisplayed()
+        composeRule.onNodeWithText("BORE").assertIsDisplayed()
+        composeRule.onNodeWithText("DRIFT").assertIsDisplayed()
+
+        // Toggle speaker grille to binary pin-matrix sequencer and back
+        val grille = composeRule.onNodeWithContentDescription("Speaker grille")
+        grille.performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("BINARY MATRIX").assertIsDisplayed()
+        grille.performClick()
+        composeRule.waitForIdle()
+
+        // Cycle scale, randomize patch, select Mask wave family
+        composeRule.onNodeWithContentDescription("Musical scale").performClick()
+        composeRule.onNodeWithContentDescription("Randomize synth pattern and block").performClick()
+        composeRule.onNodeWithContentDescription("Mask wave family").performClick()
+        composeRule.waitForIdle()
+
+        // Exit Kerf mode cleanly back to BrownBlaster without stray sleep timer minutes
+        composeRule.onNodeWithContentDescription("Exit Kerf synthesizer").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("SLEEP TIMER").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Reset sleep timer").assertDoesNotExist()
     }
 }

@@ -10,6 +10,10 @@ struct ContentView: View {
     @State private var isShowingOutputSheet = false
     @State private var isSpectrumMode = false
     @State private var isChargingKerfUnlock = false
+    @State private var isHolding15 = false
+    @State private var isHolding60 = false
+    @State private var kerfUnlockTask: Task<Void, Never>? = nil
+    @State private var suppressTapDuringHold = false
     @State private var timerFeedback = UIImpactFeedbackGenerator(style: .light)
     @State private var unlockFeedback = UIImpactFeedbackGenerator(style: .heavy)
 
@@ -70,6 +74,7 @@ struct ContentView: View {
         }
         .onDisappear {
             engine.setSpectrumMonitoring(false)
+            cancelKerfHoldUnlock()
         }
         #if DEBUG
         .onAppear {
@@ -378,7 +383,7 @@ struct ContentView: View {
                 ZStack {
                     moduleLabel("SLEEP TIMER", scale: scale)
 
-                    if isActive {
+                    if engine.remainingSeconds > 0 {
                         HStack {
                             Spacer()
                             Button {
@@ -420,29 +425,54 @@ struct ContentView: View {
 
     @ViewBuilder
     private func sleepPresetButton(_ minutes: Int, scale: CGFloat) -> some View {
-        if minutes == 60 {
-            KerfSecretSixtyKeycap(
+        if minutes == 15 || minutes == 60 {
+            KerfHoldablePresetKeycap(
+                minutes: minutes,
                 scale: scale,
-                canUnlock: engine.allBandsAtMinimum,
-                onTap: {
+                onPressDown: {
+                    if minutes == 15 {
+                        isHolding15 = true
+                    } else {
+                        isHolding60 = true
+                    }
+                    if isHolding15 && isHolding60 {
+                        suppressTapDuringHold = true
+                    }
+                    updateKerfHoldUnlock()
+                },
+                onPressUp: { insideBounds in
+                    let shouldTap = insideBounds && !suppressTapDuringHold && !engine.isKerfMode
+                    if minutes == 15 {
+                        isHolding15 = false
+                    } else {
+                        isHolding60 = false
+                    }
+                    if !isHolding15 && !isHolding60 {
+                        suppressTapDuringHold = false
+                    }
+                    updateKerfHoldUnlock()
+                    if shouldTap {
+                        timerFeedback.impactOccurred(intensity: 0.6)
+                        engine.addSleepMinutes(minutes)
+                    }
+                },
+                onPressCancel: {
+                    if minutes == 15 {
+                        isHolding15 = false
+                    } else {
+                        isHolding60 = false
+                    }
+                    if !isHolding15 && !isHolding60 {
+                        suppressTapDuringHold = false
+                    }
+                    updateKerfHoldUnlock()
+                },
+                onAccessibilityActivate: {
                     timerFeedback.impactOccurred(intensity: 0.6)
-                    engine.addSleepMinutes(60)
-                },
-                onChargeChanged: { charging in
-                    if charging {
-                        timerFeedback.impactOccurred(intensity: 0.45)
-                    }
-                    isChargingKerfUnlock = charging
-                },
-                onUnlock: {
-                    isChargingKerfUnlock = false
-                    unlockFeedback.impactOccurred(intensity: 1.0)
-                    withAnimation(.easeInOut(duration: 0.28)) {
-                        engine.enterKerfMode()
-                    }
+                    engine.addSleepMinutes(minutes)
                 }
             )
-            .accessibilityLabel("Add 60 minutes to sleep timer")
+            .accessibilityLabel("Add \(minutes) minutes to sleep timer")
         } else {
             Button {
                 timerFeedback.impactOccurred(intensity: 0.6)
@@ -456,6 +486,36 @@ struct ContentView: View {
             .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5.5 * scale))
             .accessibilityLabel("Add \(minutes) minutes to sleep timer")
         }
+    }
+
+    private func updateKerfHoldUnlock() {
+        let shouldHoldUnlock = !engine.isKerfMode && ((isHolding15 && isHolding60) || (isHolding60 && engine.allBandsAtMinimum))
+        if shouldHoldUnlock {
+            guard kerfUnlockTask == nil else { return }
+            kerfUnlockTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                if Task.isCancelled { return }
+                timerFeedback.impactOccurred(intensity: 0.45)
+                isChargingKerfUnlock = true
+                suppressTapDuringHold = true
+                try? await Task.sleep(nanoseconds: 750_000_000)
+                if Task.isCancelled { return }
+                isChargingKerfUnlock = false
+                kerfUnlockTask = nil
+                unlockFeedback.impactOccurred(intensity: 1.0)
+                withAnimation(.easeInOut(duration: 0.28)) {
+                    engine.enterKerfMode()
+                }
+            }
+        } else {
+            cancelKerfHoldUnlock()
+        }
+    }
+
+    private func cancelKerfHoldUnlock() {
+        kerfUnlockTask?.cancel()
+        kerfUnlockTask = nil
+        isChargingKerfUnlock = false
     }
 
     private func bottomSplitModule(width: CGFloat, isPortrait: Bool, scale: CGFloat) -> some View {
@@ -576,19 +636,20 @@ struct ContentView: View {
     }
 }
 
-private struct KerfSecretSixtyKeycap: View {
+/// Tactile Braun keycap for `15` and `60` that supports normal single-tap sleep timer increments,
+/// holding `60` when all 12 EQ sliders are OFF, and simultaneous two-finger hold of `15` + `60`.
+private struct KerfHoldablePresetKeycap: View {
+    let minutes: Int
     let scale: CGFloat
-    let canUnlock: Bool
-    let onTap: () -> Void
-    let onChargeChanged: (Bool) -> Void
-    let onUnlock: () -> Void
+    let onPressDown: () -> Void
+    let onPressUp: (Bool) -> Void
+    let onPressCancel: () -> Void
+    let onAccessibilityActivate: () -> Void
 
     @State private var isPressed = false
-    @State private var didUnlock = false
-    @State private var holdTask: Task<Void, Never>? = nil
 
     var body: some View {
-        Text("60")
+        Text("\(minutes)")
             .font(BraunTypography.keycap(size: 10.5 * scale, weight: .semibold))
             .monospacedDigit()
             .foregroundStyle(BraunPalette.charcoal)
@@ -602,40 +663,87 @@ private struct KerfSecretSixtyKeycap: View {
             )
             .offset(y: isPressed ? 1.1 : 0)
             .animation(.easeOut(duration: 0.08), value: isPressed)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { _ in
+            .overlay(
+                MultiTouchKeycapHitView(
+                    onPressDown: {
                         guard !isPressed else { return }
                         isPressed = true
-                        didUnlock = false
-                        guard canUnlock else { return }
-                        holdTask?.cancel()
-                        holdTask = Task { @MainActor in
-                            try? await Task.sleep(nanoseconds: 350_000_000)
-                            if Task.isCancelled { return }
-                            onChargeChanged(true)
-                            try? await Task.sleep(nanoseconds: 750_000_000)
-                            if Task.isCancelled { return }
-                            didUnlock = true
-                            onUnlock()
-                        }
-                    }
-                    .onEnded { _ in
-                        holdTask?.cancel()
-                        holdTask = nil
+                        onPressDown()
+                    },
+                    onPressUp: { insideBounds in
+                        guard isPressed else { return }
                         isPressed = false
-                        onChargeChanged(false)
-                        if !didUnlock {
-                            onTap()
-                        }
-                        didUnlock = false
+                        onPressUp(insideBounds)
+                    },
+                    onPressCancel: {
+                        guard isPressed else { return }
+                        isPressed = false
+                        onPressCancel()
                     }
+                )
             )
             .onDisappear {
-                holdTask?.cancel()
-                holdTask = nil
+                if isPressed {
+                    isPressed = false
+                    onPressCancel()
+                }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction {
+                onAccessibilityActivate()
+            }
+    }
+}
+
+private struct MultiTouchKeycapHitView: UIViewRepresentable {
+    let onPressDown: () -> Void
+    let onPressUp: (Bool) -> Void
+    let onPressCancel: () -> Void
+
+    func makeUIView(context: Context) -> TouchTrackingUIView {
+        let view = TouchTrackingUIView()
+        view.backgroundColor = .clear
+        view.isMultipleTouchEnabled = true
+        view.isExclusiveTouch = false
+        view.onPressDown = onPressDown
+        view.onPressUp = onPressUp
+        view.onPressCancel = onPressCancel
+        return view
+    }
+
+    func updateUIView(_ uiView: TouchTrackingUIView, context: Context) {
+        uiView.onPressDown = onPressDown
+        uiView.onPressUp = onPressUp
+        uiView.onPressCancel = onPressCancel
+    }
+
+    final class TouchTrackingUIView: UIView {
+        var onPressDown: (() -> Void)?
+        var onPressUp: ((Bool) -> Void)?
+        var onPressCancel: (() -> Void)?
+        private var activeTouch: UITouch?
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            if activeTouch == nil, let first = touches.first {
+                activeTouch = first
+                onPressDown?()
+            }
+        }
+
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+            guard let active = activeTouch, touches.contains(active) else { return }
+            let location = active.location(in: self)
+            let inside = bounds.insetBy(dx: -12, dy: -12).contains(location)
+            activeTouch = nil
+            onPressUp?(inside)
+        }
+
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+            guard let active = activeTouch, touches.contains(active) else { return }
+            activeTouch = nil
+            onPressCancel?()
+        }
     }
 }
 
