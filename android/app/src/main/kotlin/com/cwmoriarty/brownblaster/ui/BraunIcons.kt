@@ -407,6 +407,27 @@ fun BraunWaveFamilyGlyph(
                 }
                 drawPath(path, color, style = Stroke(width = stroke * 1.05f, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
+            KerfWaveFamily.HAIR -> {
+                // 3 sleek flowing parallel strands (matching iOS "wind" Plaits Hair icon)
+                val top = Path().apply {
+                    moveTo(w * 0.10f, h * 0.32f)
+                    cubicTo(w * 0.32f, h * 0.20f, w * 0.54f, h * 0.42f, w * 0.76f, h * 0.28f)
+                    quadraticTo(w * 0.88f, h * 0.21f, w * 0.82f, h * 0.14f)
+                }
+                val mid = Path().apply {
+                    moveTo(w * 0.08f, h * 0.54f)
+                    cubicTo(w * 0.34f, h * 0.42f, w * 0.62f, h * 0.64f, w * 0.90f, h * 0.48f)
+                }
+                val bot = Path().apply {
+                    moveTo(w * 0.16f, h * 0.74f)
+                    cubicTo(w * 0.38f, h * 0.64f, w * 0.60f, h * 0.84f, w * 0.78f, h * 0.74f)
+                    quadraticTo(w * 0.88f, h * 0.69f, w * 0.82f, h * 0.84f)
+                }
+                val st = Stroke(width = stroke * 0.98f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                drawPath(top, color, style = st)
+                drawPath(mid, color, style = st)
+                drawPath(bot, color, style = st)
+            }
         }
     }
 }

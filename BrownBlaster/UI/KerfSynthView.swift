@@ -215,69 +215,154 @@ struct KerfSynthView: View {
     private func blockViewport(compact: Bool) -> some View {
         let toolH = (compact ? 23 : 26) * scale
         let keyboardH = (compact ? 50 : 60) * scale
+        let isHairMode = engine.kerfWaveFamily == .hair
 
         return VStack(spacing: (compact ? 6 : 7) * scale) {
-            // 5 carving tools + gesture loop toggle + block reset icon
-            HStack(spacing: 4.5 * scale) {
-                ForEach(KerfSculptTool.allCases) { tool in
-                    let isSelected = engine.kerfTool == tool
+            if isHairMode {
+                // Mutable Instruments Plaits engine navigator: < | [GRN/RED] ENGINE NAME | >
+                let plaits = engine.kerfPlaitsEngine
+                HStack(spacing: 4.5 * scale) {
+                    Button {
+                        feedback.impactOccurred(intensity: 0.45)
+                        engine.stepPlaitsEngine(delta: -1)
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 8.5 * scale, weight: .bold))
+                            .foregroundStyle(BraunPalette.charcoal)
+                            .frame(width: 26 * scale, height: toolH)
+                    }
+                    .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5 * scale))
+                    .accessibilityLabel("Previous Plaits engine")
+
                     Button {
                         feedback.impactOccurred(intensity: 0.5)
-                        engine.kerfTool = tool
-                        engine.flashKerfLCD(tool.lcdCode)
+                        engine.selectOrCycleHairEngine()
                     } label: {
-                        Text(tool.label)
-                            .font(BraunTypography.keycap(size: (compact ? 7.6 : 8.2) * scale, weight: .bold))
-                            .tracking(0.35)
-                            .foregroundStyle(isSelected ? BraunPalette.orange : BraunPalette.charcoal.opacity(0.84))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.65)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        HStack(spacing: 5.5 * scale) {
+                            Text(plaits.bankLabel)
+                                .font(BraunTypography.keycap(size: (compact ? 6.6 : 7.0) * scale, weight: .bold))
+                                .tracking(0.4)
+                                .foregroundStyle(plaits.isRedBank ? BraunPalette.orange : BraunPalette.plaitsGreen)
+                                .padding(.horizontal, 4.5 * scale)
+                                .padding(.vertical, 1.5 * scale)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 3 * scale, style: .continuous)
+                                        .fill((plaits.isRedBank ? BraunPalette.orange : BraunPalette.plaitsGreen).opacity(0.14))
+                                )
+
+                            Text(plaits.displayName.uppercased())
+                                .font(BraunTypography.keycap(size: (compact ? 7.8 : 8.4) * scale, weight: .bold))
+                                .tracking(0.35)
+                                .foregroundStyle(BraunPalette.charcoal)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.65)
+                        }
+                        .padding(.horizontal, 8 * scale)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: toolH)
+                        .background(
+                            RoundedRectangle(cornerRadius: 5 * scale, style: .continuous)
+                                .fill(BraunPalette.wellRecess.opacity(0.65))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 5 * scale, style: .continuous)
+                                        .strokeBorder(BraunPalette.border.opacity(0.85), lineWidth: 0.75)
+                                )
+                        )
                     }
-                    .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5 * scale, isActive: isSelected))
-                    .accessibilityLabel("\(tool.label) sculpting tool")
-                }
+                    .buttonStyle(KerfPressStyle())
+                    .accessibilityLabel("Active Plaits engine \(plaits.displayName)")
+                    .accessibilityHint("Tap to cycle to the next Plaits synth algorithm")
 
-                Button {
-                    feedback.impactOccurred(intensity: 0.55)
-                    engine.toggleKerfGestureLoop()
-                } label: {
-                    Image(systemName: "repeat")
-                        .font(.system(size: (compact ? 9.5 : 10.5) * scale, weight: .bold))
-                        .foregroundStyle(engine.kerfGestureLoopEnabled ? BraunPalette.orange : BraunPalette.charcoal.opacity(0.75))
-                        .frame(width: (compact ? 25 : 28) * scale, height: toolH)
+                    Button {
+                        feedback.impactOccurred(intensity: 0.45)
+                        engine.stepPlaitsEngine(delta: 1)
+                    } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 8.5 * scale, weight: .bold))
+                            .foregroundStyle(BraunPalette.charcoal)
+                            .frame(width: 26 * scale, height: toolH)
+                    }
+                    .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5 * scale))
+                    .accessibilityLabel("Next Plaits engine")
                 }
-                .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5 * scale, isActive: engine.kerfGestureLoopEnabled))
-                .accessibilityLabel("Loop carving motion")
-                .accessibilityValue(engine.kerfGestureLoopEnabled ? "On" : "Off")
+                .frame(height: toolH)
 
-                Button {
-                    feedback.impactOccurred(intensity: 0.5)
-                    engine.resetKerfBlock()
-                } label: {
-                    Image(systemName: "arrow.counterclockwise")
-                        .font(.system(size: (compact ? 9.5 : 10.5) * scale, weight: .bold))
-                        .foregroundStyle(BraunPalette.charcoal.opacity(0.78))
-                        .frame(width: (compact ? 25 : 28) * scale, height: toolH)
+                // Live Mutable Plaits waveform LCD (drag X/Y to sweep Timbre & Morph live)
+                KerfPlaitsLCDCanvas(
+                    plaitsEngine: plaits,
+                    harmonics: engine.kerfStrike,
+                    timbre: engine.kerfBore,
+                    morph: engine.kerfDrift,
+                    scale: scale,
+                    onDragXY: { x, y in
+                        engine.kerfBore = x
+                        engine.kerfDrift = y
+                    }
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                // 5 carving tools + gesture loop toggle + block reset icon
+                HStack(spacing: 4.5 * scale) {
+                    ForEach(KerfSculptTool.allCases) { tool in
+                        let isSelected = engine.kerfTool == tool
+                        Button {
+                            feedback.impactOccurred(intensity: 0.5)
+                            engine.kerfTool = tool
+                            engine.flashKerfLCD(tool.lcdCode)
+                        } label: {
+                            Text(tool.label)
+                                .font(BraunTypography.keycap(size: (compact ? 7.6 : 8.2) * scale, weight: .bold))
+                                .tracking(0.35)
+                                .foregroundStyle(isSelected ? BraunPalette.orange : BraunPalette.charcoal.opacity(0.84))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.65)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
+                        .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5 * scale, isActive: isSelected))
+                        .accessibilityLabel("\(tool.label) sculpting tool")
+                    }
+
+                    Button {
+                        feedback.impactOccurred(intensity: 0.55)
+                        engine.toggleKerfGestureLoop()
+                    } label: {
+                        Image(systemName: "repeat")
+                            .font(.system(size: (compact ? 9.5 : 10.5) * scale, weight: .bold))
+                            .foregroundStyle(engine.kerfGestureLoopEnabled ? BraunPalette.orange : BraunPalette.charcoal.opacity(0.75))
+                            .frame(width: (compact ? 25 : 28) * scale, height: toolH)
+                    }
+                    .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5 * scale, isActive: engine.kerfGestureLoopEnabled))
+                    .accessibilityLabel("Loop carving motion")
+                    .accessibilityValue(engine.kerfGestureLoopEnabled ? "On" : "Off")
+
+                    Button {
+                        feedback.impactOccurred(intensity: 0.5)
+                        engine.resetKerfBlock()
+                    } label: {
+                        Image(systemName: "arrow.counterclockwise")
+                            .font(.system(size: (compact ? 9.5 : 10.5) * scale, weight: .bold))
+                            .foregroundStyle(BraunPalette.charcoal.opacity(0.78))
+                            .frame(width: (compact ? 25 : 28) * scale, height: toolH)
+                    }
+                    .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5 * scale))
+                    .accessibilityLabel("Reset carved block")
                 }
-                .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5 * scale))
-                .accessibilityLabel("Reset carved block")
+                .frame(height: toolH)
+
+                // Full-width sculpted acoustic block
+                KerfCarvingBlockCanvas(
+                    block: engine.kerfBlock,
+                    activeTool: engine.kerfTool,
+                    gestureTrail: engine.kerfGestureTrail,
+                    cursor: engine.kerfGestureCursor,
+                    isLooping: engine.kerfGestureLoopEnabled,
+                    scale: scale,
+                    onBeginStroke: { engine.beginKerfSculptStroke() },
+                    onSculpt: { u, v, dx in engine.sculptKerfBlock(u: u, v: v, deltaX: dx) },
+                    onEndStroke: { engine.endKerfSculptStroke() }
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(height: toolH)
-
-            // Full-width sculpted acoustic block
-            KerfCarvingBlockCanvas(
-                block: engine.kerfBlock,
-                activeTool: engine.kerfTool,
-                gestureTrail: engine.kerfGestureTrail,
-                cursor: engine.kerfGestureCursor,
-                isLooping: engine.kerfGestureLoopEnabled,
-                scale: scale,
-                onBeginStroke: { engine.beginKerfSculptStroke() },
-                onSculpt: { u, v, dx in engine.sculptKerfBlock(u: u, v: v, deltaX: dx) },
-                onEndStroke: { engine.endKerfSculptStroke() }
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             // In-sequence / in-scale Braun keyboard with raised dark accidentals above
             KerfInScaleKeyboard(
@@ -431,15 +516,23 @@ struct KerfSynthView: View {
         }
     }
 
-    // MARK: - Rotary Dial Panels (STRIKE · BORE · DRIFT · DECAY)
+    // MARK: - Rotary Dial Panels (Dynamic for Hair Plaits vs STRIKE · BORE · DRIFT · DECAY)
+
+    private var activeKnobLabels: (String, String, String, String) {
+        if engine.kerfWaveFamily == .hair {
+            return engine.kerfPlaitsEngine.knobLabels
+        }
+        return ("STRIKE", "BORE", "DRIFT", "DECAY")
+    }
 
     private var portraitDialsPanel: some View {
-        BraunPanel(cornerRadius: 11 * scale) {
+        let labels = activeKnobLabels
+        return BraunPanel(cornerRadius: 11 * scale) {
             HStack(spacing: 4 * scale) {
-                knobTile(title: "STRIKE", value: $engine.kerfStrike, showNumbers: false)
-                knobTile(title: "BORE", value: $engine.kerfBore, showNumbers: false)
-                knobTile(title: "DRIFT", value: $engine.kerfDrift, showNumbers: false)
-                knobTile(title: "DECAY", value: $engine.kerfDecay, showNumbers: false)
+                knobTile(title: labels.0, value: $engine.kerfStrike, showNumbers: false)
+                knobTile(title: labels.1, value: $engine.kerfBore, showNumbers: false)
+                knobTile(title: labels.2, value: $engine.kerfDrift, showNumbers: false)
+                knobTile(title: labels.3, value: $engine.kerfDecay, showNumbers: false)
             }
             .padding(.horizontal, 6 * scale)
             .padding(.vertical, 6 * scale)
@@ -447,12 +540,13 @@ struct KerfSynthView: View {
     }
 
     private var landscapeDialsPanel: some View {
-        BraunPanel(cornerRadius: 11 * scale) {
+        let labels = activeKnobLabels
+        return BraunPanel(cornerRadius: 11 * scale) {
             HStack(spacing: 3 * scale) {
-                knobTile(title: "STRIKE", value: $engine.kerfStrike, showNumbers: false)
-                knobTile(title: "BORE", value: $engine.kerfBore, showNumbers: false)
-                knobTile(title: "DRIFT", value: $engine.kerfDrift, showNumbers: false)
-                knobTile(title: "DECAY", value: $engine.kerfDecay, showNumbers: false)
+                knobTile(title: labels.0, value: $engine.kerfStrike, showNumbers: false)
+                knobTile(title: labels.1, value: $engine.kerfBore, showNumbers: false)
+                knobTile(title: labels.2, value: $engine.kerfDrift, showNumbers: false)
+                knobTile(title: labels.3, value: $engine.kerfDecay, showNumbers: false)
             }
             .padding(.horizontal, 6 * scale)
             .padding(.vertical, 6 * scale)
@@ -487,7 +581,8 @@ struct KerfSynthView: View {
                         showScaleNumbers: showNumbers,
                         isPowerSwitch: true,
                         isPoweredOn: engine.isPlaying,
-                        accessibilityLabelText: "Power and Volume"
+                        accessibilityLabelText: "Power and Volume",
+                        onPowerToggle: { engine.togglePlayback() }
                     ) { newVal in
                         engine.setPowerVolumeFromDial(newVal)
                     }
@@ -677,38 +772,37 @@ struct KerfSynthView: View {
 
     private func waveOutputPanel(isPortrait: Bool) -> some View {
         BraunPanel(cornerRadius: 11 * scale) {
-            VStack(spacing: 4.5 * scale) {
-                HStack(spacing: (isPortrait ? 9 : 5) * scale) {
-                    ForEach(KerfWaveFamily.allCases) { family in
-                        waveColumn(family, isPortrait: isPortrait)
-                    }
-                    outputShortcutColumn(isPortrait: isPortrait)
+            HStack(spacing: (isPortrait ? 7 : 4) * scale) {
+                ForEach(KerfWaveFamily.allCases) { family in
+                    waveColumn(family, isPortrait: isPortrait)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                moduleLabel("WAVE · OUTPUT")
-                    .frame(height: 11 * scale)
+                outputShortcutColumn(isPortrait: isPortrait)
             }
-            .padding(.horizontal, (isPortrait ? 12 : 7) * scale)
-            .padding(.top, 7 * scale)
-            .padding(.bottom, 6 * scale)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.horizontal, (isPortrait ? 10 : 6) * scale)
+            .padding(.vertical, 7 * scale)
         }
     }
 
     private func waveColumn(_ family: KerfWaveFamily, isPortrait: Bool) -> some View {
         let isActive = engine.kerfWaveFamily == family
-        let keyH = (isPortrait ? 32 : 25) * scale
+        let keyH = (isPortrait ? 34 : 26) * scale
         let symbol: String = {
             switch family {
             case .mask: return "square.split.2x1"
             case .bend: return "waveform.path"
             case .eightBit: return "stairs"
+            case .hair: return "wind"
             }
         }()
 
         return Button {
             feedback.impactOccurred(intensity: 0.55)
-            engine.kerfWaveFamily = family
+            if family == .hair {
+                engine.selectOrCycleHairEngine()
+            } else {
+                engine.kerfWaveFamily = family
+            }
         } label: {
             VStack(spacing: 4 * scale) {
                 Capsule()
@@ -718,14 +812,14 @@ struct KerfSynthView: View {
                     .shadow(color: isActive ? BraunPalette.amberLED.opacity(0.75) : .clear, radius: isActive ? 3.2 * scale : 0)
 
                 Image(systemName: symbol)
-                    .font(.system(size: (isPortrait ? 13 : 11.5) * scale, weight: isActive ? .semibold : .medium))
+                    .font(.system(size: (isPortrait ? 13 : 11) * scale, weight: isActive ? .semibold : .medium))
                     .foregroundStyle(isActive ? BraunPalette.orange : BraunPalette.charcoal.opacity(0.84))
                     .frame(maxWidth: .infinity)
                     .frame(height: keyH)
                     .background(BraunKeycapSurface(cornerRadius: 5.5 * scale, isPressed: false, isActive: isActive))
 
                 Text(family.label)
-                    .font(BraunTypography.scaleLabel(size: 7.6 * scale, weight: isActive ? .semibold : .medium))
+                    .font(BraunTypography.scaleLabel(size: 7.5 * scale, weight: isActive ? .semibold : .medium))
                     .foregroundStyle(isActive ? BraunPalette.charcoal : BraunPalette.mutedLabel)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
@@ -734,12 +828,16 @@ struct KerfSynthView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(KerfPressStyle())
-        .accessibilityLabel("\(family.label) wave family")
-        .accessibilityValue(isActive ? "Active" : "Inactive")
+        .accessibilityLabel(family == .hair ? "Hair Plaits synth" : "\(family.label) wave family")
+        .accessibilityValue(
+            isActive
+                ? (family == .hair ? engine.kerfPlaitsEngine.displayName : "Active")
+                : "Inactive"
+        )
     }
 
     private func outputShortcutColumn(isPortrait: Bool) -> some View {
-        let keyH = (isPortrait ? 32 : 25) * scale
+        let keyH = (isPortrait ? 34 : 26) * scale
         let isFXOrExternal = engine.activeKerfFXCount > 0 || router.activeRoute != .phone
 
         return Button {
@@ -1291,21 +1389,22 @@ private struct KerfMelodyRollView: View {
                 let count = max(1, steps.count)
                 let colW = plotW / CGFloat(count)
 
-                for col in stride(from: 0, through: count, by: 4) {
+                let gridStride = count >= 64 ? 8 : 4
+                for col in stride(from: 0, through: count, by: gridStride) {
                     let x = padX + CGFloat(col) * colW
                     var line = Path()
                     line.move(to: CGPoint(x: x, y: padY))
                     line.addLine(to: CGPoint(x: x, y: size.height - padY))
                     context.stroke(
                         line,
-                        with: .color(ink.opacity(col % 8 == 0 ? 0.20 : 0.09)),
+                        with: .color(ink.opacity(col % (gridStride * 2) == 0 ? 0.20 : 0.09)),
                         style: StrokeStyle(lineWidth: 0.7 * scale)
                     )
                 }
 
                 if activeStep >= 0 && activeStep < count {
                     let px = padX + CGFloat(activeStep) * colW
-                    let colRect = CGRect(x: px, y: padY, width: colW, height: plotH)
+                    let colRect = CGRect(x: px, y: padY, width: max(2.0 * scale, colW), height: plotH)
                     context.fill(
                         Path(colRect),
                         with: .color(BraunPalette.orange.opacity(colorScheme == .dark ? 0.18 : 0.14))
@@ -1319,8 +1418,8 @@ private struct KerfMelodyRollView: View {
 
                 for (idx, step) in steps.enumerated() {
                     let isLit = idx == activeStep
-                    let x = padX + CGFloat(idx) * colW + colW * 0.12
-                    let w = max(2.2 * scale, colW * 0.76)
+                    let x = padX + CGFloat(idx) * colW + colW * 0.10
+                    let w = max(1.8 * scale, colW * 0.78)
 
                     if let bass = step.bassNote {
                         let norm = (CGFloat(bass) - minMidi) / span
@@ -1357,6 +1456,193 @@ private struct KerfMelodyRollView: View {
                 .allowsHitTesting(false)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct KerfPlaitsLCDCanvas: View {
+    let plaitsEngine: KerfPlaitsEngine
+    let harmonics: Float
+    let timbre: Float
+    let morph: Float
+    let scale: CGFloat
+    let onDragXY: (Float, Float) -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var feedback = UIImpactFeedbackGenerator(style: .light)
+    @State private var lastBucket: Int = -1
+
+    var body: some View {
+        let radius = 7 * scale
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let samples = plaitsEngine.previewWaveform(harmonics: harmonics, timbre: timbre, morph: morph)
+
+        GeometryReader { geo in
+            ZStack {
+                shape
+                    .fill(
+                        LinearGradient(
+                            colors: [BraunPalette.lcdTop, BraunPalette.lcdMid, BraunPalette.lcdBottom],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                        .shadow(.inner(color: BraunPalette.innerShadow, radius: 4.5 * scale, x: 1.2 * scale, y: 2.8 * scale))
+                        .shadow(.inner(color: Color.black.opacity(colorScheme == .dark ? 0.55 : 0.14), radius: 1.4 * scale, x: 0, y: 0.9 * scale))
+                    )
+
+                Canvas { context, size in
+                    let ink = BraunPalette.lcdSegmentOn(for: colorScheme)
+                    let padX = 8 * scale
+                    let padY = 10 * scale
+                    let plotW = max(1, size.width - padX * 2)
+                    let plotH = max(1, size.height - padY * 2)
+                    let midY = padY + plotH * 0.5
+
+                    // Subtle drafting grid
+                    for idx in 0..<5 {
+                        let y = padY + (CGFloat(idx) / 4.0) * plotH
+                        let isZero = idx == 2
+                        var hLine = Path()
+                        hLine.move(to: CGPoint(x: padX, y: y))
+                        hLine.addLine(to: CGPoint(x: size.width - padX, y: y))
+                        context.stroke(
+                            hLine,
+                            with: .color(ink.opacity(isZero ? 0.24 : 0.10)),
+                            style: StrokeStyle(lineWidth: isZero ? 0.9 * scale : 0.65 * scale, dash: isZero ? [] : [3 * scale, 3 * scale])
+                        )
+                    }
+                    for col in 1..<8 {
+                        let x = padX + (CGFloat(col) / 8.0) * plotW
+                        var vLine = Path()
+                        vLine.move(to: CGPoint(x: x, y: padY))
+                        vLine.addLine(to: CGPoint(x: x, y: size.height - padY))
+                        context.stroke(
+                            vLine,
+                            with: .color(ink.opacity(0.09)),
+                            style: StrokeStyle(lineWidth: 0.6 * scale, dash: [2 * scale, 3 * scale])
+                        )
+                    }
+
+                    guard samples.count >= 2 else { return }
+                    let denom = CGFloat(samples.count - 1)
+                    var pts: [CGPoint] = []
+                    pts.reserveCapacity(samples.count)
+                    for i in 0..<samples.count {
+                        let u = CGFloat(i) / denom
+                        let x = padX + u * plotW
+                        let val = CGFloat(min(max(samples[i], -1), 1))
+                        let y = midY - val * (plotH * 0.44)
+                        pts.append(CGPoint(x: x, y: y))
+                    }
+
+                    // Layered Plaits contour echoes
+                    for layer in stride(from: 3, through: 1, by: -1) {
+                        let frac = CGFloat(layer) / 4.0
+                        let yShift = frac * 9 * scale
+                        let compress = 1.0 - frac * 0.26
+                        var echo = Path()
+                        for (idx, pt) in pts.enumerated() {
+                            let y = midY + (pt.y - midY) * compress + yShift
+                            if idx == 0 { echo.move(to: CGPoint(x: pt.x, y: y)) }
+                            else { echo.addLine(to: CGPoint(x: pt.x, y: y)) }
+                        }
+                        context.stroke(
+                            echo,
+                            with: .color(ink.opacity((1.0 - frac) * 0.22)),
+                            style: StrokeStyle(lineWidth: 0.95 * scale, lineCap: .round, lineJoin: .round)
+                        )
+                    }
+
+                    var wavePath = Path()
+                    wavePath.move(to: pts[0])
+                    for i in 1..<pts.count { wavePath.addLine(to: pts[i]) }
+
+                    var fillPath = wavePath
+                    fillPath.addLine(to: CGPoint(x: padX + plotW, y: size.height - padY))
+                    fillPath.addLine(to: CGPoint(x: padX, y: size.height - padY))
+                    fillPath.closeSubpath()
+
+                    let fillColors: [Color] = colorScheme == .dark
+                        ? [Color(hex: 0xB8E0BE, opacity: 0.30), Color(hex: 0x8EC498, opacity: 0.12), Color(hex: 0x6AA375, opacity: 0.03)]
+                        : [Color(hex: 0x1C201B, opacity: 0.26), Color(hex: 0x1C201B, opacity: 0.10), Color(hex: 0x1C201B, opacity: 0.02)]
+                    context.fill(
+                        fillPath,
+                        with: .linearGradient(
+                            Gradient(colors: fillColors),
+                            startPoint: CGPoint(x: 0, y: padY),
+                            endPoint: CGPoint(x: 0, y: size.height - padY)
+                        )
+                    )
+
+                    if colorScheme == .dark {
+                        context.stroke(
+                            wavePath,
+                            with: .color(Color(hex: 0x95E09D, opacity: 0.30)),
+                            style: StrokeStyle(lineWidth: 4.0 * scale, lineCap: .round, lineJoin: .round)
+                        )
+                    }
+                    context.stroke(
+                        wavePath,
+                        with: .color(colorScheme == .dark ? Color(hex: 0xDCF0DC, opacity: 0.95) : Color(hex: 0x1C201B, opacity: 0.88)),
+                        style: StrokeStyle(lineWidth: 1.9 * scale, lineCap: .round, lineJoin: .round)
+                    )
+
+                    // Interactive Braun XY reticle mapped to Timbre (X) & Morph (Y)
+                    let cx = padX + CGFloat(min(max(timbre, 0), 1)) * plotW
+                    let cy = padY + (1.0 - CGFloat(min(max(morph, 0), 1))) * plotH
+                    var vCross = Path()
+                    vCross.move(to: CGPoint(x: cx, y: padY))
+                    vCross.addLine(to: CGPoint(x: cx, y: size.height - padY))
+                    context.stroke(vCross, with: .color(BraunPalette.orange.opacity(0.28)), style: StrokeStyle(lineWidth: 0.85 * scale))
+
+                    var hCross = Path()
+                    hCross.move(to: CGPoint(x: padX, y: cy))
+                    hCross.addLine(to: CGPoint(x: size.width - padX, y: cy))
+                    context.stroke(hCross, with: .color(BraunPalette.orange.opacity(0.28)), style: StrokeStyle(lineWidth: 0.85 * scale))
+
+                    let r = 6.0 * scale
+                    let ring = Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2))
+                    context.fill(ring, with: .color(BraunPalette.orange.opacity(0.22)))
+                    context.stroke(ring, with: .color(BraunPalette.orange), style: StrokeStyle(lineWidth: 1.5 * scale))
+                }
+                .clipShape(shape)
+
+                shape
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [BraunPalette.lcdBorder, BraunPalette.lcdBorder.opacity(0.72), BraunPalette.wellRimLight],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1.15
+                    )
+                    .allowsHitTesting(false)
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        let padX = 8 * scale
+                        let padY = 10 * scale
+                        let plotW = max(1, geo.size.width - padX * 2)
+                        let plotH = max(1, geo.size.height - padY * 2)
+                        let x = Float(min(max((value.location.x - padX) / plotW, 0), 1))
+                        let y = Float(min(max(1.0 - (value.location.y - padY) / plotH, 0), 1))
+                        let bucket = Int(x * 10) * 16 + Int(y * 10)
+                        if bucket != lastBucket {
+                            lastBucket = bucket
+                            feedback.impactOccurred(intensity: 0.26)
+                        }
+                        onDragXY(x, y)
+                    }
+                    .onEnded { _ in
+                        lastBucket = -1
+                    }
+            )
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Plaits waveform display")
+        .accessibilityValue(plaitsEngine.displayName)
+        .accessibilityHint("Drag horizontally and vertically to modulate timbre and morph")
     }
 }
 

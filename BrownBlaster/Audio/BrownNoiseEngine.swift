@@ -679,7 +679,13 @@ final class BrownNoiseEngine {
     var kerfWaveFamily: KerfWaveFamily = .bend {
         didSet {
             dspStorage.kerfDSP.setWaveFamily(kerfWaveFamily)
-            flashKerfLCD(kerfWaveFamily.lcdCode)
+            flashKerfLCD(kerfWaveFamily == .hair ? kerfPlaitsEngine.lcdCode : kerfWaveFamily.lcdCode)
+        }
+    }
+    var kerfPlaitsEngine: KerfPlaitsEngine = .virtualAnalog {
+        didSet {
+            dspStorage.kerfDSP.setPlaitsEngine(kerfPlaitsEngine)
+            flashKerfLCD(kerfPlaitsEngine.lcdCode)
         }
     }
     var kerfScale: KerfScale = .minorPent {
@@ -940,6 +946,7 @@ final class BrownNoiseEngine {
         isKerfMode = true
         dspStorage.kerfDSP.setBlock(kerfBlock)
         dspStorage.kerfDSP.setWaveFamily(kerfWaveFamily)
+        dspStorage.kerfDSP.setPlaitsEngine(kerfPlaitsEngine)
         dspStorage.kerfDSP.setScale(kerfScale)
         dspStorage.kerfDSP.setStrike(kerfStrike)
         dspStorage.kerfDSP.setBore(kerfBore)
@@ -1018,6 +1025,22 @@ final class BrownNoiseEngine {
         } else {
             flashKerfLCD("Loop")
         }
+    }
+
+    /// Tapping "Hair": enters Mutable Plaits synth mode if not active, or scrolls to the next Plaits engine.
+    func selectOrCycleHairEngine() {
+        if kerfWaveFamily != .hair {
+            kerfWaveFamily = .hair
+        } else {
+            kerfPlaitsEngine = kerfPlaitsEngine.next()
+        }
+    }
+
+    func stepPlaitsEngine(delta: Int) {
+        if kerfWaveFamily != .hair {
+            kerfWaveFamily = .hair
+        }
+        kerfPlaitsEngine = kerfPlaitsEngine.stepped(by: delta)
     }
 
     func selectKerfPattern(_ pattern: KerfPatternPreset, applyDefaultTempo: Bool = true) {
@@ -1137,6 +1160,11 @@ final class BrownNoiseEngine {
         case .blockSculptDepth:
             let v = value * 2.0 - 1.0
             sculptKerfBlock(u: kerfMidiSculptU, v: v, deltaX: 0.25)
+        case .plaitsEngine:
+            let all = KerfPlaitsEngine.allCases
+            let idx = min(all.count - 1, Int(value * Float(all.count)))
+            if kerfWaveFamily != .hair { kerfWaveFamily = .hair }
+            if kerfPlaitsEngine != all[idx] { kerfPlaitsEngine = all[idx] }
 
         case .fxDistortionOn:   setKerfFXEnabled(.distortion, enabled: value >= 0.5)
         case .fxDistortionP1:   setKerfFXParam(.distortion, knob: 0, value: value)
@@ -1185,21 +1213,31 @@ final class BrownNoiseEngine {
             selectKerfPattern(pick, applyDefaultTempo: true)
         }
 
-        var block = KerfBlockSculptor.defaultBlock()
-        let tools: [KerfSculptTool] = [.carve, .pull, .pinch, .twist]
-        for _ in 0..<4 {
-            let t = tools.randomElement() ?? .carve
-            KerfBlockSculptor.apply(
-                tool: t,
-                u: Float.random(in: 0.12...0.88),
-                v: Float.random(in: -0.85...0.85),
-                deltaX: Float.random(in: -1...1),
-                strength: 0.65,
-                to: &block
-            )
+        if kerfWaveFamily == .hair {
+            if let enginePick = KerfPlaitsEngine.allCases.randomElement() {
+                kerfPlaitsEngine = enginePick
+            }
+            kerfStrike = Float.random(in: 0.18...0.82)
+            kerfBore = Float.random(in: 0.20...0.82)
+            kerfDrift = Float.random(in: 0.18...0.78)
+            kerfDecay = Float.random(in: 0.25...0.75)
+        } else {
+            var block = KerfBlockSculptor.defaultBlock()
+            let tools: [KerfSculptTool] = [.carve, .pull, .pinch, .twist]
+            for _ in 0..<4 {
+                let t = tools.randomElement() ?? .carve
+                KerfBlockSculptor.apply(
+                    tool: t,
+                    u: Float.random(in: 0.12...0.88),
+                    v: Float.random(in: -0.85...0.85),
+                    deltaX: Float.random(in: -1...1),
+                    strength: 0.65,
+                    to: &block
+                )
+            }
+            kerfBlock = block
+            dspStorage.kerfDSP.setBlock(block)
         }
-        kerfBlock = block
-        dspStorage.kerfDSP.setBlock(block)
         flashKerfLCD("rnd")
     }
 

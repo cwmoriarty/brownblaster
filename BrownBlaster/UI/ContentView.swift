@@ -330,7 +330,8 @@ struct ContentView: View {
                         showScaleNumbers: showNumbers,
                         isPowerSwitch: true,
                         isPoweredOn: engine.isPlaying,
-                        accessibilityLabelText: "Power and Volume"
+                        accessibilityLabelText: "Power and Volume",
+                        onPowerToggle: { engine.togglePlayback() }
                     ) { newVal in
                         engine.setPowerVolumeFromDial(newVal)
                     }

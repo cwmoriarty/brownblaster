@@ -76,18 +76,28 @@ class BrownBlasterUiTest {
         composeRule.onNodeWithText("Done").performClick()
         composeRule.waitForIdle()
 
-        // Verify rotary power-volume dial starts OFF, resists tiny movement inside dead zone,
-        // powers ON past dead zone, and powers OFF easily when turned back to zero.
+        // Verify rotary power-volume dial starts OFF, toggles ON/OFF on single tap,
+        // resists small movement inside dead zone, powers ON past dead zone, and powers OFF at zero.
         val powerDial = composeRule.onNodeWithContentDescription("Power and Volume")
         val isOffMatcher = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Off")
+        val isOnMatcher = SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription) or !isOffMatcher
         powerDial.assertIsDisplayed()
         powerDial.assert(isOffMatcher)
 
-        // Small nudge inside the dead zone should remain OFF
+        // Single tap toggles power ON, second single tap toggles power OFF
+        powerDial.performClick()
+        composeRule.waitForIdle()
+        powerDial.assert(isOnMatcher)
+
+        powerDial.performClick()
+        composeRule.waitForIdle()
+        powerDial.assert(isOffMatcher)
+
+        // Small nudge (> 6dp tap slop, < 0.11 dead zone) should remain OFF
         powerDial.performTouchInput {
             swipeUp(
                 startY = centerY,
-                endY = centerY - 12f,
+                endY = centerY - 22f,
                 durationMillis = 120L,
             )
         }
@@ -103,7 +113,7 @@ class BrownBlasterUiTest {
             )
         }
         composeRule.waitForIdle()
-        powerDial.assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription) or !isOffMatcher)
+        powerDial.assert(isOnMatcher)
 
         // Turning back down to zero powers OFF easily
         powerDial.performTouchInput {
@@ -118,7 +128,7 @@ class BrownBlasterUiTest {
     }
 
     @Test
-    fun simultaneous15And60HoldUnlocksBraunPflasterWith45PatternsAndDecayKnob() {
+    fun simultaneous15And60HoldUnlocksBraunPflasterWithHairPlaitsAnd53Patterns() {
         val node15 = composeRule.onNodeWithContentDescription("Add 15 minutes to sleep timer")
         val node60 = composeRule.onNodeWithContentDescription("Add 60 minutes to sleep timer")
         val bounds15 = node15.fetchSemanticsNode().boundsInRoot
@@ -139,10 +149,11 @@ class BrownBlasterUiTest {
         }
         composeRule.waitForIdle()
 
-        // Verify BraunPflaster header (no KRF badge, no Power button, no Strum mode)
+        // Verify BraunPflaster header (no KRF badge, no Power button, no WAVE · OUTPUT caption)
         composeRule.onNodeWithText("BraunPflaster").assertIsDisplayed()
         composeRule.onNodeWithText("KRF").assertDoesNotExist()
         composeRule.onNodeWithText("POWER").assertDoesNotExist()
+        composeRule.onNodeWithText("WAVE · OUTPUT").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Vertical strum plate").assertDoesNotExist()
 
         // Verify 4 synth knobs (STRIKE, BORE, DRIFT, DECAY) and in-key keyboard
@@ -154,26 +165,57 @@ class BrownBlasterUiTest {
         composeRule.onNodeWithText("DECAY").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("In-key synthesizer keyboard").assertIsDisplayed()
 
-        // Tap speaker grille -> verify 4 pattern categories (BACH, IDM, GAMES, TV) and one-tap preset buttons
+        // Tap Hair -> enters Plaits mode (01 · Virtual Analog) and updates the 4 rotary knob labels
+        val hairBtn = composeRule.onNodeWithContentDescription("Hair Plaits synth")
+        hairBtn.assertIsDisplayed()
+        hairBtn.performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("01 · VIRTUAL ANALOG").assertIsDisplayed()
+        composeRule.onNodeWithText("DETUNE").assertIsDisplayed()
+        composeRule.onNodeWithText("PW").assertIsDisplayed()
+        composeRule.onNodeWithText("SYNC").assertIsDisplayed()
+        composeRule.onNodeWithText("DECAY").assertIsDisplayed()
+
+        // Tap Hair again -> cycles to 02 · Waveshaper with SHAPE / FOLD / ASYM / DECAY knobs
+        hairBtn.performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("02 · WAVESHAPER").assertIsDisplayed()
+        composeRule.onNodeWithText("SHAPE").assertIsDisplayed()
+        composeRule.onNodeWithText("FOLD").assertIsDisplayed()
+        composeRule.onNodeWithText("ASYM").assertIsDisplayed()
+        composeRule.onNodeWithText("DECAY").assertIsDisplayed()
+
+        // Tap speaker grille -> verify 4 pattern categories (BACH, IDM·TEC, VGM, TV)
         val grille = composeRule.onNodeWithContentDescription("Speaker grille")
         grille.performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("BACH").assertIsDisplayed()
-        composeRule.onNodeWithText("IDM").assertIsDisplayed()
-        composeRule.onNodeWithText("GAMES").assertIsDisplayed()
+        composeRule.onNodeWithText("IDM·TEC").assertIsDisplayed()
+        composeRule.onNodeWithText("VGM").assertIsDisplayed()
+        composeRule.onNodeWithText("GAMES").assertDoesNotExist()
         composeRule.onNodeWithText("TV").assertIsDisplayed()
         composeRule.onNodeWithText("BWV 847").assertIsDisplayed()
 
-        // Switch to GAMES and select Mario; switch to TV and select Twin Peaks
-        composeRule.onNodeWithText("GAMES").performClick()
+        // Switch to IDM·TEC -> verify Kraftwerk & Zombie Nation 64-step melodies
+        composeRule.onNodeWithText("IDM·TEC").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("MODEL").assertExists()
+        composeRule.onNodeWithText("KERNKRFT").assertExists()
+
+        // Switch to VGM and select Mario
+        composeRule.onNodeWithText("VGM").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("MARIO").performClick()
         composeRule.waitForIdle()
 
+        // Switch to TV -> verify Twin Peaks exists and Seinfeld / Thrones / Office were removed
         composeRule.onNodeWithText("TV").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("TWIN PKS").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithText("SEINFELD").assertDoesNotExist()
+        composeRule.onNodeWithText("THRONES").assertDoesNotExist()
+        composeRule.onNodeWithText("OFFICE").assertDoesNotExist()
 
         // Return to block view
         grille.performClick()
@@ -188,19 +230,20 @@ class BrownBlasterUiTest {
         composeRule.onNodeWithText("Done").performClick()
         composeRule.waitForIdle()
 
-        // Open Bluetooth MIDI sheet and verify 12 synth CC targets (including Decay)
+        // Open Bluetooth MIDI sheet and verify 13 synth CC targets (including Decay & Plaits Engine)
         composeRule.onNodeWithContentDescription("Bluetooth MIDI").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Bluetooth MIDI").assertIsDisplayed()
-        composeRule.onNodeWithText("SYNTH (12)").assertIsDisplayed()
+        composeRule.onNodeWithText("SYNTH (13)").assertIsDisplayed()
         composeRule.onNodeWithText("Done").performClick()
         composeRule.waitForIdle()
 
-        // Cycle scale, randomize patch, select Mask wave family
+        // Cycle scale, randomize patch, select Mask wave family (restores STRIKE/BORE/DRIFT/DECAY)
         composeRule.onNodeWithContentDescription("Musical scale").performClick()
         composeRule.onNodeWithContentDescription("Randomize synth pattern and block").performClick()
         composeRule.onNodeWithContentDescription("Mask wave family").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithText("STRIKE").assertIsDisplayed()
 
         // Exit BraunPflaster cleanly back to BrownBlaster without stray sleep timer minutes
         composeRule.onNodeWithContentDescription("Exit BraunPflaster synthesizer").performClick()

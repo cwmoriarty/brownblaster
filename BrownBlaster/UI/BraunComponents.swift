@@ -16,6 +16,7 @@ enum BraunPalette {
     static let orange = Color.dynamic(light: 0xE8541E, dark: 0xF05D26)
     static let orangeBright = Color.dynamic(light: 0xF97440, dark: 0xFF7B47)
     static let orangeDeep = Color.dynamic(light: 0xC63C0B, dark: 0xC9400F)
+    static let plaitsGreen = Color.dynamic(light: 0x2D6A4F, dark: 0x74C69D)
 
     // Recessed reflective LCD well
     static let lcdTop = Color.dynamic(light: 0xBCC2B6, dark: 0x111914)
@@ -448,25 +449,30 @@ struct SevenSegmentClockView: View {
         switch ch {
         case "0", "O": return 0b0111111
         case "1", "I": return 0b0000110
-        case "2":      return 0b1011011
+        case "2", "Z": return 0b1011011
         case "3":      return 0b1001111
         case "4":      return 0b1100110
         case "5", "S": return 0b1101101
         case "6":      return 0b1111101
         case "7":      return 0b0000111
         case "8":      return 0b1111111
-        case "9":      return 0b1101111
+        case "9", "g": return 0b1101111
         case "-":      return 0b1000000
         case "A":      return 0b1110111
+        case "a":      return 0b1011111
         case "b":      return 0b1111100
         case "C":      return 0b0111001
         case "c":      return 0b1011000
         case "d":      return 0b1011110
         case "E":      return 0b1111001
+        case "e":      return 0b1111011
         case "F":      return 0b1110001
         case "G":      return 0b0111101
         case "H":      return 0b1110110
+        case "h":      return 0b1110100
+        case "i":      return 0b0000100
         case "L":      return 0b0111000
+        case "l":      return 0b0000110
         case "n":      return 0b1010100
         case "o":      return 0b1011100
         case "P":      return 0b1110011
@@ -474,7 +480,8 @@ struct SevenSegmentClockView: View {
         case "r":      return 0b1010000
         case "t":      return 0b1111000
         case "U":      return 0b0111110
-        case "Y":      return 0b1101110
+        case "u":      return 0b0011100
+        case "Y", "y": return 0b1101110
         default:       return 0b0000000
         }
     }
@@ -825,13 +832,16 @@ struct BraunRotaryKnob: View {
     var isPowerSwitch: Bool = false
     var isPoweredOn: Bool = true
     var accessibilityLabelText: String = "Volume"
+    var onPowerToggle: (() -> Void)? = nil
     var onPowerVolumeChange: ((Float) -> Void)? = nil
 
     // Rotary power-switch click thresholds:
+    // - Single tap (< 6pt travel) toggles power ON/OFF
     // - Easy power OFF when turned down below 0.04
     // - Deliberate small turn past dead zone (>= 0.11) to click ON
     private static let powerOffThreshold: Float = 0.04
     private static let powerOnDeadZone: Float = 0.11
+    private static let tapMaxTravelPt: CGFloat = 6.0
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var dragStartVolume: Float?
@@ -840,6 +850,8 @@ struct BraunRotaryKnob: View {
     @State private var localPowerOn: Bool = false
     @State private var deadZoneCreep: Float = 0
     @State private var preClickTicked: Bool = false
+    @State private var maxDragTravel: CGFloat = 0
+    @State private var didTriggerDragPowerChange: Bool = false
     @State private var useCircularMode: Bool?
     @State private var lastTickStep: Int = -1
     @State private var feedback = UIImpactFeedbackGenerator(style: .light)
@@ -1022,11 +1034,21 @@ struct BraunRotaryKnob: View {
                         }
                     }
                     .onEnded { _ in
+                        let shouldTapToggle = isPowerSwitch
+                            && !didTriggerDragPowerChange
+                            && maxDragTravel < Self.tapMaxTravelPt
+
                         dragStartVolume = nil
                         lastDragAngleDeg = nil
                         useCircularMode = nil
                         preClickTicked = false
-                        if isPowerSwitch && !isPoweredOn && deadZoneCreep > 0 {
+                        maxDragTravel = 0
+                        didTriggerDragPowerChange = false
+
+                        if shouldTapToggle {
+                            deadZoneCreep = 0
+                            triggerPowerTapToggle()
+                        } else if isPowerSwitch && !isPoweredOn && deadZoneCreep > 0 {
                             withAnimation(.spring(response: 0.18, dampingFraction: 0.72)) {
                                 deadZoneCreep = 0
                             }
@@ -1043,7 +1065,12 @@ struct BraunRotaryKnob: View {
                 ? "Off"
                 : "\(Int((displayedValue * 100).rounded())) percent"
         )
-        .accessibilityHint(isPowerSwitch ? "Turn clockwise past the click to power on, or turn down to zero to power off" : "")
+        .accessibilityHint(isPowerSwitch ? "Tap to toggle power, turn clockwise past the click to power on, or turn down to zero to power off" : "")
+        .accessibilityAction {
+            if isPowerSwitch {
+                triggerPowerTapToggle()
+            }
+        }
         .accessibilityAdjustableAction { direction in
             if isPowerSwitch {
                 switch direction {
@@ -1088,12 +1115,22 @@ struct BraunRotaryKnob: View {
         }
     }
 
+    private func triggerPowerTapToggle() {
+        clickFeedback.impactOccurred(intensity: 0.9)
+        if let onPowerToggle {
+            onPowerToggle()
+        } else {
+            commitPowerVolume(isPoweredOn ? 0.0 : 0.72)
+        }
+    }
+
     private func handlePowerSwitchDrag(
         value: DragGesture.Value,
         center: CGPoint,
         side: CGFloat,
         dialDiameter: CGFloat
     ) {
+        let travel = hypot(value.translation.width, value.translation.height)
         if dragStartVolume == nil {
             localPowerOn = isPoweredOn
             let startVal: Float = isPoweredOn ? volume.clamped(to: Self.powerOffThreshold...1.0) : 0.0
@@ -1101,6 +1138,8 @@ struct BraunRotaryKnob: View {
             virtualRaw = startVal
             lastTickStep = Int((startVal * 20).rounded())
             preClickTicked = false
+            maxDragTravel = travel
+            didTriggerDragPowerChange = false
 
             let dx0 = value.startLocation.x - center.x
             let dy0 = value.startLocation.y - center.y
@@ -1110,6 +1149,13 @@ struct BraunRotaryKnob: View {
             if circular {
                 lastDragAngleDeg = atan2(dx0, -dy0) * 180.0 / .pi
             }
+            return
+        }
+
+        if travel > maxDragTravel {
+            maxDragTravel = travel
+        }
+        if maxDragTravel < Self.tapMaxTravelPt {
             return
         }
 
@@ -1136,6 +1182,7 @@ struct BraunRotaryKnob: View {
             if virtualRaw >= Self.powerOnDeadZone {
                 // Past the mechanical dead zone -> snap ON with heavy click!
                 localPowerOn = true
+                didTriggerDragPowerChange = true
                 deadZoneCreep = 0
                 preClickTicked = false
                 clickFeedback.impactOccurred(intensity: 0.95)
@@ -1156,6 +1203,7 @@ struct BraunRotaryKnob: View {
             if virtualRaw < Self.powerOffThreshold {
                 // Easy power OFF when turned down to zero
                 localPowerOn = false
+                didTriggerDragPowerChange = true
                 deadZoneCreep = 0
                 preClickTicked = false
                 lastTickStep = 0

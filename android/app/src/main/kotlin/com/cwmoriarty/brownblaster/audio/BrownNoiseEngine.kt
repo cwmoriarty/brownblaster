@@ -63,6 +63,7 @@ data class BrownBlasterUiState(
     val kerfBlock: List<Float> = KerfBlockSculptor.defaultBlock().toList(),
     val kerfTool: KerfSculptTool = KerfSculptTool.CARVE,
     val kerfWaveFamily: KerfWaveFamily = KerfWaveFamily.BEND,
+    val kerfPlaitsEngine: KerfPlaitsEngine = KerfPlaitsEngine.VIRTUAL_ANALOG,
     val kerfScale: KerfScale = KerfScale.MINOR_PENT,
     val kerfStrike: Float = 0.48f,
     val kerfBore: Float = 0.58f,
@@ -357,6 +358,7 @@ class BrownNoiseEngine(context: Context) {
         clearSleepTimer()
         dsp.kerfDsp.setBlock(kerfBlockArray)
         dsp.kerfDsp.setWaveFamily(st.kerfWaveFamily)
+        dsp.kerfDsp.setPlaitsEngine(st.kerfPlaitsEngine)
         dsp.kerfDsp.setScale(st.kerfScale)
         dsp.kerfDsp.setStrike(st.kerfStrike)
         dsp.kerfDsp.setBore(st.kerfBore)
@@ -404,7 +406,32 @@ class BrownNoiseEngine(context: Context) {
     fun setKerfWaveFamily(family: KerfWaveFamily) {
         dsp.kerfDsp.setWaveFamily(family)
         _uiState.update { it.copy(kerfWaveFamily = family) }
-        flashKerfLcd(family.lcdCode)
+        flashKerfLcd(if (family == KerfWaveFamily.HAIR) _uiState.value.kerfPlaitsEngine.lcdCode else family.lcdCode)
+    }
+
+    /** Tapping "Hair": enters Mutable Plaits mode if not active, or cycles to the next Plaits engine. */
+    fun selectOrCycleHairEngine() {
+        val st = _uiState.value
+        if (st.kerfWaveFamily != KerfWaveFamily.HAIR) {
+            dsp.kerfDsp.setWaveFamily(KerfWaveFamily.HAIR)
+            dsp.kerfDsp.setPlaitsEngine(st.kerfPlaitsEngine)
+            _uiState.update { it.copy(kerfWaveFamily = KerfWaveFamily.HAIR) }
+            flashKerfLcd(st.kerfPlaitsEngine.lcdCode)
+        } else {
+            val next = st.kerfPlaitsEngine.next()
+            dsp.kerfDsp.setPlaitsEngine(next)
+            _uiState.update { it.copy(kerfPlaitsEngine = next) }
+            flashKerfLcd(next.lcdCode)
+        }
+    }
+
+    fun stepPlaitsEngine(delta: Int) {
+        val st = _uiState.value
+        val next = st.kerfPlaitsEngine.stepped(delta)
+        dsp.kerfDsp.setWaveFamily(KerfWaveFamily.HAIR)
+        dsp.kerfDsp.setPlaitsEngine(next)
+        _uiState.update { it.copy(kerfWaveFamily = KerfWaveFamily.HAIR, kerfPlaitsEngine = next) }
+        flashKerfLcd(next.lcdCode)
     }
 
     fun cycleKerfScale() {
@@ -663,6 +690,15 @@ class BrownNoiseEngine(context: Context) {
             }
             KerfMidiTarget.BLOCK_SCULPT_POS -> kerfMidiSculptU = value
             KerfMidiTarget.BLOCK_SCULPT_DEPTH -> sculptKerfBlock(kerfMidiSculptU, value * 2f - 1f, 0.25f)
+            KerfMidiTarget.PLAITS_ENGINE -> {
+                val all = KerfPlaitsEngine.entries
+                val idx = (value * all.size).toInt().coerceIn(0, all.lastIndex)
+                val targetEng = all[idx]
+                dsp.kerfDsp.setWaveFamily(KerfWaveFamily.HAIR)
+                dsp.kerfDsp.setPlaitsEngine(targetEng)
+                _uiState.update { it.copy(kerfWaveFamily = KerfWaveFamily.HAIR, kerfPlaitsEngine = targetEng) }
+                flashKerfLcd(targetEng.lcdCode)
+            }
 
             KerfMidiTarget.FX_DISTORTION_ON -> setKerfFXEnabled(KerfFXType.DISTORTION, value >= 0.5f)
             KerfMidiTarget.FX_DISTORTION_P1 -> setKerfFXParam(KerfFXType.DISTORTION, 0, value)
@@ -704,27 +740,50 @@ class BrownNoiseEngine(context: Context) {
         val pick = all[Random.nextInt(all.size)]
         selectKerfPattern(pick, applyDefaultTempo = true)
 
-        val block = KerfBlockSculptor.defaultBlock()
-        val tools = listOf(
-            KerfSculptTool.CARVE,
-            KerfSculptTool.PULL,
-            KerfSculptTool.PINCH,
-            KerfSculptTool.TWIST,
-        )
-        repeat(4) {
-            val t = tools[Random.nextInt(tools.size)]
-            KerfBlockSculptor.apply(
-                tool = t,
-                u = 0.12f + Random.nextFloat() * 0.76f,
-                v = -0.85f + Random.nextFloat() * 1.70f,
-                deltaX = -1f + Random.nextFloat() * 2f,
-                strength = 0.65f,
-                block = block,
+        if (_uiState.value.kerfWaveFamily == KerfWaveFamily.HAIR) {
+            val allEngines = KerfPlaitsEngine.entries
+            val eng = allEngines[Random.nextInt(allEngines.size)]
+            val s = 0.18f + Random.nextFloat() * 0.64f
+            val b = 0.20f + Random.nextFloat() * 0.62f
+            val d = 0.18f + Random.nextFloat() * 0.60f
+            val dec = 0.25f + Random.nextFloat() * 0.50f
+            dsp.kerfDsp.setPlaitsEngine(eng)
+            dsp.kerfDsp.setStrike(s)
+            dsp.kerfDsp.setBore(b)
+            dsp.kerfDsp.setDrift(d)
+            dsp.kerfDsp.setDecay(dec)
+            _uiState.update {
+                it.copy(
+                    kerfPlaitsEngine = eng,
+                    kerfStrike = s,
+                    kerfBore = b,
+                    kerfDrift = d,
+                    kerfDecay = dec,
+                )
+            }
+        } else {
+            val block = KerfBlockSculptor.defaultBlock()
+            val tools = listOf(
+                KerfSculptTool.CARVE,
+                KerfSculptTool.PULL,
+                KerfSculptTool.PINCH,
+                KerfSculptTool.TWIST,
             )
+            repeat(4) {
+                val t = tools[Random.nextInt(tools.size)]
+                KerfBlockSculptor.apply(
+                    tool = t,
+                    u = 0.12f + Random.nextFloat() * 0.76f,
+                    v = -0.85f + Random.nextFloat() * 1.70f,
+                    deltaX = -1f + Random.nextFloat() * 2f,
+                    strength = 0.65f,
+                    block = block,
+                )
+            }
+            kerfBlockArray = block
+            dsp.kerfDsp.setBlock(block)
+            _uiState.update { it.copy(kerfBlock = block.toList()) }
         }
-        kerfBlockArray = block
-        dsp.kerfDsp.setBlock(block)
-        _uiState.update { it.copy(kerfBlock = block.toList()) }
         flashKerfLcd("rnd")
     }
 

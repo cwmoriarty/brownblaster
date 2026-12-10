@@ -67,18 +67,28 @@ class KerfSynthDspTest {
     }
 
     @Test
-    fun all45PatternsDecaySweepAndReorderedEightFxProduceBalancedFiniteAudio() {
+    fun all53PatternsAll16PlaitsEnginesDecaySweepAndReorderedEightFxProduceBalancedFiniteAudio() {
         val all = KerfPatternPreset.entries
-        assertEquals("Expected 45 total patterns", 45, all.size)
+        assertEquals("Expected 53 total patterns", 53, all.size)
         assertEquals("Expected 8 Bach fugues", 8, KerfPatternPreset.presetsIn(KerfPatternCategory.BACH).size)
-        assertEquals("Expected 5 IDM patterns", 5, KerfPatternPreset.presetsIn(KerfPatternCategory.IDM).size)
-        assertEquals("Expected 20 Game patterns", 20, KerfPatternPreset.presetsIn(KerfPatternCategory.GAMES).size)
-        assertEquals("Expected 12 TV patterns", 12, KerfPatternPreset.presetsIn(KerfPatternCategory.TV).size)
+        assertEquals("Expected 16 IDM·TEC patterns", 16, KerfPatternPreset.presetsIn(KerfPatternCategory.IDM).size)
+        assertEquals("Expected 20 VGM patterns", 20, KerfPatternPreset.presetsIn(KerfPatternCategory.GAMES).size)
+        assertEquals("Expected 9 TV patterns", 9, KerfPatternPreset.presetsIn(KerfPatternCategory.TV).size)
+        assertEquals("VGM", KerfPatternCategory.GAMES.label)
+        assertEquals("IDM·TEC", KerfPatternCategory.IDM.label)
+
+        val forbidden = listOf("Seinfeld", "Thrones", "Office")
+        for (preset in all) {
+            for (bad in forbidden) {
+                assertTrue("Forbidden pattern present: ${preset.displayName}", !preset.displayName.contains(bad, ignoreCase = true))
+            }
+        }
 
         val dsp = KerfDsp(BrownBandCurve.SAMPLE_RATE)
 
         for (preset in all) {
-            assertEquals("Expected 32 steps for ${preset.displayName}", 32, preset.melodySteps.size)
+            val len = preset.melodySteps.size
+            assertTrue("Expected 32 or 64 steps for ${preset.displayName}, got $len", len == 32 || len == 64)
             assertTrue("Expected non-empty pitchClasses for ${preset.displayName}", preset.pitchClasses.isNotEmpty())
 
             dsp.resetAudioState()
@@ -101,10 +111,48 @@ class KerfSynthDspTest {
             assertTrue("Expected bounded peak for ${preset.displayName}, got $peak", peak < 4.0)
         }
 
-        // Verify DECAY knob genuinely changes voice envelope tail length
-        fun measureTailEnergy(decay: Float): Double {
+        // Verify all 16 Mutable Instruments Plaits engines in Hair mode
+        assertEquals(16, KerfPlaitsEngine.entries.size)
+        dsp.setSequencerRunning(false)
+        dsp.setWaveFamily(KerfWaveFamily.HAIR)
+        dsp.setStrike(0.55f)
+        dsp.setBore(0.62f)
+        dsp.setDrift(0.48f)
+        dsp.setDecay(0.55f)
+
+        for (eng in KerfPlaitsEngine.entries) {
+            assertEquals(4, eng.knobLabels.size)
+            assertEquals("DECAY", eng.knobLabels[3])
+            val preview = eng.previewWaveform(0.5f, 0.6f, 0.4f)
+            assertEquals(128, preview.size)
+            val minP = preview.min()
+            val maxP = preview.max()
+            assertTrue("Preview waveform flat for ${eng.displayName}", maxP - minP > 0.05f)
+
+            dsp.resetAudioState()
+            dsp.setPlaitsEngine(eng)
+            dsp.enqueueMidiNoteOn(60, 0.95f, sustain = false)
+            var sumSq = 0.0
+            var peak = 0.0
+            val frames = 6_000
+            repeat(frames) {
+                dsp.renderFrame()
+                assertTrue("Plaits left finite (${eng.displayName})", dsp.lastLeft.isFinite())
+                assertTrue("Plaits right finite (${eng.displayName})", dsp.lastRight.isFinite())
+                sumSq += 0.5 * (dsp.lastLeft * dsp.lastLeft + dsp.lastRight * dsp.lastRight)
+                peak = maxOf(peak, abs(dsp.lastLeft), abs(dsp.lastRight))
+            }
+            val rms = sqrt(sumSq / frames)
+            assertTrue("Expected audible Plaits RMS for ${eng.displayName}, got $rms", rms > 0.002)
+            assertTrue("Expected bounded Plaits peak for ${eng.displayName}, got $peak", peak < 4.0)
+        }
+
+        // Verify DECAY knob genuinely changes voice envelope tail length (both Bend and Hair modes)
+        fun measureTailEnergy(family: KerfWaveFamily, decay: Float): Double {
             val d = KerfDsp(BrownBandCurve.SAMPLE_RATE)
             d.setSequencerRunning(false)
+            d.setWaveFamily(family)
+            d.setPlaitsEngine(KerfPlaitsEngine.VIRTUAL_ANALOG)
             d.setStrike(0.5f)
             d.setDecay(decay)
             d.enqueueMidiNoteOn(60, 0.9f, sustain = false)
@@ -117,16 +165,21 @@ class KerfSynthDspTest {
             }
             return energy
         }
-        val shortTail = measureTailEnergy(0.05f)
-        val longTail = measureTailEnergy(0.95f)
+        val shortTail = measureTailEnergy(KerfWaveFamily.BEND, 0.05f)
+        val longTail = measureTailEnergy(KerfWaveFamily.BEND, 0.95f)
         assertTrue("Long decay must sustain more energy than short decay (short=$shortTail, long=$longTail)", longTail > shortTail * 4.0)
+        val shortHairTail = measureTailEnergy(KerfWaveFamily.HAIR, 0.05f)
+        val longHairTail = measureTailEnergy(KerfWaveFamily.HAIR, 0.95f)
+        assertTrue("Hair long decay must sustain more energy than short decay", longHairTail > shortHairTail * 4.0)
 
-        // Verify MIDI CC map includes Decay (CC 72): 12 synth + 32 FX = 44 total
+        // Verify MIDI CC map includes Decay (CC 72) and Plaits Engine (CC 27): 13 synth + 32 FX = 45 total
         val synthTargets = KerfMidiTarget.entries.filter { !it.isFx }
         val fxTargets = KerfMidiTarget.entries.filter { it.isFx }
-        assertEquals(12, synthTargets.size)
+        assertEquals(13, synthTargets.size)
         assertEquals(32, fxTargets.size)
         assertEquals(72, KerfMidiTarget.DECAY.defaultCC)
+        assertEquals(27, KerfMidiTarget.PLAITS_ENGINE.defaultCC)
+        assertEquals(45, KerfMidiTarget.entries.map { it.defaultCC }.toSet().size)
 
         // All 8 FX enabled in forward and reversed order + polyphonic MIDI chord & pitch bend
         val allEnabled = KerfFXType.entries.map { fx ->

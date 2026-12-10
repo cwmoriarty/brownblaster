@@ -420,7 +420,7 @@ struct KerfBluetoothMIDISheet: View {
                 Button {
                     showFXTargets = false
                 } label: {
-                    Text("SYNTH (12)")
+                    Text("SYNTH (13)")
                         .font(BraunTypography.keycap(size: 10, weight: .bold))
                         .foregroundStyle(!showFXTargets ? BraunPalette.orange : BraunPalette.charcoal)
                         .frame(maxWidth: .infinity)

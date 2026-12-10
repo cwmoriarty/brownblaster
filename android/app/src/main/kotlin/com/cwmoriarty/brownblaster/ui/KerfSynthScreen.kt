@@ -76,6 +76,7 @@ import com.cwmoriarty.brownblaster.audio.KerfFXType
 import com.cwmoriarty.brownblaster.audio.KerfGesturePoint
 import com.cwmoriarty.brownblaster.audio.KerfPatternCategory
 import com.cwmoriarty.brownblaster.audio.KerfPatternPreset
+import com.cwmoriarty.brownblaster.audio.KerfPlaitsEngine
 import com.cwmoriarty.brownblaster.audio.KerfSculptTool
 import com.cwmoriarty.brownblaster.audio.KerfWaveFamily
 import com.cwmoriarty.brownblaster.audio.OutputRouteKind
@@ -108,6 +109,8 @@ data class KerfActions(
     val onCycleScale: () -> Unit = {},
     val onRandomizePatch: () -> Unit = {},
     val onSelectWaveFamily: (KerfWaveFamily) -> Unit = {},
+    val onSelectOrCycleHair: () -> Unit = {},
+    val onStepPlaitsEngine: (Int) -> Unit = {},
     val onToggleFX: (KerfFXType) -> Unit = {},
     val onSetFXParam: (KerfFXType, Int, Float) -> Unit = { _, _, _ -> },
     val onMoveFX: (Int, Int) -> Unit = { _, _ -> },
@@ -128,6 +131,7 @@ fun KerfSynthScreen(
     isWide: Boolean,
     scale: Float,
     onSetPowerVolume: (Float) -> Unit,
+    onTogglePower: () -> Unit = {},
     onCycleThemeMode: () -> Unit,
     onOpenFXOutputSheet: () -> Unit,
     onOpenMidiSheet: () -> Unit = {},
@@ -162,6 +166,7 @@ fun KerfSynthScreen(
                 },
                 onToggleSequencerView = { isSequencerView = !isSequencerView },
                 onSetPowerVolume = onSetPowerVolume,
+                onTogglePower = onTogglePower,
                 onCycleThemeMode = onCycleThemeMode,
                 onOpenFXOutputSheet = onOpenFXOutputSheet,
                 onOpenMidiSheet = onOpenMidiSheet,
@@ -187,6 +192,7 @@ fun KerfSynthScreen(
                 },
                 onToggleSequencerView = { isSequencerView = !isSequencerView },
                 onSetPowerVolume = onSetPowerVolume,
+                onTogglePower = onTogglePower,
                 onCycleThemeMode = onCycleThemeMode,
                 onOpenFXOutputSheet = onOpenFXOutputSheet,
                 onOpenMidiSheet = onOpenMidiSheet,
@@ -209,6 +215,7 @@ private fun KerfLandscapeLayout(
     onSelectCategory: (KerfPatternCategory) -> Unit,
     onToggleSequencerView: () -> Unit,
     onSetPowerVolume: (Float) -> Unit,
+    onTogglePower: () -> Unit,
     onCycleThemeMode: () -> Unit,
     onOpenFXOutputSheet: () -> Unit,
     onOpenMidiSheet: () -> Unit,
@@ -293,6 +300,7 @@ private fun KerfLandscapeLayout(
                 uiState = uiState,
                 routeState = routeState,
                 onSetPowerVolume = onSetPowerVolume,
+                onTogglePower = onTogglePower,
                 onOpenFXOutputSheet = onOpenFXOutputSheet,
                 actions = actions,
                 modifier = Modifier
@@ -316,6 +324,7 @@ private fun KerfPortraitLayout(
     onSelectCategory: (KerfPatternCategory) -> Unit,
     onToggleSequencerView: () -> Unit,
     onSetPowerVolume: (Float) -> Unit,
+    onTogglePower: () -> Unit,
     onCycleThemeMode: () -> Unit,
     onOpenFXOutputSheet: () -> Unit,
     onOpenMidiSheet: () -> Unit,
@@ -395,6 +404,7 @@ private fun KerfPortraitLayout(
                 showNumbers = true,
                 scale = scale,
                 onPowerVolumeChange = onSetPowerVolume,
+                onTogglePower = onTogglePower,
                 modifier = Modifier
                     .width(rightMidW.dp)
                     .fillMaxHeight(),
@@ -594,6 +604,8 @@ private fun KerfBlockViewport(
     val toolH = ((if (compact) 23f else 26f) * scale).dp
     val keyboardH = ((if (compact) 50f else 60f) * scale).dp
     val iconBtnW = ((if (compact) 25f else 28f) * scale).dp
+    val isHairMode = uiState.kerfWaveFamily == KerfWaveFamily.HAIR
+    val titleShape = RoundedCornerShape((5f * scale).dp)
 
     val activePitchClasses = remember(uiState.kerfSequencerRunning, uiState.kerfPattern, uiState.kerfScale) {
         if (uiState.kerfSequencerRunning) {
@@ -607,104 +619,224 @@ private fun KerfBlockViewport(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(((if (compact) 6f else 7f) * scale).dp),
     ) {
-        // 5 carving tools + gesture loop toggle + block reset icon
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(toolH),
-            horizontalArrangement = Arrangement.spacedBy((4.5f * scale).dp),
-        ) {
-            for (tool in KerfSculptTool.entries) {
-                val isSelected = uiState.kerfTool == tool
+        if (isHairMode) {
+            // Mutable Instruments Plaits engine navigator: < | [GRN/RED] ENGINE NAME | >
+            val plaits = uiState.kerfPlaitsEngine
+            val badgeColor = if (plaits.isRedBank) palette.orange else palette.plaitsGreen
+            val navW = (26f * scale).dp
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(toolH),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy((4.5f * scale).dp),
+            ) {
                 BraunKeycap(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        actions.onSelectTool(tool)
+                        actions.onStepPlaitsEngine(-1)
                     },
                     cornerRadius = (5f * scale).dp,
-                    isActive = isSelected,
                     modifier = Modifier
-                        .weight(1f)
+                        .width(navW)
                         .fillMaxHeight()
                         .semantics {
-                            contentDescription = "${tool.label} sculpting tool"
-                            stateDescription = if (isSelected) "Selected" else "Not selected"
+                            contentDescription = "Previous Plaits engine"
                             role = Role.Button
                         },
                 ) {
-                    Text(
-                        text = tool.label,
-                        style = TextStyle(
-                            fontSize = ((if (compact) 7.2f else 7.8f) * scale).sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.25.sp,
-                            color = if (isSelected) palette.orange else palette.charcoal.copy(alpha = 0.84f),
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Clip,
+                    BraunChevronGlyph(pointLeft = true, color = palette.charcoal, modifier = Modifier.size((9f * scale).dp))
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(titleShape)
+                        .background(palette.wellRecess.copy(alpha = 0.65f))
+                        .border(0.75.dp, palette.border.copy(alpha = 0.85f), titleShape)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            actions.onSelectOrCycleHair()
+                        }
+                        .padding(horizontal = (7f * scale).dp)
+                        .semantics {
+                            contentDescription = "Active Plaits engine ${plaits.displayName}"
+                            role = Role.Button
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy((5.5f * scale).dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape((3f * scale).dp))
+                                .background(badgeColor.copy(alpha = 0.14f))
+                                .padding(horizontal = (4.5f * scale).dp, vertical = (1.5f * scale).dp),
+                        ) {
+                            Text(
+                                text = plaits.bankLabel,
+                                style = TextStyle(
+                                    fontSize = ((if (compact) 6.4f else 6.8f) * scale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.4.sp,
+                                    color = badgeColor,
+                                ),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                        Text(
+                            text = plaits.displayName.uppercase(Locale.US),
+                            style = TextStyle(
+                                fontSize = ((if (compact) 7.5f else 8.2f) * scale).sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.35.sp,
+                                color = palette.charcoal,
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                BraunKeycap(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        actions.onStepPlaitsEngine(1)
+                    },
+                    cornerRadius = (5f * scale).dp,
+                    modifier = Modifier
+                        .width(navW)
+                        .fillMaxHeight()
+                        .semantics {
+                            contentDescription = "Next Plaits engine"
+                            role = Role.Button
+                        },
+                ) {
+                    BraunChevronGlyph(pointLeft = false, color = palette.charcoal, modifier = Modifier.size((9f * scale).dp))
+                }
+            }
+
+            // Live Mutable Plaits waveform LCD (drag X/Y to sweep Timbre & Morph live)
+            KerfPlaitsLcdCanvas(
+                plaitsEngine = plaits,
+                harmonics = uiState.kerfStrike,
+                timbre = uiState.kerfBore,
+                morph = uiState.kerfDrift,
+                scale = scale,
+                onDragXY = { x, y ->
+                    actions.onSetBore(x)
+                    actions.onSetDrift(y)
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            )
+        } else {
+            // 5 carving tools + gesture loop toggle + block reset icon
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(toolH),
+                horizontalArrangement = Arrangement.spacedBy((4.5f * scale).dp),
+            ) {
+                for (tool in KerfSculptTool.entries) {
+                    val isSelected = uiState.kerfTool == tool
+                    BraunKeycap(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            actions.onSelectTool(tool)
+                        },
+                        cornerRadius = (5f * scale).dp,
+                        isActive = isSelected,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .semantics {
+                                contentDescription = "${tool.label} sculpting tool"
+                                stateDescription = if (isSelected) "Selected" else "Not selected"
+                                role = Role.Button
+                            },
+                    ) {
+                        Text(
+                            text = tool.label,
+                            style = TextStyle(
+                                fontSize = ((if (compact) 7.2f else 7.8f) * scale).sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.25.sp,
+                                color = if (isSelected) palette.orange else palette.charcoal.copy(alpha = 0.84f),
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Clip,
+                        )
+                    }
+                }
+
+                BraunKeycap(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        actions.onToggleGestureLoop()
+                    },
+                    cornerRadius = (5f * scale).dp,
+                    isActive = uiState.kerfGestureLoopEnabled,
+                    modifier = Modifier
+                        .width(iconBtnW)
+                        .fillMaxHeight()
+                        .semantics {
+                            contentDescription = "Loop carving motion"
+                            stateDescription = if (uiState.kerfGestureLoopEnabled) "On" else "Off"
+                            role = Role.Button
+                        },
+                ) {
+                    BraunLoopGlyph(
+                        color = if (uiState.kerfGestureLoopEnabled) palette.orange else palette.charcoal.copy(alpha = 0.78f),
+                        modifier = Modifier.size(((if (compact) 11f else 12f) * scale).dp),
+                    )
+                }
+
+                BraunKeycap(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        actions.onResetBlock()
+                    },
+                    cornerRadius = (5f * scale).dp,
+                    modifier = Modifier
+                        .width(iconBtnW)
+                        .fillMaxHeight()
+                        .semantics {
+                            contentDescription = "Reset carved block"
+                            role = Role.Button
+                        },
+                ) {
+                    BraunResetGlyph(
+                        color = palette.charcoal.copy(alpha = 0.80f),
+                        modifier = Modifier.size(((if (compact) 10.5f else 11.5f) * scale).dp),
                     )
                 }
             }
 
-            BraunKeycap(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    actions.onToggleGestureLoop()
-                },
-                cornerRadius = (5f * scale).dp,
-                isActive = uiState.kerfGestureLoopEnabled,
+            // Full-width sculpted acoustic block
+            KerfCarvingBlockCanvas(
+                block = uiState.kerfBlock,
+                activeTool = uiState.kerfTool,
+                gestureTrail = uiState.kerfGestureTrail,
+                cursor = uiState.kerfGestureCursor,
+                isLooping = uiState.kerfGestureLoopEnabled,
+                scale = scale,
+                onBeginStroke = actions.onBeginSculptStroke,
+                onSculpt = actions.onSculptBlock,
+                onEndStroke = actions.onEndSculptStroke,
                 modifier = Modifier
-                    .width(iconBtnW)
-                    .fillMaxHeight()
-                    .semantics {
-                        contentDescription = "Loop carving motion"
-                        stateDescription = if (uiState.kerfGestureLoopEnabled) "On" else "Off"
-                        role = Role.Button
-                    },
-            ) {
-                BraunLoopGlyph(
-                    color = if (uiState.kerfGestureLoopEnabled) palette.orange else palette.charcoal.copy(alpha = 0.78f),
-                    modifier = Modifier.size(((if (compact) 11f else 12f) * scale).dp),
-                )
-            }
-
-            BraunKeycap(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    actions.onResetBlock()
-                },
-                cornerRadius = (5f * scale).dp,
-                modifier = Modifier
-                    .width(iconBtnW)
-                    .fillMaxHeight()
-                    .semantics {
-                        contentDescription = "Reset carved block"
-                        role = Role.Button
-                    },
-            ) {
-                BraunResetGlyph(
-                    color = palette.charcoal.copy(alpha = 0.80f),
-                    modifier = Modifier.size(((if (compact) 10.5f else 11.5f) * scale).dp),
-                )
-            }
+                    .weight(1f)
+                    .fillMaxWidth(),
+            )
         }
-
-        // Full-width sculpted acoustic block
-        KerfCarvingBlockCanvas(
-            block = uiState.kerfBlock,
-            activeTool = uiState.kerfTool,
-            gestureTrail = uiState.kerfGestureTrail,
-            cursor = uiState.kerfGestureCursor,
-            isLooping = uiState.kerfGestureLoopEnabled,
-            scale = scale,
-            onBeginStroke = actions.onBeginSculptStroke,
-            onSculpt = actions.onSculptBlock,
-            onEndStroke = actions.onEndSculptStroke,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-        )
 
         // Strictly in-sequence / in-scale Braun keyboard with raised dark accidentals above
         KerfInScaleKeyboard(
@@ -932,7 +1064,7 @@ private fun KerfSequencerViewport(
     }
 }
 
-// MARK: - 4 Synth Rotary Dials (STRIKE · BORE · DRIFT · DECAY)
+// MARK: - 4 Synth Rotary Dials (Dynamic for Hair Plaits vs STRIKE · BORE · DRIFT · DECAY)
 
 @Composable
 private fun KerfDialsPanel(
@@ -942,6 +1074,12 @@ private fun KerfDialsPanel(
     actions: KerfActions,
     modifier: Modifier = Modifier,
 ) {
+    val labels = if (uiState.kerfWaveFamily == KerfWaveFamily.HAIR) {
+        uiState.kerfPlaitsEngine.knobLabels
+    } else {
+        listOf("STRIKE", "BORE", "DRIFT", "DECAY")
+    }
+
     BraunPanel(
         cornerRadius = (11f * scale).dp,
         modifier = modifier,
@@ -953,28 +1091,28 @@ private fun KerfDialsPanel(
             horizontalArrangement = Arrangement.spacedBy(((if (compact) 3f else 4f) * scale).dp),
         ) {
             KerfKnobTile(
-                title = "STRIKE",
+                title = labels[0],
                 value = uiState.kerfStrike,
                 onValueChange = actions.onSetStrike,
                 scale = scale,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
             KerfKnobTile(
-                title = "BORE",
+                title = labels[1],
                 value = uiState.kerfBore,
                 onValueChange = actions.onSetBore,
                 scale = scale,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
             KerfKnobTile(
-                title = "DRIFT",
+                title = labels[2],
                 value = uiState.kerfDrift,
                 onValueChange = actions.onSetDrift,
                 scale = scale,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
             KerfKnobTile(
-                title = "DECAY",
+                title = labels[3],
                 value = uiState.kerfDecay,
                 onValueChange = actions.onSetDecay,
                 scale = scale,
@@ -1017,6 +1155,7 @@ private fun KerfVolumePanel(
     showNumbers: Boolean,
     scale: Float,
     onPowerVolumeChange: (Float) -> Unit,
+    onTogglePower: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalBraunColors.current
@@ -1039,6 +1178,7 @@ private fun KerfVolumePanel(
                     label = "Power and Volume",
                     isPowerSwitch = true,
                     isPoweredOn = isPoweredOn,
+                    onPowerToggle = onTogglePower,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -1298,6 +1438,7 @@ private fun KerfLandscapeBottomRow(
     uiState: BrownBlasterUiState,
     routeState: AudioRouteState,
     onSetPowerVolume: (Float) -> Unit,
+    onTogglePower: () -> Unit,
     onOpenFXOutputSheet: () -> Unit,
     actions: KerfActions,
     modifier: Modifier = Modifier,
@@ -1317,6 +1458,7 @@ private fun KerfLandscapeBottomRow(
             showNumbers = false,
             scale = scale,
             onPowerVolumeChange = onSetPowerVolume,
+            onTogglePower = onTogglePower,
             modifier = Modifier
                 .width(volW.dp)
                 .fillMaxHeight(),
@@ -1349,45 +1491,40 @@ private fun KerfWaveOutputPanel(
         cornerRadius = (11f * scale).dp,
         modifier = modifier,
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
-                    start = ((if (isPortrait) 12f else 7f) * scale).dp,
-                    end = ((if (isPortrait) 12f else 7f) * scale).dp,
-                    top = (7f * scale).dp,
-                    bottom = (6f * scale).dp,
+                    horizontal = ((if (isPortrait) 10f else 6f) * scale).dp,
+                    vertical = (7f * scale).dp,
                 ),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy((4.5f * scale).dp),
+            horizontalArrangement = Arrangement.spacedBy(((if (isPortrait) 7f else 4f) * scale).dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(((if (isPortrait) 9f else 5f) * scale).dp),
-            ) {
-                for (family in KerfWaveFamily.entries) {
-                    KerfWaveColumn(
-                        family = family,
-                        isActive = uiState.kerfWaveFamily == family,
-                        isPortrait = isPortrait,
-                        scale = scale,
-                        onSelect = { actions.onSelectWaveFamily(family) },
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                    )
-                }
-                KerfOutputShortcutColumn(
-                    activeFXCount = uiState.activeKerfFXCount,
-                    routeState = routeState,
+            for (family in KerfWaveFamily.entries) {
+                KerfWaveColumn(
+                    family = family,
+                    isActive = uiState.kerfWaveFamily == family,
+                    activePlaitsName = uiState.kerfPlaitsEngine.displayName,
                     isPortrait = isPortrait,
                     scale = scale,
-                    onOpenFXOutputSheet = onOpenFXOutputSheet,
+                    onSelect = {
+                        if (family == KerfWaveFamily.HAIR) {
+                            actions.onSelectOrCycleHair()
+                        } else {
+                            actions.onSelectWaveFamily(family)
+                        }
+                    },
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
             }
-
-            KerfModuleLabel("WAVE · OUTPUT", scale = scale, modifier = Modifier.height((11f * scale).dp))
+            KerfOutputShortcutColumn(
+                activeFXCount = uiState.activeKerfFXCount,
+                routeState = routeState,
+                isPortrait = isPortrait,
+                scale = scale,
+                onOpenFXOutputSheet = onOpenFXOutputSheet,
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+            )
         }
     }
 }
@@ -1396,6 +1533,7 @@ private fun KerfWaveOutputPanel(
 private fun KerfWaveColumn(
     family: KerfWaveFamily,
     isActive: Boolean,
+    activePlaitsName: String,
     isPortrait: Boolean,
     scale: Float,
     onSelect: () -> Unit,
@@ -1410,7 +1548,7 @@ private fun KerfWaveColumn(
         animationSpec = tween(durationMillis = 80),
         label = "waveScale",
     )
-    val keyH = ((if (isPortrait) 32f else 25f) * scale).dp
+    val keyH = ((if (isPortrait) 34f else 26f) * scale).dp
 
     Column(
         modifier = modifier
@@ -1424,8 +1562,12 @@ private fun KerfWaveColumn(
                 },
             )
             .semantics {
-                contentDescription = "${family.label} wave family"
-                stateDescription = if (isActive) "Active" else "Inactive"
+                contentDescription = if (family == KerfWaveFamily.HAIR) "Hair Plaits synth" else "${family.label} wave family"
+                stateDescription = if (isActive) {
+                    if (family == KerfWaveFamily.HAIR) activePlaitsName else "Active"
+                } else {
+                    "Inactive"
+                }
                 role = Role.Button
             },
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1461,14 +1603,14 @@ private fun KerfWaveColumn(
             BraunWaveFamilyGlyph(
                 family = family,
                 color = if (isActive) palette.orange else palette.charcoal.copy(alpha = 0.84f),
-                modifier = Modifier.size(((if (isPortrait) 14f else 12f) * scale).dp),
+                modifier = Modifier.size(((if (isPortrait) 14f else 11.5f) * scale).dp),
             )
         }
 
         Text(
             text = family.label,
             style = TextStyle(
-                fontSize = (7.6f * scale).sp,
+                fontSize = (7.5f * scale).sp,
                 fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
                 color = if (isActive) palette.charcoal else palette.mutedLabel,
                 textAlign = TextAlign.Center,
@@ -1499,7 +1641,7 @@ private fun KerfOutputShortcutColumn(
         label = "outScale",
     )
     val isFXOrExternal = activeFXCount > 0 || routeState.activeRoute != OutputRouteKind.PHONE
-    val keyH = ((if (isPortrait) 32f else 25f) * scale).dp
+    val keyH = ((if (isPortrait) 34f else 26f) * scale).dp
 
     Column(
         modifier = modifier
@@ -2124,16 +2266,17 @@ private fun KerfMelodyRollView(
             val count = max(1, steps.size)
             val colW = plotW / count.toFloat()
 
+            val gridStride = if (count >= 64) 8 else 4
             var col = 0
             while (col <= count) {
                 val x = padX + col * colW
                 drawLine(
-                    color = ink.copy(alpha = if (col % 8 == 0) 0.20f else 0.09f),
+                    color = ink.copy(alpha = if (col % (gridStride * 2) == 0) 0.20f else 0.09f),
                     start = Offset(x, padY),
                     end = Offset(x, size.height - padY),
                     strokeWidth = (0.7f * scale).dp.toPx(),
                 )
-                col += 4
+                col += gridStride
             }
 
             if (activeStep in 0 until count) {
@@ -2141,7 +2284,7 @@ private fun KerfMelodyRollView(
                 drawRect(
                     color = palette.orange.copy(alpha = if (palette.isDark) 0.18f else 0.14f),
                     topLeft = Offset(px, padY),
-                    size = Size(colW, plotH),
+                    size = Size(max((2.0f * scale).dp.toPx(), colW), plotH),
                 )
             }
 
@@ -2154,8 +2297,8 @@ private fun KerfMelodyRollView(
             for (idx in steps.indices) {
                 val st = steps[idx]
                 val isLit = idx == activeStep
-                val x = padX + idx * colW + colW * 0.12f
-                val w = max((2.2f * scale).dp.toPx(), colW * 0.76f)
+                val x = padX + idx * colW + colW * 0.10f
+                val w = max((1.8f * scale).dp.toPx(), colW * 0.78f)
 
                 val bass = st.bassNote
                 if (bass != null) {
@@ -2183,6 +2326,210 @@ private fun KerfMelodyRollView(
                     )
                 }
             }
+        }
+    }
+}
+
+// MARK: - Recessed Braun LCD Plaits Waveform Display (Hair Mode)
+
+@Composable
+private fun KerfPlaitsLcdCanvas(
+    plaitsEngine: KerfPlaitsEngine,
+    harmonics: Float,
+    timbre: Float,
+    morph: Float,
+    scale: Float,
+    onDragXY: (Float, Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalBraunColors.current
+    val haptic = LocalHapticFeedback.current
+    val currentOnDragXY by rememberUpdatedState(onDragXY)
+    val radius = (7f * scale).dp
+    val shape = RoundedCornerShape(radius)
+    val samples = remember(plaitsEngine, harmonics, timbre, morph) {
+        plaitsEngine.previewWaveform(harmonics, timbre, morph)
+    }
+
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(palette.lcdTop, palette.lcdMid, palette.lcdBottom),
+                ),
+            )
+            .braunInnerShadow(
+                color = palette.innerShadow,
+                blurRadius = (4.5f * scale).dp,
+                offsetX = (1.2f * scale).dp,
+                offsetY = (2.8f * scale).dp,
+                cornerRadius = radius,
+            )
+            .braunInnerShadow(
+                color = Color.Black.copy(alpha = if (palette.isDark) 0.55f else 0.14f),
+                blurRadius = (1.4f * scale).dp,
+                offsetX = 0.dp,
+                offsetY = (0.9f * scale).dp,
+                cornerRadius = radius,
+            )
+            .border(
+                width = 1.15.dp,
+                brush = Brush.linearGradient(
+                    listOf(palette.lcdBorder, palette.lcdBorder.copy(alpha = 0.72f), palette.wellRimLight),
+                ),
+                shape = shape,
+            )
+            .pointerInput(scale) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val padX = (8f * scale).dp.toPx()
+                    val padY = (10f * scale).dp.toPx()
+                    val plotW = max(1f, size.width - padX * 2f)
+                    val plotH = max(1f, size.height - padY * 2f)
+                    var lastBucket = -1
+
+                    fun applyPos(pos: Offset) {
+                        val x = ((pos.x - padX) / plotW).coerceIn(0f, 1f)
+                        val y = (1f - (pos.y - padY) / plotH).coerceIn(0f, 1f)
+                        val bucket = (x * 10f).toInt() * 16 + (y * 10f).toInt()
+                        if (bucket != lastBucket) {
+                            lastBucket = bucket
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        currentOnDragXY(x, y)
+                    }
+
+                    applyPos(down.position)
+                    down.consume()
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        applyPos(change.position)
+                        change.consume()
+                    }
+                }
+            }
+            .semantics {
+                contentDescription = "Plaits waveform display"
+                stateDescription = plaitsEngine.displayName
+            },
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val ink = palette.lcdSegmentOn
+            val padX = (8f * scale).dp.toPx()
+            val padY = (10f * scale).dp.toPx()
+            val plotW = max(1f, size.width - padX * 2f)
+            val plotH = max(1f, size.height - padY * 2f)
+            val midY = padY + plotH * 0.5f
+
+            val dashH = PathEffect.dashPathEffect(floatArrayOf((3f * scale).dp.toPx(), (3f * scale).dp.toPx()))
+            for (idx in 0 until 5) {
+                val y = padY + (idx / 4f) * plotH
+                val isZero = idx == 2
+                drawLine(
+                    color = ink.copy(alpha = if (isZero) 0.24f else 0.10f),
+                    start = Offset(padX, y),
+                    end = Offset(size.width - padX, y),
+                    strokeWidth = ((if (isZero) 0.9f else 0.65f) * scale).dp.toPx(),
+                    pathEffect = if (isZero) null else dashH,
+                )
+            }
+            val dashV = PathEffect.dashPathEffect(floatArrayOf((2f * scale).dp.toPx(), (3f * scale).dp.toPx()))
+            for (col in 1 until 8) {
+                val x = padX + (col / 8f) * plotW
+                drawLine(
+                    color = ink.copy(alpha = 0.09f),
+                    start = Offset(x, padY),
+                    end = Offset(x, size.height - padY),
+                    strokeWidth = (0.6f * scale).dp.toPx(),
+                    pathEffect = dashV,
+                )
+            }
+
+            if (samples.size < 2) return@Canvas
+            val denom = (samples.size - 1).toFloat()
+            val pts = List(samples.size) { i ->
+                val u = i / denom
+                val x = padX + u * plotW
+                val v = samples[i].coerceIn(-1f, 1f)
+                Offset(x, midY - v * (plotH * 0.44f))
+            }
+
+            for (layer in 3 downTo 1) {
+                val frac = layer / 4f
+                val yShift = frac * (9f * scale).dp.toPx()
+                val compress = 1f - frac * 0.26f
+                val echo = Path().apply {
+                    pts.forEachIndexed { idx, pt ->
+                        val y = midY + (pt.y - midY) * compress + yShift
+                        if (idx == 0) moveTo(pt.x, y) else lineTo(pt.x, y)
+                    }
+                }
+                drawPath(
+                    path = echo,
+                    color = ink.copy(alpha = (1f - frac) * 0.22f),
+                    style = Stroke(width = (0.95f * scale).dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+            }
+
+            val wavePath = Path().apply {
+                moveTo(pts[0].x, pts[0].y)
+                for (i in 1 until pts.size) lineTo(pts[i].x, pts[i].y)
+            }
+            val fillPath = Path().apply {
+                addPath(wavePath)
+                lineTo(padX + plotW, size.height - padY)
+                lineTo(padX, size.height - padY)
+                close()
+            }
+            val fillColors = if (palette.isDark) {
+                listOf(Color(0x4DB8E0BE), Color(0x1F8EC498), Color(0x086AA375))
+            } else {
+                listOf(Color(0x421C201B), Color(0x1A1C201B), Color(0x051C201B))
+            }
+            drawPath(
+                path = fillPath,
+                brush = Brush.verticalGradient(colors = fillColors, startY = padY, endY = size.height - padY),
+            )
+            if (palette.isDark) {
+                drawPath(
+                    path = wavePath,
+                    color = Color(0x4D95E09D),
+                    style = Stroke(width = (4.0f * scale).dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+            }
+            drawPath(
+                path = wavePath,
+                color = if (palette.isDark) Color(0xF2DCF0DC) else Color(0xE01C201B),
+                style = Stroke(width = (1.9f * scale).dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+
+            // Interactive Braun XY reticle mapped to Timbre (X) and Morph (Y)
+            val cx = padX + timbre.coerceIn(0f, 1f) * plotW
+            val cy = padY + (1f - morph.coerceIn(0f, 1f)) * plotH
+            drawLine(
+                color = palette.orange.copy(alpha = 0.28f),
+                start = Offset(cx, padY),
+                end = Offset(cx, size.height - padY),
+                strokeWidth = (0.85f * scale).dp.toPx(),
+            )
+            drawLine(
+                color = palette.orange.copy(alpha = 0.28f),
+                start = Offset(padX, cy),
+                end = Offset(size.width - padX, cy),
+                strokeWidth = (0.85f * scale).dp.toPx(),
+            )
+            val r = (6.0f * scale).dp.toPx()
+            drawCircle(color = palette.orange.copy(alpha = 0.22f), radius = r, center = Offset(cx, cy))
+            drawCircle(
+                color = palette.orange,
+                radius = r,
+                center = Offset(cx, cy),
+                style = Stroke(width = (1.5f * scale).dp.toPx()),
+            )
         }
     }
 }

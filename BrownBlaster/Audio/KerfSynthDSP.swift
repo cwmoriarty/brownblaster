@@ -7,6 +7,7 @@ nonisolated enum KerfWaveFamily: Int, CaseIterable, Identifiable, Sendable {
     case mask = 0
     case bend = 1
     case eightBit = 2
+    case hair = 3
 
     var id: Int { rawValue }
 
@@ -15,6 +16,7 @@ nonisolated enum KerfWaveFamily: Int, CaseIterable, Identifiable, Sendable {
         case .mask: return "Mask"
         case .bend: return "Bend"
         case .eightBit: return "8-bit"
+        case .hair: return "Hair"
         }
     }
 
@@ -23,6 +25,7 @@ nonisolated enum KerfWaveFamily: Int, CaseIterable, Identifiable, Sendable {
         case .mask: return "nAS"
         case .bend: return "bEnd"
         case .eightBit: return "8bIt"
+        case .hair: return "HAir"
         }
     }
 }
@@ -327,11 +330,24 @@ nonisolated private struct KerfVoice {
     var heldByMidi: Bool = false
     var phaseA: Double = 0
     var phaseB: Double = 0
+    var phaseC: Double = 0
+    var phaseD: Double = 0
+    var phaseE: Double = 0
+    var phaseF: Double = 0
     var freqHz: Double = 146.83
     var env: Double = 0
     var envStage: Int = 0 // 0=idle, 1=attack, 2=decay/sustain
     var velocity: Double = 1.0
     var exciterEnv: Double = 0
+    var pitchEnv: Double = 0
+    var auxA: Double = 0
+    var auxB: Double = 0
+    var svfLp: Double = 0
+    var svfBp: Double = 0
+    var svfLp2: Double = 0
+    var svfBp2: Double = 0
+    var sampleHold: Double = 0
+    var sampleHoldPhase: Double = 0
     var morphBoost: Double = 0
     var cutPhase: Double = 0
     var cutActive: Bool = false
@@ -355,6 +371,20 @@ nonisolated private struct KerfVoice {
         self.velocity = velocity
         self.envStage = 1
         self.exciterEnv = 1.0
+        self.pitchEnv = 1.0
+        self.auxA = 0
+        self.auxB = 0
+        self.svfLp = 0
+        self.svfBp = 0
+        self.svfLp2 = 0
+        self.svfBp2 = 0
+        self.sampleHoldPhase = 0
+        self.phaseA = 0
+        self.phaseB = 0
+        self.phaseC = 0
+        self.phaseD = 0
+        self.phaseE = 0
+        self.phaseF = 0
         self.morphBoost = morphBoost
         self.cutActive = cutActive
         self.cutPhase = 0
@@ -369,6 +399,15 @@ nonisolated private struct KerfVoice {
         env = 0
         envStage = 0
         exciterEnv = 0
+        pitchEnv = 0
+        auxA = 0
+        auxB = 0
+        svfLp = 0
+        svfBp = 0
+        svfLp2 = 0
+        svfBp2 = 0
+        sampleHold = 0
+        sampleHoldPhase = 0
     }
 }
 
@@ -389,6 +428,7 @@ nonisolated final class KerfDSP: @unchecked Sendable {
     // Lock-free parameters written from MainActor, read on audio render thread
     private let blockBits: UnsafeMutablePointer<Atomic<UInt32>>
     private let waveFamilyRaw = Atomic<Int>(KerfWaveFamily.bend.rawValue)
+    private let plaitsEngineRaw = Atomic<Int>(KerfPlaitsEngine.virtualAnalog.rawValue)
     private let scaleRaw = Atomic<Int>(KerfScale.minorPent.rawValue)
     private let patternRaw = Atomic<Int>(KerfPatternPreset.bachCMinorFugue.rawValue)
     private let strikeBits = Atomic<UInt32>(Float(0.48).bitPattern)
@@ -505,6 +545,10 @@ nonisolated final class KerfDSP: @unchecked Sendable {
 
     func setWaveFamily(_ family: KerfWaveFamily) {
         waveFamilyRaw.store(family.rawValue, ordering: .relaxed)
+    }
+
+    func setPlaitsEngine(_ engine: KerfPlaitsEngine) {
+        plaitsEngineRaw.store(engine.rawValue, ordering: .relaxed)
     }
 
     func setScale(_ scale: KerfScale) {
@@ -655,6 +699,341 @@ nonisolated final class KerfDSP: @unchecked Sendable {
             let mangled = (q ^ invertMask) & bitClear
             let out = (Double(mangled) / 127.5) - 1.0
             return out * 0.72 + curveVal * 0.28
+
+        case .hair:
+            return 0.0
+        }
+    }
+
+    /// Evaluates one audio sample for a single voice using one of the 16 open-source Mutable Instruments Plaits engines.
+    /// Knobs map cleanly to `(harmonics, timbre, morph)` with independent note envelope (`DECAY`).
+    @inline(__always)
+    private func evalPlaitsVoice(
+        _ v: inout KerfVoice,
+        engine: KerfPlaitsEngine,
+        freq: Double,
+        h: Double,
+        t: Double,
+        m: Double
+    ) -> Double {
+        let twoPi = 2.0 * Double.pi
+        let sr = sampleRate
+        let invSR = 1.0 / sr
+        let f = min(max(freq, 24.0), sr * 0.42)
+        let dt = f * invSR
+
+        @inline(__always) func advance(_ p: inout Double, _ inc: Double) -> Bool {
+            p += inc
+            if p >= 1.0 {
+                p -= floor(p)
+                return true
+            }
+            return false
+        }
+
+        switch engine {
+        case .virtualAnalog:
+            // 01: Detuned Virtual Analog pair (DETUNE, PW, SYNC)
+            let wrappedA = advance(&v.phaseA, dt)
+            let detuneRatio = pow(2.0, (h - 0.5) * 0.14 + (m * 1.5))
+            _ = advance(&v.phaseB, min(0.45, dt * detuneRatio))
+            if wrappedA && m > 0.18 {
+                v.phaseB = v.phaseA * detuneRatio * (1.0 - m * 0.85)
+                if v.phaseB >= 1.0 { v.phaseB -= floor(v.phaseB) }
+            }
+            let pw = 0.08 + t * 0.84
+            let pulse = v.phaseA < pw ? 0.65 : -0.65
+            let saw = (2.0 * v.phaseB - 1.0) * 0.65
+            return tanh((pulse * 0.55 + saw * 0.55) * 1.15)
+
+        case .waveshaping:
+            // 02: Waveshaper & Buchla wavefolder (SHAPE, FOLD, ASYM)
+            _ = advance(&v.phaseA, dt)
+            let p = v.phaseA
+            let knee = 0.08 + h * 0.84
+            let core = p < knee ? (2.0 * (p / knee) - 1.0) : (1.0 - 2.0 * ((p - knee) / (1.0 - knee)))
+            let asym = (m - 0.5) * 0.65
+            let drive = 1.0 + t * 5.2
+            let folded = sin((core + asym) * drive * Double.pi * 0.5)
+            return tanh(folded * 0.92 + core * 0.18)
+
+        case .twoOpFM:
+            // 03: 2-Operator FM (RATIO, INDEX, FDBK)
+            let ratios: [Double] = [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 7.0]
+            let rIdx = min(ratios.count - 1, Int(h * Double(ratios.count)))
+            let ratio = ratios[rIdx]
+            _ = advance(&v.phaseA, dt)
+            _ = advance(&v.phaseB, min(0.46, dt * ratio))
+            let mod = sin(v.phaseB * twoPi + v.auxA * (m * 2.2))
+            v.auxA = mod
+            let index = (t * 4.8) * (0.35 + 0.65 * v.env)
+            return sin(v.phaseA * twoPi + mod * index) * 0.88
+
+        case .grainFormant:
+            // 04: Grain Formant / VOSIM (F-RAT, FORMNT, WIDTH)
+            let reset = advance(&v.phaseA, dt)
+            let f1Mult = 1.5 + t * 9.5
+            let f2Mult = f1Mult * (1.0 + h * 1.8)
+            if reset {
+                v.phaseB = 0
+                v.phaseC = 0
+            }
+            _ = advance(&v.phaseB, min(0.46, dt * f1Mult))
+            _ = advance(&v.phaseC, min(0.46, dt * f2Mult))
+            let win = 0.5 * (1.0 - cos(v.phaseA * twoPi))
+            let sharpWin = pow(max(0.0, win), 0.45 + m * 2.8)
+            let g1 = sin(v.phaseB * twoPi)
+            let g2 = sin(v.phaseC * twoPi)
+            return (g1 * 0.65 + g2 * 0.35) * sharpWin * 0.96
+
+        case .harmonicAdditive:
+            // 05: 8-Partial Additive (BUMP, PEAK, SHAPE)
+            _ = advance(&v.phaseA, dt)
+            let baseAngle = v.phaseA * twoPi
+            let center = 1.0 + h * 6.5
+            let slope = 0.25 + t * 1.15
+            var sum = 0.0
+            for k in 1...8 {
+                let kf = Double(k)
+                guard f * kf < sr * 0.44 else { break }
+                let dist = abs(kf - center)
+                let evenWeight = (k & 1 == 0) ? (0.2 + m * 0.9) : (1.0 - m * 0.25)
+                let amp = exp(-dist * slope) * evenWeight / sqrt(kf)
+                sum += sin(baseAngle * kf) * amp
+            }
+            return tanh(sum * 0.72)
+
+        case .wavetable:
+            // 06: Procedural 2D Wavetable (BANK, ROW, COL)
+            _ = advance(&v.phaseA, dt)
+            let a = v.phaseA * twoPi
+            let bank0 = sin(a) * 0.65 + sin(a * 2.0) * 0.35 * (1.0 - m) + sin(a * 3.0) * 0.35 * m
+            let bank1 = sin(a + sin(a * 2.0) * (0.5 + t * 2.2))
+            let bank2 = tanh((2.0 * v.phaseA - 1.0) * (1.4 + t * 2.4)) * 0.7 + sin(a * (3.0 + floor(m * 4.0))) * 0.3
+            let bank3 = sin(a) * cos(a * (2.0 + t * 5.0)) * (0.7 + m * 0.5)
+            let bPos = h * 3.0
+            let sig: Double
+            if bPos < 1.0 {
+                sig = bank0 * (1.0 - bPos) + bank1 * bPos
+            } else if bPos < 2.0 {
+                let u = bPos - 1.0
+                sig = bank1 * (1.0 - u) + bank2 * u
+            } else {
+                let u = bPos - 2.0
+                sig = bank2 * (1.0 - u) + bank3 * u
+            }
+            return tanh(sig * (0.85 + m * 0.35))
+
+        case .chord:
+            // 07: 4-Voice Polyphonic Chord (CHORD, INVERT, SHAPE)
+            let chordTable: [(Double, Double, Double)] = [
+                (0, 7, 12),   // Power / Oct
+                (0, 5, 7),    // Sus4
+                (0, 3, 7),    // Minor
+                (0, 3, 10),   // Min7
+                (0, 4, 7),    // Major
+                (0, 4, 11),   // Maj7
+                (0, 3, 6),    // Dim
+                (0, 4, 8),    // Aug
+            ]
+            let cIdx = min(chordTable.count - 1, Int(h * Double(chordTable.count)))
+            let tri = chordTable[cIdx]
+            let inv = Int(t * 3.99)
+            let n0 = tri.0 + (inv >= 1 ? 12.0 : 0.0)
+            let n1 = tri.1 + (inv >= 2 ? 12.0 : 0.0)
+            let n2 = tri.2 + (inv >= 3 ? 12.0 : 0.0)
+            let n3 = tri.0 + 12.0
+            _ = advance(&v.phaseA, min(0.45, dt * pow(2.0, n0 / 12.0)))
+            _ = advance(&v.phaseB, min(0.45, dt * pow(2.0, n1 / 12.0)))
+            _ = advance(&v.phaseC, min(0.45, dt * pow(2.0, n2 / 12.0)))
+            _ = advance(&v.phaseD, min(0.45, dt * pow(2.0, n3 / 12.0)))
+            @inline(__always) func morphWave(_ p: Double) -> Double {
+                let sine = sin(p * twoPi)
+                let saw = 2.0 * p - 1.0
+                let sq = p < 0.5 ? 0.85 : -0.85
+                if m < 0.5 {
+                    let u = m * 2.0
+                    return sine * (1.0 - u) + saw * u
+                } else {
+                    let u = (m - 0.5) * 2.0
+                    return saw * (1.0 - u) + sq * u
+                }
+            }
+            return (morphWave(v.phaseA) + morphWave(v.phaseB) + morphWave(v.phaseC) + morphWave(v.phaseD) * 0.7) * 0.28
+
+        case .speech:
+            // 08: Dual-Formant Speech Synthesizer (VOICE, VOWEL, FORMNT)
+            _ = advance(&v.phaseA, dt)
+            // Glottal buzz exciter (rich saw + soft pulse)
+            let glottal = (2.0 * v.phaseA - 1.0) * (0.65 + h * 0.35) + (v.phaseA < 0.22 ? 0.45 : -0.15)
+            // 5 vowels (A, E, I, O, U) formant pairs in Hz
+            let f1Tab: [Double] = [730, 530, 270, 570, 300]
+            let f2Tab: [Double] = [1090, 1840, 2290, 840, 870]
+            let vPos = t * 4.0
+            let i0 = min(3, Int(vPos))
+            let frac = vPos - Double(i0)
+            let shift = pow(2.0, (m - 0.5) * 1.1)
+            let f1 = min(sr * 0.34, max(160.0, (f1Tab[i0] * (1.0 - frac) + f1Tab[i0 + 1] * frac) * shift))
+            let f2 = min(sr * 0.38, max(320.0, (f2Tab[i0] * (1.0 - frac) + f2Tab[i0 + 1] * frac) * shift))
+            let g1 = min(0.70, 2.0 * sin(Double.pi * f1 * invSR))
+            let g2 = min(0.70, 2.0 * sin(Double.pi * f2 * invSR))
+            let damp = 0.22 + (1.0 - h) * 0.16
+            let hp1 = glottal - v.svfLp - damp * v.svfBp
+            v.svfBp += g1 * hp1
+            v.svfLp += g1 * v.svfBp
+            let hp2 = glottal - v.svfLp2 - damp * v.svfBp2
+            v.svfBp2 += g2 * hp2
+            v.svfLp2 += g2 * v.svfBp2
+            return tanh((v.svfBp * 0.72 + v.svfBp2 * 0.52) * 0.95)
+
+        case .swarm:
+            // 09: 5-Oscillator Swarm Saw (SPREAD, DENSE, GAIN)
+            let sp = 0.004 + h * 0.045
+            _ = advance(&v.phaseA, dt)
+            _ = advance(&v.phaseB, min(0.46, dt * (1.0 + sp)))
+            _ = advance(&v.phaseC, min(0.46, dt * (1.0 - sp * 0.97)))
+            _ = advance(&v.phaseD, min(0.46, dt * (1.0 + sp * 2.03)))
+            _ = advance(&v.phaseE, min(0.46, dt * (1.0 - sp * 1.93)))
+            let s0 = 2.0 * v.phaseA - 1.0
+            let s1 = 2.0 * v.phaseB - 1.0
+            let s2 = 2.0 * v.phaseC - 1.0
+            let s3 = 2.0 * v.phaseD - 1.0
+            let s4 = 2.0 * v.phaseE - 1.0
+            let raw = (s0 + (s1 + s2) * (0.45 + t * 0.55) + (s3 + s4) * (0.2 + t * 0.7)) * 0.24
+            // Gentle pitch-tracked LP smoothing controlled by DENSE + GAIN
+            let cut = min(0.68, 2.0 * sin(Double.pi * min(sr * 0.36, f * (2.0 + t * 10.0)) * invSR))
+            v.svfLp += (raw - v.svfLp) * cut
+            return tanh(v.svfLp * (1.1 + m * 1.6))
+
+        case .filteredNoise:
+            // 10: Clocked Filtered Noise (TYPE, CLOCK, RESO)
+            let clockHz = min(sr * 0.45, f * (0.5 + t * t * 18.0))
+            v.sampleHoldPhase += clockHz * invSR
+            if v.sampleHoldPhase >= 1.0 {
+                v.sampleHoldPhase -= floor(v.sampleHoldPhase)
+                v.sampleHold = nextNoise()
+            }
+            let fc = min(sr * 0.36, max(70.0, f * (1.2 + m * 4.5)))
+            let g = min(0.70, 2.0 * sin(Double.pi * fc * invSR))
+            let damp = max(0.16, 0.92 - m * 0.72)
+            let hp = v.sampleHold - v.svfLp - damp * v.svfBp
+            v.svfBp += g * hp
+            v.svfLp += g * v.svfBp
+            let sig: Double
+            if h < 0.5 {
+                let u = h * 2.0
+                sig = v.svfLp * (1.0 - u) + v.svfBp * u
+            } else {
+                let u = (h - 0.5) * 2.0
+                sig = v.svfBp * (1.0 - u) + hp * u
+            }
+            return tanh(sig * 0.85)
+
+        case .particle:
+            // 11: Particle Dust Grains (FREQ-R, DENSE, FILTER)
+            let rate = 18.0 + t * t * 240.0
+            v.sampleHoldPhase += rate * invSR
+            var impulse = 0.0
+            if v.sampleHoldPhase >= 1.0 {
+                v.sampleHoldPhase -= 1.0
+                let rnd = nextNoise()
+                if abs(rnd) < (0.35 + t * 0.65) {
+                    impulse = rnd * 2.4
+                    v.auxA = pow(2.0, nextNoise() * h * 1.4)
+                }
+            }
+            let grainF = min(sr * 0.36, max(90.0, f * (1.5 + m * 3.0) * max(0.25, v.auxA == 0 ? 1.0 : v.auxA)))
+            let g = min(0.70, 2.0 * sin(Double.pi * grainF * invSR))
+            let damp = max(0.12, 0.48 - m * 0.32)
+            let hp = (impulse + v.exciterEnv * nextNoise() * 0.8) - v.svfLp - damp * v.svfBp
+            v.svfBp += g * hp
+            v.svfLp += g * v.svfBp
+            return tanh(v.svfBp * 1.15)
+
+        case .string:
+            // 12: Plucked Inharmonic String (INHARM, BRIGHT, DAMP)
+            let stiffness = h * 0.06
+            _ = advance(&v.phaseA, dt)
+            _ = advance(&v.phaseB, min(0.46, dt * (2.0 + stiffness * 4.0)))
+            _ = advance(&v.phaseC, min(0.46, dt * (3.0 + stiffness * 9.0)))
+            _ = advance(&v.phaseD, min(0.46, dt * (4.0 + stiffness * 16.0)))
+            let dampPow = 0.7 + m * 2.4
+            let env2 = pow(max(0.0, v.env), 1.0 + dampPow * 0.4)
+            let env3 = pow(max(0.0, v.env), 1.0 + dampPow * 0.9)
+            let env4 = pow(max(0.0, v.env), 1.0 + dampPow * 1.4)
+            let pluck = v.exciterEnv * nextNoise() * (0.28 + t * 0.55)
+            let body = sin(v.phaseA * twoPi) * 0.58
+                + sin(v.phaseB * twoPi) * (0.22 + t * 0.32) * env2
+                + sin(v.phaseC * twoPi) * (0.10 + t * 0.26) * env3
+                + sin(v.phaseD * twoPi) * (0.04 + t * 0.20) * env4
+            return tanh((body + pluck) * 1.05)
+
+        case .modal:
+            // 13: Modal Bell / Bar Resonator (INHARM, BRIGHT, DAMP)
+            let r2 = 2.0 + h * 1.756 // 2.0 (harmonic) -> 3.756 (bar/bell)
+            let r3 = 3.0 + h * 2.404
+            let r4 = 4.0 + h * 4.933
+            _ = advance(&v.phaseA, dt)
+            _ = advance(&v.phaseB, min(0.46, dt * r2))
+            _ = advance(&v.phaseC, min(0.46, dt * r3))
+            _ = advance(&v.phaseD, min(0.46, dt * r4))
+            let dPow = 0.5 + m * 2.2
+            let e2 = pow(max(0.0, v.env), 1.0 + dPow * 0.45)
+            let e3 = pow(max(0.0, v.env), 1.0 + dPow * 1.0)
+            let e4 = pow(max(0.0, v.env), 1.0 + dPow * 1.6)
+            let mallet = v.exciterEnv * nextNoise() * (0.32 + t * 0.48)
+            let bell = sin(v.phaseA * twoPi) * 0.54
+                + sin(v.phaseB * twoPi) * (0.26 + t * 0.28) * e2
+                + sin(v.phaseC * twoPi) * (0.12 + t * 0.24) * e3
+                + sin(v.phaseD * twoPi) * (0.06 + t * 0.18) * e4
+            return tanh((bell + mallet) * 1.08)
+
+        case .bassDrum:
+            // 14: Analog Kick (PUNCH, TONE, DRIVE)
+            v.pitchEnv *= exp(-1.0 / ((0.008 + (1.0 - h) * 0.042) * sr))
+            let kickBase = min(140.0, max(36.0, f * 0.36))
+            let kickF = kickBase * (1.0 + v.pitchEnv * (1.8 + h * 5.2))
+            _ = advance(&v.phaseA, min(0.42, kickF * invSR))
+            let body = sin(v.phaseA * twoPi)
+            let click = v.exciterEnv * (sin(v.phaseA * twoPi * 5.5) * 0.45 + nextNoise() * 0.55) * (0.15 + t * 0.85)
+            let drive = 1.0 + m * 3.4
+            return tanh((body * 0.92 + click * 0.65) * drive) / tanh(max(1.0, drive * 0.72))
+
+        case .snareDrum:
+            // 15: Analog Snare (SNAP, TONE, NOISE)
+            v.pitchEnv *= exp(-1.0 / (0.016 * sr))
+            let shellF = min(380.0, max(120.0, f * (0.65 + t * 0.65)))
+            _ = advance(&v.phaseA, min(0.42, shellF * (1.0 + v.pitchEnv * (0.6 + h * 1.4)) * invSR))
+            _ = advance(&v.phaseB, min(0.44, shellF * 1.618 * invSR))
+            let shell = (sin(v.phaseA * twoPi) * 0.65 + sin(v.phaseB * twoPi) * 0.35) * pow(max(0.0, v.env), 1.4)
+            let rawN = nextNoise()
+            let hpN = rawN - v.auxA
+            v.auxA = rawN * 0.62 + v.auxA * 0.38
+            let wires = hpN * (0.28 + m * 0.85)
+            let snap = v.exciterEnv * hpN * (0.4 + h * 0.9)
+            return tanh((shell * (1.0 - m * 0.35) + wires + snap) * 1.15)
+
+        case .hiHat:
+            // 16: Metallic 6-Oscillator Hat (METAL, TONE, HPF)
+            let baseF = min(1800.0, max(240.0, f * (1.2 + t * 2.2)))
+            _ = advance(&v.phaseA, min(0.46, baseF * 1.0000 * invSR))
+            _ = advance(&v.phaseB, min(0.46, baseF * 1.4471 * invSR))
+            _ = advance(&v.phaseC, min(0.46, baseF * 1.6170 * invSR))
+            _ = advance(&v.phaseD, min(0.46, baseF * 1.9265 * invSR))
+            _ = advance(&v.phaseE, min(0.46, baseF * 2.5028 * invSR))
+            _ = advance(&v.phaseF, min(0.46, baseF * 2.6637 * invSR))
+            let metal = ((v.phaseA < 0.5 ? 1.0 : -1.0)
+                + (v.phaseB < 0.5 ? 1.0 : -1.0)
+                + (v.phaseC < 0.5 ? 1.0 : -1.0)
+                + (v.phaseD < 0.5 ? 1.0 : -1.0)
+                + (v.phaseE < 0.5 ? 1.0 : -1.0)
+                + (v.phaseF < 0.5 ? 1.0 : -1.0)) * (1.0 / 6.0)
+            let mixed = metal * (0.28 + h * 0.72) + nextNoise() * (0.72 - h * 0.45)
+            // High-pass crisp filter (HPF)
+            let hpAlpha = 0.25 + m * 0.62
+            let hpOut = mixed - v.auxA
+            v.auxA = mixed * (1.0 - hpAlpha) + v.auxA * hpAlpha
+            return tanh(hpOut * 1.35)
         }
     }
 
@@ -753,6 +1132,7 @@ nonisolated final class KerfDSP: @unchecked Sendable {
         smoothDecay += (targetDecay - smoothDecay) * 0.0015
 
         let family = KerfWaveFamily(rawValue: waveFamilyRaw.load(ordering: .relaxed)) ?? .bend
+        let plaitsEngine = KerfPlaitsEngine(rawValue: plaitsEngineRaw.load(ordering: .relaxed)) ?? .virtualAnalog
 
         // Drain lock-free MIDI / keyboard event ring
         let writeHead = midiWriteHead.load(ordering: .acquiring)
@@ -830,7 +1210,9 @@ nonisolated final class KerfDSP: @unchecked Sendable {
         let driftDetune = (1.0 + (0.002 + smoothDrift * 0.011) * driftLFO) * bendMult
 
         // STRIKE controls attack punch & brightness; DECAY independently controls note tail length (60ms .. 3.2s)
-        let attackRate = 1.0 / ((0.060 - smoothStrike * 0.057) * sampleRate)
+        let isHairMode = family == .hair
+        let attackSec = isHairMode ? 0.004 : (0.060 - smoothStrike * 0.057)
+        let attackRate = 1.0 / max(1.0, attackSec * sampleRate)
         let decaySec = 0.06 + (smoothDecay * smoothDecay) * 3.14
         let decayCoeff = exp(-1.0 / max(200.0, decaySec * sampleRate))
         let holdDecayCoeff = exp(-1.0 / max(400.0, (0.45 + smoothDecay * 3.8) * sampleRate))
@@ -858,21 +1240,36 @@ nonisolated final class KerfDSP: @unchecked Sendable {
                 }
             }
 
-            // Exciter strike transient (filtered noise burst into resonator)
-            let ex = voices[i].exciterEnv * nextNoise() * (0.18 + smoothStrike * 0.42)
-            voices[i].exciterEnv *= exciterDecay
+            var sig: Double
+            if isHairMode {
+                let fNote = voices[i].freqHz * bendMult
+                let sample = evalPlaitsVoice(
+                    &voices[i],
+                    engine: plaitsEngine,
+                    freq: fNote,
+                    h: smoothStrike,
+                    t: smoothBore,
+                    m: smoothDrift
+                )
+                voices[i].exciterEnv *= exciterDecay
+                sig = sample * voices[i].env * voices[i].velocity
+            } else {
+                // Exciter strike transient (filtered noise burst into resonator)
+                let ex = voices[i].exciterEnv * nextNoise() * (0.18 + smoothStrike * 0.42)
+                voices[i].exciterEnv *= exciterDecay
 
-            let fA = voices[i].freqHz * driftDetune
-            // Second oscillator tuned subtle fifth/sub-octave blend with stereo detune
-            let fB = voices[i].freqHz * (0.5015 + smoothDrift * 0.004)
-            voices[i].phaseA += fA / sampleRate
-            if voices[i].phaseA >= 1.0 { voices[i].phaseA -= 1.0 }
-            voices[i].phaseB += fB / sampleRate
-            if voices[i].phaseB >= 1.0 { voices[i].phaseB -= 1.0 }
+                let fA = voices[i].freqHz * driftDetune
+                // Second oscillator tuned subtle fifth/sub-octave blend with stereo detune
+                let fB = voices[i].freqHz * (0.5015 + smoothDrift * 0.004)
+                voices[i].phaseA += fA / sampleRate
+                if voices[i].phaseA >= 1.0 { voices[i].phaseA -= 1.0 }
+                voices[i].phaseB += fB / sampleRate
+                if voices[i].phaseB >= 1.0 { voices[i].phaseB -= 1.0 }
 
-            let wA = evalWave(phase: voices[i].phaseA, family: family, bite: smoothStrike, morph: voices[i].morphBoost)
-            let wB = evalWave(phase: voices[i].phaseB, family: family, bite: smoothStrike * 0.7, morph: 0.2)
-            var sig = (wA * 0.68 + wB * 0.32 + ex) * voices[i].env * voices[i].velocity
+                let wA = evalWave(phase: voices[i].phaseA, family: family, bite: smoothStrike, morph: voices[i].morphBoost)
+                let wB = evalWave(phase: voices[i].phaseB, family: family, bite: smoothStrike * 0.7, morph: 0.2)
+                sig = (wA * 0.68 + wB * 0.32 + ex) * voices[i].env * voices[i].velocity
+            }
 
             // Kerf CUT micro-stutter chop on bit-7 steps
             if voices[i].cutActive {
@@ -889,66 +1286,75 @@ nonisolated final class KerfDSP: @unchecked Sendable {
             dryR += sig * gainR
         }
 
-        // Gentle warm tone filter so 8-bit & hard-carved edges stay musical
-        let toneCut = 0.14 + smoothStrike * 0.48
-        lpToneL += (dryL - lpToneL) * toneCut
-        lpToneR += (dryR - lpToneR) * toneCut
-        let shapedL = dryL * 0.45 + lpToneL * 0.55
-        let shapedR = dryR * 0.45 + lpToneR * 0.55
-
-        // 12-band scale-tuned Resonator + feedback tube (BORE)
-        var resL = 0.0
-        var resR = 0.0
-        if smoothBore > 0.01 {
-            let fbAmt = smoothBore * 0.36
-            let resInL = shapedL + BrownBandCurve.softLimit(tubeFbR * fbAmt)
-            let resInR = shapedR + BrownBandCurve.softLimit(tubeFbL * fbAmt)
-            for b in 0..<Self.resonatorCount {
-                resL += resonators[b].processL(resInL)
-                resR += resonators[b].processR(resInR)
-            }
-            resL *= 0.32
-            resR *= 0.32
-            tubeFbL = resL
-            tubeFbR = resR
+        var mixL: Double
+        var mixR: Double
+        if isHairMode {
+            // Hair (Plaits) mode keeps the 4 knobs 100% dedicated to Harmonics/Timbre/Morph/Decay
+            // and routes directly into the reorderable 8-FX stereo rack.
+            mixL = dryL
+            mixR = dryR
         } else {
-            tubeFbL = 0
-            tubeFbR = 0
-        }
+            // Gentle warm tone filter so 8-bit & hard-carved edges stay musical
+            let toneCut = 0.14 + smoothStrike * 0.48
+            lpToneL += (dryL - lpToneL) * toneCut
+            lpToneR += (dryR - lpToneR) * toneCut
+            let shapedL = dryL * 0.45 + lpToneL * 0.55
+            let shapedR = dryR * 0.45 + lpToneR * 0.55
 
-        let boreMix = smoothBore * 0.72
-        var mixL = shapedL * (1.0 - boreMix * 0.42) + resL * boreMix
-        var mixR = shapedR * (1.0 - boreMix * 0.42) + resR * boreMix
-
-        // Dispersion allpass chain + stereo cross-delay + plate reverb (DRIFT)
-        if smoothDrift > 0.01 {
-            var dL = mixL
-            var dR = mixR
-            let dispG = 0.35 + smoothDrift * 0.35
-            for i in 0..<dispL.count {
-                dL = dispL[i].process(dL, coeff: dispG)
-                dR = dispR[i].process(dR, coeff: dispG)
+            // 12-band scale-tuned Resonator + feedback tube (BORE)
+            var resL = 0.0
+            var resR = 0.0
+            if smoothBore > 0.01 {
+                let fbAmt = smoothBore * 0.36
+                let resInL = shapedL + BrownBandCurve.softLimit(tubeFbR * fbAmt)
+                let resInR = shapedR + BrownBandCurve.softLimit(tubeFbL * fbAmt)
+                for b in 0..<Self.resonatorCount {
+                    resL += resonators[b].processL(resInL)
+                    resR += resonators[b].processR(resInR)
+                }
+                resL *= 0.32
+                resR *= 0.32
+                tubeFbL = resL
+                tubeFbR = resR
+            } else {
+                tubeFbL = 0
+                tubeFbR = 0
             }
 
-            let tapL = delayL[delayIdxL]
-            let tapR = delayR[delayIdxR]
-            let delayFb = 0.20 + smoothDrift * 0.34
-            delayL[delayIdxL] = dL + tapR * delayFb
-            delayR[delayIdxR] = dR + tapL * delayFb
-            delayIdxL += 1; if delayIdxL >= delayLenL { delayIdxL = 0 }
-            delayIdxR += 1; if delayIdxR >= delayLenR { delayIdxR = 0 }
+            let boreMix = smoothBore * 0.72
+            mixL = shapedL * (1.0 - boreMix * 0.42) + resL * boreMix
+            mixR = shapedR * (1.0 - boreMix * 0.42) + resR * boreMix
 
-            var revL = (mixL + tapL * 0.55) * 0.5
-            var revR = (mixR + tapR * 0.55) * 0.5
-            let plateG = 0.46 + smoothDrift * 0.18
-            for i in 0..<plateL.count {
-                revL = plateL[i].process(revL, coeff: plateG)
-                revR = plateR[i].process(revR, coeff: plateG)
+            // Dispersion allpass chain + stereo cross-delay + plate reverb (DRIFT)
+            if smoothDrift > 0.01 {
+                var dL = mixL
+                var dR = mixR
+                let dispG = 0.35 + smoothDrift * 0.35
+                for i in 0..<dispL.count {
+                    dL = dispL[i].process(dL, coeff: dispG)
+                    dR = dispR[i].process(dR, coeff: dispG)
+                }
+
+                let tapL = delayL[delayIdxL]
+                let tapR = delayR[delayIdxR]
+                let delayFb = 0.20 + smoothDrift * 0.34
+                delayL[delayIdxL] = dL + tapR * delayFb
+                delayR[delayIdxR] = dR + tapL * delayFb
+                delayIdxL += 1; if delayIdxL >= delayLenL { delayIdxL = 0 }
+                delayIdxR += 1; if delayIdxR >= delayLenR { delayIdxR = 0 }
+
+                var revL = (mixL + tapL * 0.55) * 0.5
+                var revR = (mixR + tapR * 0.55) * 0.5
+                let plateG = 0.46 + smoothDrift * 0.18
+                for i in 0..<plateL.count {
+                    revL = plateL[i].process(revL, coeff: plateG)
+                    revR = plateR[i].process(revR, coeff: plateG)
+                }
+
+                let wet = smoothDrift * 0.56
+                mixL = mixL * (1.0 - wet * 0.25) + (tapL * 0.36 + revL * 0.64) * wet
+                mixR = mixR * (1.0 - wet * 0.25) + (tapR * 0.36 + revR * 0.64) * wet
             }
-
-            let wet = smoothDrift * 0.56
-            mixL = mixL * (1.0 - wet * 0.25) + (tapL * 0.36 + revL * 0.64) * wet
-            mixR = mixR * (1.0 - wet * 0.25) + (tapR * 0.36 + revR * 0.64) * wet
         }
 
         // Reorderable 8-FX stereo rack (Distortion, Reverb, Reverse Bloom, Delay, Phaser, Flanger, Bitcrush, Chorus)

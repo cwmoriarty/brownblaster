@@ -3,7 +3,9 @@ package com.cwmoriarty.brownblaster.audio
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicIntegerArray
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -12,12 +14,12 @@ import kotlin.math.sin
 import kotlin.math.tan
 import kotlin.math.tanh
 
-// MARK: - Sequencer Pattern Library (8 Bach Fugues + 5 Classic IDM + 20 Video Games + 12 TV Shows = 45)
+// MARK: - Sequencer Pattern Library (8 Bach + 16 IDM/Techno + 20 VGM + 9 TV = 53)
 
 enum class KerfPatternCategory(val label: String) {
     BACH("BACH"),
-    IDM("IDM"),
-    GAMES("GAMES"),
+    IDM("IDM·TEC"),
+    GAMES("VGM"),
     TV("TV"),
 }
 
@@ -45,14 +47,25 @@ enum class KerfPatternPreset(
     BACH_ART_OF_FUGUE(KerfPatternCategory.BACH, "Bach · Art of Fugue", "BWV 1080", 82f),
     BACH_E_MINOR_FUGUE(KerfPatternCategory.BACH, "Bach · E Min BWV 855", "BWV 855", 108f),
 
-    // 5 Classic IDM (Aphex Twin)
+    // 16 Classic IDM & Techno Melodies (Aphex Twin, Kraftwerk, Zombie Nation, BoC, Techno Classics)
     APHEX_AVRIL(KerfPatternCategory.IDM, "IDM · Avril 14th", "AVRIL", 78f),
     APHEX_XTAL(KerfPatternCategory.IDM, "IDM · Xtal", "XTAL", 126f),
     APHEX_ALBERTO(KerfPatternCategory.IDM, "IDM · Alberto", "ALBERTO", 94f),
     APHEX_FLIM(KerfPatternCategory.IDM, "IDM · Flim", "FLIM", 136f),
     APHEX_HELIOSPHAN(KerfPatternCategory.IDM, "IDM · Heliosphan", "HELIOS", 130f),
+    KRAFTWERK_MODEL(KerfPatternCategory.IDM, "Kraftwerk · The Model", "MODEL", 122f),
+    KRAFTWERK_COMPUTER_LOVE(KerfPatternCategory.IDM, "Kraftwerk · Computer Love", "COMP LUV", 124f),
+    KRAFTWERK_TRANS_EUROPE(KerfPatternCategory.IDM, "Kraftwerk · Trans-Europe", "TRANS-EU", 116f),
+    KRAFTWERK_TOUR_DE_FRANCE(KerfPatternCategory.IDM, "Kraftwerk · Tour de France", "TOUR FR", 130f),
+    ZOMBIE_NATION_KERNKRAFT(KerfPatternCategory.IDM, "Zombie Nation · Kernkraft 400", "KERNKRFT", 140f),
+    BOC_ROYGBIV(KerfPatternCategory.IDM, "BoC · Roygbiv", "ROYGBIV", 84f),
+    NEW_ORDER_BLUE_MONDAY(KerfPatternCategory.IDM, "New Order · Blue Monday", "BLUE MON", 130f),
+    MORODER_I_FEEL_LOVE(KerfPatternCategory.IDM, "Moroder · I Feel Love", "MORODER", 126f),
+    ORBITAL_HALCYON(KerfPatternCategory.IDM, "Orbital · Halcyon", "HALCYON", 130f),
+    UNDERWORLD_BORN_SLIPPY(KerfPatternCategory.IDM, "Underworld · Born Slippy", "SLIPPY", 140f),
+    DAFT_PUNK_DA_FUNK(KerfPatternCategory.IDM, "Daft Punk · Da Funk", "DA FUNK", 111f),
 
-    // 20 Classic Video Game Melodies
+    // 20 Classic Video Game Melodies (VGM)
     GAME_MARIO_OVERWORLD(KerfPatternCategory.GAMES, "Mario · Overworld", "MARIO", 100f),
     GAME_MARIO_UNDERGROUND(KerfPatternCategory.GAMES, "Mario · Underground", "UNDERGRD", 104f),
     GAME_ZELDA_OVERWORLD(KerfPatternCategory.GAMES, "Zelda · Overworld", "ZELDA", 118f),
@@ -74,28 +87,25 @@ enum class KerfPatternPreset(
     GAME_MEGALOVANIA(KerfPatternCategory.GAMES, "Undertale · Megalovania", "MEGALO", 120f),
     GAME_KIRBY_GREENS(KerfPatternCategory.GAMES, "Kirby · Green Greens", "KIRBY", 124f),
 
-    // 12 Classic TV Show Melodies
+    // 9 Classic TV Show Melodies
     TV_TWIN_PEAKS(KerfPatternCategory.TV, "Twin Peaks · Main", "TWIN PKS", 88f),
     TV_STRANGER_THINGS(KerfPatternCategory.TV, "Stranger Things", "STRANGER", 84f),
     TV_X_FILES(KerfPatternCategory.TV, "The X-Files", "X-FILES", 118f),
     TV_DOCTOR_WHO(KerfPatternCategory.TV, "Doctor Who", "DR WHO", 124f),
     TV_SIMPSONS(KerfPatternCategory.TV, "The Simpsons", "SIMPSONS", 128f),
-    TV_SEINFELD(KerfPatternCategory.TV, "Seinfeld · Bass", "SEINFELD", 112f),
-    TV_GAME_OF_THRONES(KerfPatternCategory.TV, "Game of Thrones", "THRONES", 126f),
     TV_SUCCESSION(KerfPatternCategory.TV, "Succession · Main", "SUCCESSN", 92f),
     TV_PINK_PANTHER(KerfPatternCategory.TV, "Pink Panther", "PANTHER", 110f),
     TV_MISSION_IMPOSSIBLE(KerfPatternCategory.TV, "Mission Impossible", "MISSION", 132f),
-    TV_KNIGHT_RIDER(KerfPatternCategory.TV, "Knight Rider", "KNIGHT", 116f),
-    TV_THE_OFFICE(KerfPatternCategory.TV, "The Office", "OFFICE", 120f);
+    TV_KNIGHT_RIDER(KerfPatternCategory.TV, "Knight Rider", "KNIGHT", 116f);
 
     val stepsPerBeat: Double = 4.0
 
     val lcdCode: String
         get() = when (category) {
             KerfPatternCategory.BACH -> "bCH${ordinal + 1}"
-            KerfPatternCategory.IDM -> "Idn${ordinal - 7}"
-            KerfPatternCategory.GAMES -> String.format(Locale.US, "G-%02d", ordinal - 12)
-            KerfPatternCategory.TV -> String.format(Locale.US, "t-%02d", ordinal - 32)
+            KerfPatternCategory.IDM -> String.format(Locale.US, "I-%02d", ordinal - 7)
+            KerfPatternCategory.GAMES -> String.format(Locale.US, "G-%02d", ordinal - 23)
+            KerfPatternCategory.TV -> String.format(Locale.US, "t-%02d", ordinal - 43)
         }
 
     val pitchClasses: Set<Int> by lazy {
@@ -206,6 +216,129 @@ enum class KerfPatternPreset(
                     34, null, null, 46, null, null, 33, null, 31, null, null, 43, null, null, 33, null),
                 morphSteps = setOf(0, 16),
                 cutSteps = setOf(12, 28),
+            )
+
+            KRAFTWERK_MODEL -> makeSteps(
+                listOf(74, null, 74, null, 76, null, 74, null, 72, null, 69, null, 67, null, 69, null,
+                    70, null, 70, null, 72, null, 70, null, 69, null, 65, null, 64, null, 62, null,
+                    74, null, 74, null, 77, null, 76, null, 74, null, 72, null, 70, null, 69, null,
+                    67, null, 69, null, 70, null, 67, null, 69, null, null, null, 62, null, null, null),
+                listOf(38, null, 50, null, 38, null, 50, null, 36, null, 48, null, 36, null, 48, null,
+                    34, null, 46, null, 34, null, 46, null, 33, null, 45, null, 33, null, 45, null,
+                    38, null, 50, null, 38, null, 50, null, 36, null, 48, null, 36, null, 48, null,
+                    31, null, 43, null, 34, null, 46, null, 33, null, 45, null, 38, null, 50, null),
+            )
+
+            KRAFTWERK_COMPUTER_LOVE -> makeSteps(
+                listOf(65, null, 67, null, 69, null, 72, null, 70, null, 69, null, 67, null, 65, null,
+                    69, null, 67, null, 65, null, 64, null, 62, null, null, null, null, null, null, null,
+                    65, null, 67, null, 69, null, 74, null, 72, null, 70, null, 69, null, 67, null,
+                    70, null, 69, null, 67, null, 64, null, 65, null, null, null, null, null, null, null),
+                listOf(41, null, 41, 53, 41, null, 53, null, 34, null, 34, 46, 34, null, 46, null,
+                    36, null, 36, 48, 36, null, 48, null, 38, null, 38, 50, 38, null, 50, null,
+                    41, null, 41, 53, 41, null, 53, null, 34, null, 34, 46, 34, null, 46, null,
+                    36, null, 36, 48, 36, null, 48, null, 41, null, 41, 53, 41, null, 48, null),
+            )
+
+            KRAFTWERK_TRANS_EUROPE -> makeSteps(
+                listOf(64, null, null, null, 64, null, 67, null, 69, null, null, null, 67, null, 64, null,
+                    62, null, null, null, 62, null, 64, null, 67, null, null, null, 64, null, 62, null,
+                    71, null, null, null, 71, null, 74, null, 76, null, null, null, 74, null, 71, null,
+                    69, null, 67, null, 64, null, 62, null, 64, null, null, null, 64, null, null, null),
+                listOf(40, 52, 40, 52, 40, 52, 40, 52, 45, 57, 45, 57, 43, 55, 40, 52,
+                    38, 50, 38, 50, 38, 50, 38, 50, 43, 55, 43, 55, 40, 52, 38, 50,
+                    47, 59, 47, 59, 47, 59, 47, 59, 40, 52, 40, 52, 47, 59, 45, 57,
+                    43, 55, 40, 52, 38, 50, 43, 55, 40, 52, 40, 52, 40, null, 52, null),
+            )
+
+            KRAFTWERK_TOUR_DE_FRANCE -> makeSteps(
+                listOf(76, null, 74, null, 71, null, 67, null, 69, null, 71, null, 74, null, 71, null,
+                    76, null, 74, null, 71, null, 69, null, 67, null, 69, null, 71, null, null, null,
+                    79, null, 76, null, 74, null, 71, null, 72, null, 74, null, 76, null, 74, null,
+                    71, null, 69, null, 67, null, 66, null, 64, null, null, null, 71, null, null, null),
+                listOf(40, null, 47, null, 52, null, 47, null, 45, null, 52, null, 57, null, 52, null,
+                    40, null, 47, null, 52, null, 47, null, 43, null, 50, null, 55, null, 50, null,
+                    48, null, 55, null, 60, null, 55, null, 50, null, 57, null, 62, null, 57, null,
+                    47, null, 54, null, 43, null, 50, null, 40, null, 47, null, 40, null, 47, null),
+            )
+
+            ZOMBIE_NATION_KERNKRAFT -> makeSteps(
+                listOf(64, null, 67, null, 66, null, 67, null, 64, null, 62, null, 59, null, 62, null,
+                    64, null, 67, null, 66, null, 67, null, 71, null, null, null, 67, null, null, null,
+                    64, null, 67, null, 66, null, 67, null, 64, null, 62, null, 59, null, 62, null,
+                    64, null, 64, null, 67, null, 66, null, 64, null, null, null, 64, null, null, null),
+                listOf(40, null, 52, null, 40, null, 52, null, 40, null, 52, null, 38, null, 50, null,
+                    40, null, 52, null, 40, null, 52, null, 43, null, 55, null, 47, null, 59, null,
+                    40, null, 52, null, 40, null, 52, null, 40, null, 52, null, 38, null, 50, null,
+                    36, null, 48, null, 38, null, 50, null, 40, null, 52, null, 40, null, 52, null),
+                cutSteps = setOf(24, 56),
+            )
+
+            BOC_ROYGBIV -> makeSteps(
+                listOf(66, null, null, 68, 70, null, 73, null, 75, null, 73, null, 70, null, 68, null,
+                    66, null, null, 61, 66, null, 68, null, 70, null, null, null, 68, null, null, null,
+                    73, null, null, 75, 78, null, 75, null, 73, null, 70, null, 68, null, 66, null,
+                    70, null, 68, null, 66, null, 61, null, 66, null, null, null, null, null, null, null),
+                listOf(42, null, 42, null, 49, null, 42, null, 39, null, 39, null, 46, null, 39, null,
+                    37, null, 37, null, 44, null, 37, null, 42, null, 49, null, 44, null, 37, null,
+                    42, null, 42, null, 49, null, 42, null, 47, null, 47, null, 42, null, 47, null,
+                    39, null, 46, null, 37, null, 44, null, 42, null, 49, null, 42, null, null, null),
+                morphSteps = setOf(0, 32),
+            )
+
+            NEW_ORDER_BLUE_MONDAY -> makeSteps(
+                listOf(65, null, 65, null, 65, null, 62, null, 60, null, 62, null, 65, null, null, null,
+                    67, null, 67, null, 67, null, 65, null, 62, null, 65, null, 67, null, null, null,
+                    69, null, 69, null, 69, null, 67, null, 65, null, 67, null, 69, null, null, null,
+                    72, null, 70, null, 69, null, 67, null, 65, null, 62, null, 62, null, null, null),
+                listOf(41, 53, 41, 53, 41, 53, 41, 53, 36, 48, 36, 48, 36, 48, 36, 48,
+                    38, 50, 38, 50, 38, 50, 38, 50, 38, 50, 38, 50, 38, 50, 38, 50,
+                    41, 53, 41, 53, 41, 53, 41, 53, 36, 48, 36, 48, 36, 48, 36, 48,
+                    38, 50, 38, 50, 43, 55, 43, 55, 38, 50, 38, 50, 38, 50, 38, 50),
+            )
+
+            MORODER_I_FEEL_LOVE -> makeSteps(
+                listOf(48, 48, 60, 48, 55, 48, 58, 48, 48, 48, 60, 48, 55, 48, 58, 48,
+                    51, 51, 63, 51, 58, 51, 60, 51, 53, 53, 65, 53, 60, 53, 63, 53),
+                listOf(36, null, 48, null, 43, null, 46, null, 36, null, 48, null, 43, null, 46, null,
+                    39, null, 51, null, 46, null, 48, null, 41, null, 53, null, 48, null, 51, null),
+                morphSteps = setOf(0, 16, 24),
+            )
+
+            ORBITAL_HALCYON -> makeSteps(
+                listOf(73, 76, 80, 76, 73, 76, 80, 76, 71, 76, 80, 76, 71, 76, 80, 76,
+                    69, 73, 76, 73, 69, 73, 76, 73, 68, 71, 76, 71, 68, 71, 76, 71,
+                    73, 76, 81, 76, 73, 76, 80, 76, 71, 75, 78, 75, 71, 75, 78, 75,
+                    69, 73, 76, 73, 71, 75, 78, 75, 73, 76, 80, 76, 73, null, 76, null),
+                listOf(45, null, null, null, 57, null, null, null, 47, null, null, null, 59, null, null, null,
+                    49, null, null, null, 61, null, null, null, 44, null, null, null, 56, null, null, null,
+                    45, null, null, null, 57, null, null, null, 47, null, null, null, 59, null, null, null,
+                    45, null, null, null, 47, null, null, null, 49, null, null, null, 49, null, null, null),
+                morphSteps = setOf(0, 32),
+            )
+
+            UNDERWORLD_BORN_SLIPPY -> makeSteps(
+                listOf(69, null, 69, 69, null, 69, null, 69, 71, null, 71, 71, null, 71, null, 71,
+                    74, null, 74, 74, null, 74, null, 74, 73, null, 73, 73, null, 73, null, 71,
+                    69, null, 69, 69, null, 73, null, 73, 76, null, 76, 76, null, 74, null, 73,
+                    74, null, 74, 74, null, 73, null, 71, 69, null, 69, 69, null, 69, null, null),
+                listOf(45, null, null, 45, null, null, 45, null, 47, null, null, 47, null, null, 47, null,
+                    50, null, null, 50, null, null, 50, null, 49, null, null, 49, null, null, 47, null,
+                    45, null, null, 45, null, null, 45, null, 52, null, null, 52, null, null, 52, null,
+                    50, null, null, 50, null, null, 47, null, 45, null, null, 45, null, null, 45, null),
+                cutSteps = setOf(0, 16, 32, 48),
+            )
+
+            DAFT_PUNK_DA_FUNK -> makeSteps(
+                listOf(55, null, 58, null, 60, 58, 55, null, 53, null, 55, null, 58, null, 55, null,
+                    55, null, 58, null, 61, 60, 58, null, 55, null, 53, null, 55, null, null, null,
+                    67, null, 70, null, 72, 70, 67, null, 65, null, 67, null, 70, null, 67, null,
+                    67, null, 70, null, 73, 72, 70, null, 67, null, 65, null, 67, null, null, null),
+                listOf(43, null, 43, null, 48, null, 43, null, 41, null, 43, null, 46, null, 43, null,
+                    43, null, 43, null, 49, null, 46, null, 43, null, 41, null, 43, null, 43, null,
+                    43, null, 43, null, 48, null, 43, null, 41, null, 43, null, 46, null, 43, null,
+                    43, null, 43, null, 49, null, 46, null, 43, null, 41, null, 43, null, 43, null),
+                morphSteps = setOf(4, 20, 36, 52),
             )
 
             // 20 Classic Video Game Melodies
@@ -385,20 +518,6 @@ enum class KerfPatternPreset(
                     42, 42, 42, 43, null, null, 42, 42, 42, 43, 46, 48, null, null, null, null),
             )
 
-            TV_SEINFELD -> makeSteps(
-                listOf(40, null, 43, 45, null, 46, 45, 43, 40, null, 47, null, 45, 43, 40, null,
-                    43, null, 46, 48, null, 50, 48, 46, 43, null, 45, null, 43, 40, 38, null),
-                listOf(40, null, null, null, 52, null, null, null, 40, null, 55, null, null, null, 40, null,
-                    43, null, null, null, 55, null, null, null, 43, null, 52, null, null, null, 38, null),
-            )
-
-            TV_GAME_OF_THRONES -> makeSteps(
-                listOf(67, null, null, 60, null, null, 63, 65, 67, null, null, 60, null, null, 63, 65,
-                    62, null, null, 55, null, null, 58, 60, 62, null, null, 55, null, null, 58, 60),
-                listOf(36, null, null, 48, null, null, 43, null, 36, null, null, 48, null, null, 43, null,
-                    43, null, null, 38, null, null, 46, null, 43, null, null, 38, null, null, 43, null),
-            )
-
             TV_SUCCESSION -> makeSteps(
                 listOf(72, 71, 67, 68, 67, 63, 62, 60, 72, 71, 67, 68, 74, 72, 71, 67,
                     75, 74, 72, 71, 72, 68, 67, 63, 62, 63, 65, 67, 68, 67, 62, 60),
@@ -425,13 +544,6 @@ enum class KerfPatternPreset(
                     66, 67, 66, 74, 73, 71, 69, 67, 66, 67, 66, 64, 66, null, 66, null),
                 listOf(42, 42, 42, 42, 42, 42, 42, 42, 43, 43, 43, 43, 40, 40, 42, 42,
                     42, 42, 42, 42, 47, 47, 45, 45, 43, 43, 40, 40, 42, null, 42, null),
-            )
-
-            TV_THE_OFFICE -> makeSteps(
-                listOf(79, null, 74, 71, 74, null, 79, null, 76, null, 72, 69, 72, null, 76, null,
-                    74, null, 71, 67, 71, null, 74, null, 72, 71, 69, 67, 69, null, 67, null),
-                listOf(43, null, 50, null, 43, null, 50, null, 48, null, 55, null, 48, null, 55, null,
-                    40, null, 47, null, 40, null, 47, null, 48, null, 50, null, 43, null, 43, null),
             )
         }
     }
@@ -466,6 +578,161 @@ enum class KerfPatternPreset(
                 )
             }
         }
+    }
+}
+
+// MARK: - 16 Open-Source Mutable Instruments Plaits Engines ("Hair" Mode)
+
+enum class KerfPlaitsEngine(
+    val displayName: String,
+    val lcdCode: String,
+    val knob0: String,
+    val knob1: String,
+    val knob2: String,
+    val knob3: String = "DECAY",
+) {
+    // Green Bank (Pitched / Harmonic)
+    VIRTUAL_ANALOG("01 · Virtual Analog", "UA", "DETUNE", "PW", "SYNC"),
+    WAVESHAPING("02 · Waveshaper", "SHP", "SHAPE", "FOLD", "ASYM"),
+    TWO_OP_FM("03 · 2-Op FM", "Fn", "RATIO", "INDEX", "FDBK"),
+    GRAIN_FORMANT("04 · Grain Formant", "Frn", "F-RAT", "FORMNT", "WIDTH"),
+    HARMONIC_ADDITIVE("05 · Additive", "Add", "BUMP", "PEAK", "SHAPE"),
+    WAVETABLE("06 · Wavetable", "Utb", "BANK", "ROW", "COL"),
+    CHORD("07 · Chord", "CHd", "CHORD", "INVERT", "SHAPE"),
+    SPEECH("08 · Speech Formant", "SPCH", "VOICE", "VOWEL", "FORMNT"),
+
+    // Red Bank (Physical Modeling, Swarm, Noise & Percussion)
+    SWARM("09 · Swarm Saw", "SUrn", "SPREAD", "DENSE", "GAIN"),
+    FILTERED_NOISE("10 · Filtered Noise", "nOIZ", "TYPE", "CLOCK", "RESO"),
+    PARTICLE("11 · Particle Dust", "dUSt", "FREQ-R", "DENSE", "FILTER"),
+    STRING("12 · String", "StrG", "INHARM", "BRIGHT", "DAMP"),
+    MODAL("13 · Modal Bell", "nOdL", "INHARM", "BRIGHT", "DAMP"),
+    BASS_DRUM("14 · Analog Kick", "bd", "PUNCH", "TONE", "DRIVE"),
+    SNARE_DRUM("15 · Analog Snare", "Snr", "SNAP", "TONE", "NOISE"),
+    HI_HAT("16 · Metallic Hat", "HH", "METAL", "TONE", "HPF");
+
+    val isRedBank: Boolean
+        get() = ordinal >= 8
+
+    val bankLabel: String
+        get() = if (isRedBank) "RED" else "GRN"
+
+    val knobLabels: List<String>
+        get() = listOf(knob0, knob1, knob2, knob3)
+
+    fun next(): KerfPlaitsEngine = entries[(ordinal + 1) % entries.size]
+
+    fun stepped(delta: Int): KerfPlaitsEngine {
+        val count = entries.size
+        val idx = ((ordinal + delta) % count + count) % count
+        return entries[idx]
+    }
+
+    /** Generates a deterministic 128-sample waveform contour for the Braun LCD in Hair mode. */
+    fun previewWaveform(harmonics: Float, timbre: Float, morph: Float, count: Int = 128): FloatArray {
+        val hd = harmonics.coerceIn(0f, 1f).toDouble()
+        val td = timbre.coerceIn(0f, 1f).toDouble()
+        val md = morph.coerceIn(0f, 1f).toDouble()
+        val twoPi = 2.0 * PI
+        val denom = max(1, count - 1).toDouble()
+        val ratios = doubleArrayOf(0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 7.0)
+        return FloatArray(count) { i ->
+            val p = i.toDouble() / denom
+            val v = when (this) {
+                VIRTUAL_ANALOG -> {
+                    val pw = 0.1 + td * 0.8
+                    val sq = if (p < pw) 0.65 else -0.65
+                    val saw = (2.0 * ((p * (1.0 + hd * 0.5)) % 1.0) - 1.0) * 0.7
+                    sq * (1.0 - md * 0.6) + saw * (0.4 + md * 0.6)
+                }
+                WAVESHAPING -> {
+                    val tri = 1.0 - 4.0 * abs(p - 0.5)
+                    sin((tri + (md - 0.5) * 0.55) * (1.0 + td * 4.5) * PI * 0.5)
+                }
+                TWO_OP_FM -> {
+                    val r = ratios[(hd * ratios.size).toInt().coerceIn(0, ratios.lastIndex)]
+                    val mod = sin(p * twoPi * r + md * sin(p * twoPi * r)) * (td * 4.5)
+                    sin(p * twoPi + mod)
+                }
+                GRAIN_FORMANT -> {
+                    val win = 0.5 * (1.0 - cos(p * twoPi))
+                    val env = win.coerceAtLeast(0.0).pow(0.5 + md * 2.5)
+                    sin(p * twoPi * (2.0 + td * 8.0)) * env * 0.95
+                }
+                HARMONIC_ADDITIVE -> {
+                    var sum = 0.0
+                    val center = 1.0 + hd * 6.0
+                    for (k in 1..8) {
+                        val dist = abs(k.toDouble() - center)
+                        val amp = exp(-dist * (0.25 + td * 1.1)) * (if (k % 2 == 0) (0.3 + md * 0.7) else 1.0)
+                        sum += sin(p * twoPi * k.toDouble()) * amp
+                    }
+                    tanh(sum * 0.45)
+                }
+                WAVETABLE -> {
+                    val bank = sin(p * twoPi) * (1.0 - hd) + sin(p * twoPi * 3.0) * hd
+                    tanh((bank + sin(p * twoPi * (2.0 + td * 5.0)) * (0.25 + md * 0.65)) * 0.85)
+                }
+                CHORD -> {
+                    (sin(p * twoPi) + sin(p * twoPi * (1.25 + hd * 0.25)) + sin(p * twoPi * 1.5) + sin(p * twoPi * (1.75 + td * 0.5))) * 0.24
+                }
+                SPEECH -> {
+                    val f1 = 2.0 + td * 3.0
+                    val f2 = 5.0 + hd * 6.0
+                    (sin(p * twoPi * f1) * 0.55 + sin(p * twoPi * f2) * 0.35) * (0.55 + 0.45 * sin(p * twoPi + md * 1.8))
+                }
+                SWARM -> {
+                    var s = 0.0
+                    for (k in 0 until 5) {
+                        val det = 1.0 + (k.toDouble() - 2.0) * (0.04 + hd * 0.14)
+                        val ph = (p * det) % 1.0
+                        s += (2.0 * ph - 1.0) * (0.4 + td * 0.6)
+                    }
+                    tanh(s * (0.24 + md * 0.3))
+                }
+                FILTERED_NOISE -> {
+                    val qStep = max(4.0, 6.0 + td * 44.0)
+                    val q = floor(p * qStep) / qStep
+                    val hash = sin(q * 127.1 + hd * 19.3) * 43758.5453
+                    val n = (hash - floor(hash)) * 2.0 - 1.0
+                    n * (0.45 + md * 0.5) * sin(p * PI)
+                }
+                PARTICLE -> {
+                    val dense = 4.0 + td * 14.0
+                    val grain = sin(p * twoPi * dense)
+                    val env = max(0.0, sin(p * PI * (2.0 + hd * 5.0))).pow(3.0)
+                    grain * env * (0.65 + md * 0.35)
+                }
+                STRING -> {
+                    val damp = exp(-p * (1.2 + md * 2.8))
+                    (sin(p * twoPi * 2.0) + sin(p * twoPi * (4.0 + hd * 0.7)) * (0.3 + td * 0.55) + sin(p * twoPi * (6.0 + hd * 1.6)) * td * 0.35) * damp * 0.62
+                }
+                MODAL -> {
+                    val damp = exp(-p * (1.0 + md * 2.5))
+                    (sin(p * twoPi * 1.0) + sin(p * twoPi * (2.756 + hd * 0.6)) * (0.4 + td * 0.5) + sin(p * twoPi * 5.404) * td * 0.35) * damp * 0.62
+                }
+                BASS_DRUM -> {
+                    val sweep = exp(-p * (2.5 + hd * 5.0))
+                    val env = exp(-p * (1.2 + (1.0 - md) * 1.5))
+                    tanh(sin(p * twoPi * (1.2 + sweep * (2.5 + td * 3.0))) * (1.0 + md * 1.8)) * env
+                }
+                SNARE_DRUM -> {
+                    val body = sin(p * twoPi * (2.0 + hd * 2.0)) * exp(-p * 3.5)
+                    val hVal = sin(i.toDouble() * 91.7 + td * 13.0) * 19381.1
+                    val noise = ((hVal - floor(hVal)) * 2.0 - 1.0) * exp(-p * 2.2) * (0.25 + md * 0.75)
+                    tanh(body * 0.75 + noise * 0.75)
+                }
+                HI_HAT -> {
+                    val c = sin(p * twoPi * (7.0 + hd * 4.0)) * sin(p * twoPi * (11.3 + td * 6.0))
+                    c * exp(-p * (1.8 + (1.0 - md) * 2.5)) * 0.85
+                }
+            }
+            v.coerceIn(-1.0, 1.0).toFloat()
+        }
+    }
+
+    companion object {
+        fun fromOrdinal(ord: Int): KerfPlaitsEngine = entries.getOrElse(ord) { VIRTUAL_ANALOG }
     }
 }
 
@@ -540,6 +807,7 @@ enum class KerfMidiTarget(
     SEQUENCER_RUN("Sequencer Run", 24),
     BLOCK_SCULPT_POS("Carve Position X", 25),
     BLOCK_SCULPT_DEPTH("Carve Depth Y", 26),
+    PLAITS_ENGINE("Plaits Engine (Hair)", 27),
 
     FX_DISTORTION_ON("Distortion On/Off", 30, true),
     FX_DISTORTION_P1("Distortion Drive", 31, true),

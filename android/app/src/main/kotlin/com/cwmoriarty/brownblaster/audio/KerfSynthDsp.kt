@@ -13,11 +13,14 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.math.tanh
 
 enum class KerfWaveFamily(val label: String, val lcdCode: String) {
     MASK("Mask", "nAS"),
     BEND("Bend", "bEnd"),
-    EIGHT_BIT("8-bit", "8bIt");
+    EIGHT_BIT("8-bit", "8bIt"),
+    HAIR("Hair", "HAir");
 
     companion object {
         fun fromOrdinal(ord: Int): KerfWaveFamily = entries.getOrElse(ord) { BEND }
@@ -250,11 +253,24 @@ private class KerfVoice {
     var heldByMidi = false
     var phaseA = 0.0
     var phaseB = 0.0
+    var phaseC = 0.0
+    var phaseD = 0.0
+    var phaseE = 0.0
+    var phaseF = 0.0
     var freqHz = 146.83
     var env = 0.0
     var envStage = 0 // 0=idle, 1=attack, 2=decay
     var velocity = 1.0
     var exciterEnv = 0.0
+    var pitchEnv = 0.0
+    var auxA = 0.0
+    var auxB = 0.0
+    var svfLp = 0.0
+    var svfBp = 0.0
+    var svfLp2 = 0.0
+    var svfBp2 = 0.0
+    var sampleHold = 0.0
+    var sampleHoldPhase = 0.0
     var morphBoost = 0.0
     var cutPhase = 0.0
     var cutActive = false
@@ -278,6 +294,20 @@ private class KerfVoice {
         this.velocity = velocity
         this.envStage = 1
         this.exciterEnv = 1.0
+        this.pitchEnv = 1.0
+        this.auxA = 0.0
+        this.auxB = 0.0
+        this.svfLp = 0.0
+        this.svfBp = 0.0
+        this.svfLp2 = 0.0
+        this.svfBp2 = 0.0
+        this.sampleHoldPhase = 0.0
+        this.phaseA = 0.0
+        this.phaseB = 0.0
+        this.phaseC = 0.0
+        this.phaseD = 0.0
+        this.phaseE = 0.0
+        this.phaseF = 0.0
         this.morphBoost = morphBoost
         this.cutActive = cutActive
         this.cutPhase = 0.0
@@ -292,6 +322,15 @@ private class KerfVoice {
         env = 0.0
         envStage = 0
         exciterEnv = 0.0
+        pitchEnv = 0.0
+        auxA = 0.0
+        auxB = 0.0
+        svfLp = 0.0
+        svfBp = 0.0
+        svfLp2 = 0.0
+        svfBp2 = 0.0
+        sampleHold = 0.0
+        sampleHoldPhase = 0.0
     }
 }
 
@@ -321,6 +360,7 @@ class KerfDsp(
 
     private val blockBits = AtomicIntegerArray(BLOCK_SIZE)
     private val waveFamilyRaw = AtomicInteger(KerfWaveFamily.BEND.ordinal)
+    private val plaitsEngineRaw = AtomicInteger(KerfPlaitsEngine.VIRTUAL_ANALOG.ordinal)
     private val scaleRaw = AtomicInteger(KerfScale.MINOR_PENT.ordinal)
     private val patternRaw = AtomicInteger(KerfPatternPreset.BACH_C_MINOR_FUGUE.ordinal)
     private val strikeBits = AtomicInteger(0.48f.toRawBits())
@@ -404,6 +444,7 @@ class KerfDsp(
     }
 
     fun setWaveFamily(family: KerfWaveFamily) = waveFamilyRaw.set(family.ordinal)
+    fun setPlaitsEngine(engine: KerfPlaitsEngine) = plaitsEngineRaw.set(engine.ordinal)
     fun setScale(scale: KerfScale) = scaleRaw.set(scale.ordinal)
     fun setPattern(pattern: KerfPatternPreset) = patternRaw.set(pattern.ordinal)
     fun setStrike(value: Float) = strikeBits.set(value.coerceIn(0f, 1f).toRawBits())
@@ -518,6 +559,305 @@ class KerfDsp(
                 val out = (mangled.toDouble() / 127.5) - 1.0
                 out * 0.72 + curveVal * 0.28
             }
+            KerfWaveFamily.HAIR -> 0.0
+        }
+    }
+
+    private val fmRatios = doubleArrayOf(0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 7.0)
+    private val vowelF1 = doubleArrayOf(730.0, 530.0, 270.0, 570.0, 300.0)
+    private val vowelF2 = doubleArrayOf(1090.0, 1840.0, 2290.0, 840.0, 870.0)
+    private val chord0 = doubleArrayOf(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    private val chord1 = doubleArrayOf(7.0, 5.0, 3.0, 3.0, 4.0, 4.0, 3.0, 4.0)
+    private val chord2 = doubleArrayOf(12.0, 7.0, 7.0, 10.0, 7.0, 11.0, 6.0, 8.0)
+
+    private fun evalPlaitsVoice(
+        v: KerfVoice,
+        engine: KerfPlaitsEngine,
+        freq: Double,
+        h: Double,
+        t: Double,
+        m: Double,
+    ): Double {
+        val twoPi = 2.0 * PI
+        val sr = sampleRate
+        val invSR = 1.0 / sr
+        val f = freq.coerceIn(24.0, sr * 0.42)
+        val dt = f * invSR
+
+        fun wrapPhase(p: Double): Double = if (p >= 1.0) p - floor(p) else p
+
+        return when (engine) {
+            KerfPlaitsEngine.VIRTUAL_ANALOG -> {
+                val nextA = v.phaseA + dt
+                val wrappedA = nextA >= 1.0
+                v.phaseA = wrapPhase(nextA)
+                val detuneRatio = 2.0.pow((h - 0.5) * 0.14 + m * 1.5)
+                v.phaseB = wrapPhase(v.phaseB + min(0.45, dt * detuneRatio))
+                if (wrappedA && m > 0.18) {
+                    v.phaseB = wrapPhase(v.phaseA * detuneRatio * (1.0 - m * 0.85))
+                }
+                val pw = 0.08 + t * 0.84
+                val pulse = if (v.phaseA < pw) 0.65 else -0.65
+                val saw = (2.0 * v.phaseB - 1.0) * 0.65
+                tanh((pulse * 0.55 + saw * 0.55) * 1.15)
+            }
+            KerfPlaitsEngine.WAVESHAPING -> {
+                v.phaseA = wrapPhase(v.phaseA + dt)
+                val p = v.phaseA
+                val knee = 0.08 + h * 0.84
+                val core = if (p < knee) (2.0 * (p / knee) - 1.0) else (1.0 - 2.0 * ((p - knee) / (1.0 - knee)))
+                val asym = (m - 0.5) * 0.65
+                val drive = 1.0 + t * 5.2
+                val folded = sin((core + asym) * drive * PI * 0.5)
+                tanh(folded * 0.92 + core * 0.18)
+            }
+            KerfPlaitsEngine.TWO_OP_FM -> {
+                val rIdx = (h * fmRatios.size).toInt().coerceIn(0, fmRatios.lastIndex)
+                val ratio = fmRatios[rIdx]
+                v.phaseA = wrapPhase(v.phaseA + dt)
+                v.phaseB = wrapPhase(v.phaseB + min(0.46, dt * ratio))
+                val mod = sin(v.phaseB * twoPi + v.auxA * (m * 2.2))
+                v.auxA = mod
+                val index = (t * 4.8) * (0.35 + 0.65 * v.env)
+                sin(v.phaseA * twoPi + mod * index) * 0.88
+            }
+            KerfPlaitsEngine.GRAIN_FORMANT -> {
+                val nextA = v.phaseA + dt
+                val reset = nextA >= 1.0
+                v.phaseA = wrapPhase(nextA)
+                val f1Mult = 1.5 + t * 9.5
+                val f2Mult = f1Mult * (1.0 + h * 1.8)
+                if (reset) {
+                    v.phaseB = 0.0
+                    v.phaseC = 0.0
+                }
+                v.phaseB = wrapPhase(v.phaseB + min(0.46, dt * f1Mult))
+                v.phaseC = wrapPhase(v.phaseC + min(0.46, dt * f2Mult))
+                val win = 0.5 * (1.0 - cos(v.phaseA * twoPi))
+                val sharpWin = max(0.0, win).pow(0.45 + m * 2.8)
+                (sin(v.phaseB * twoPi) * 0.65 + sin(v.phaseC * twoPi) * 0.35) * sharpWin * 0.96
+            }
+            KerfPlaitsEngine.HARMONIC_ADDITIVE -> {
+                v.phaseA = wrapPhase(v.phaseA + dt)
+                val baseAngle = v.phaseA * twoPi
+                val center = 1.0 + h * 6.5
+                val slope = 0.25 + t * 1.15
+                var sum = 0.0
+                for (k in 1..8) {
+                    val kf = k.toDouble()
+                    if (f * kf >= sr * 0.44) break
+                    val dist = abs(kf - center)
+                    val evenWeight = if ((k and 1) == 0) (0.2 + m * 0.9) else (1.0 - m * 0.25)
+                    val amp = exp(-dist * slope) * evenWeight / sqrt(kf)
+                    sum += sin(baseAngle * kf) * amp
+                }
+                tanh(sum * 0.72)
+            }
+            KerfPlaitsEngine.WAVETABLE -> {
+                v.phaseA = wrapPhase(v.phaseA + dt)
+                val a = v.phaseA * twoPi
+                val bank0 = sin(a) * 0.65 + sin(a * 2.0) * 0.35 * (1.0 - m) + sin(a * 3.0) * 0.35 * m
+                val bank1 = sin(a + sin(a * 2.0) * (0.5 + t * 2.2))
+                val bank2 = tanh((2.0 * v.phaseA - 1.0) * (1.4 + t * 2.4)) * 0.7 + sin(a * (3.0 + floor(m * 4.0))) * 0.3
+                val bank3 = sin(a) * cos(a * (2.0 + t * 5.0)) * (0.7 + m * 0.5)
+                val bPos = h * 3.0
+                val sig = when {
+                    bPos < 1.0 -> bank0 * (1.0 - bPos) + bank1 * bPos
+                    bPos < 2.0 -> {
+                        val u = bPos - 1.0
+                        bank1 * (1.0 - u) + bank2 * u
+                    }
+                    else -> {
+                        val u = bPos - 2.0
+                        bank2 * (1.0 - u) + bank3 * u
+                    }
+                }
+                tanh(sig * (0.85 + m * 0.35))
+            }
+            KerfPlaitsEngine.CHORD -> {
+                val cIdx = (h * chord0.size).toInt().coerceIn(0, chord0.lastIndex)
+                val inv = (t * 3.99).toInt()
+                val n0 = chord0[cIdx] + if (inv >= 1) 12.0 else 0.0
+                val n1 = chord1[cIdx] + if (inv >= 2) 12.0 else 0.0
+                val n2 = chord2[cIdx] + if (inv >= 3) 12.0 else 0.0
+                val n3 = chord0[cIdx] + 12.0
+                v.phaseA = wrapPhase(v.phaseA + min(0.45, dt * 2.0.pow(n0 / 12.0)))
+                v.phaseB = wrapPhase(v.phaseB + min(0.45, dt * 2.0.pow(n1 / 12.0)))
+                v.phaseC = wrapPhase(v.phaseC + min(0.45, dt * 2.0.pow(n2 / 12.0)))
+                v.phaseD = wrapPhase(v.phaseD + min(0.45, dt * 2.0.pow(n3 / 12.0)))
+                fun morphWave(p: Double): Double {
+                    val sine = sin(p * twoPi)
+                    val saw = 2.0 * p - 1.0
+                    val sq = if (p < 0.5) 0.85 else -0.85
+                    return if (m < 0.5) {
+                        val u = m * 2.0
+                        sine * (1.0 - u) + saw * u
+                    } else {
+                        val u = (m - 0.5) * 2.0
+                        saw * (1.0 - u) + sq * u
+                    }
+                }
+                (morphWave(v.phaseA) + morphWave(v.phaseB) + morphWave(v.phaseC) + morphWave(v.phaseD) * 0.7) * 0.28
+            }
+            KerfPlaitsEngine.SPEECH -> {
+                v.phaseA = wrapPhase(v.phaseA + dt)
+                val glottal = (2.0 * v.phaseA - 1.0) * (0.65 + h * 0.35) + if (v.phaseA < 0.22) 0.45 else -0.15
+                val vPos = t * 4.0
+                val i0 = vPos.toInt().coerceIn(0, 3)
+                val frac = vPos - i0.toDouble()
+                val shift = 2.0.pow((m - 0.5) * 1.1)
+                val f1 = ((vowelF1[i0] * (1.0 - frac) + vowelF1[i0 + 1] * frac) * shift).coerceIn(160.0, sr * 0.34)
+                val f2 = ((vowelF2[i0] * (1.0 - frac) + vowelF2[i0 + 1] * frac) * shift).coerceIn(320.0, sr * 0.38)
+                val g1 = min(0.70, 2.0 * sin(PI * f1 * invSR))
+                val g2 = min(0.70, 2.0 * sin(PI * f2 * invSR))
+                val damp = 0.22 + (1.0 - h) * 0.16
+                val hp1 = glottal - v.svfLp - damp * v.svfBp
+                v.svfBp += g1 * hp1
+                v.svfLp += g1 * v.svfBp
+                val hp2 = glottal - v.svfLp2 - damp * v.svfBp2
+                v.svfBp2 += g2 * hp2
+                v.svfLp2 += g2 * v.svfBp2
+                tanh((v.svfBp * 0.72 + v.svfBp2 * 0.52) * 0.95)
+            }
+            KerfPlaitsEngine.SWARM -> {
+                val sp = 0.004 + h * 0.045
+                v.phaseA = wrapPhase(v.phaseA + dt)
+                v.phaseB = wrapPhase(v.phaseB + min(0.46, dt * (1.0 + sp)))
+                v.phaseC = wrapPhase(v.phaseC + min(0.46, dt * (1.0 - sp * 0.97)))
+                v.phaseD = wrapPhase(v.phaseD + min(0.46, dt * (1.0 + sp * 2.03)))
+                v.phaseE = wrapPhase(v.phaseE + min(0.46, dt * (1.0 - sp * 1.93)))
+                val s0 = 2.0 * v.phaseA - 1.0
+                val s1 = 2.0 * v.phaseB - 1.0
+                val s2 = 2.0 * v.phaseC - 1.0
+                val s3 = 2.0 * v.phaseD - 1.0
+                val s4 = 2.0 * v.phaseE - 1.0
+                val raw = (s0 + (s1 + s2) * (0.45 + t * 0.55) + (s3 + s4) * (0.2 + t * 0.7)) * 0.24
+                val cut = min(0.68, 2.0 * sin(PI * min(sr * 0.36, f * (2.0 + t * 10.0)) * invSR))
+                v.svfLp += (raw - v.svfLp) * cut
+                tanh(v.svfLp * (1.1 + m * 1.6))
+            }
+            KerfPlaitsEngine.FILTERED_NOISE -> {
+                val clockHz = min(sr * 0.45, f * (0.5 + t * t * 18.0))
+                v.sampleHoldPhase += clockHz * invSR
+                if (v.sampleHoldPhase >= 1.0) {
+                    v.sampleHoldPhase -= floor(v.sampleHoldPhase)
+                    v.sampleHold = nextNoise()
+                }
+                val fc = (f * (1.2 + m * 4.5)).coerceIn(70.0, sr * 0.36)
+                val g = min(0.70, 2.0 * sin(PI * fc * invSR))
+                val damp = max(0.16, 0.92 - m * 0.72)
+                val hp = v.sampleHold - v.svfLp - damp * v.svfBp
+                v.svfBp += g * hp
+                v.svfLp += g * v.svfBp
+                val sig = if (h < 0.5) {
+                    val u = h * 2.0
+                    v.svfLp * (1.0 - u) + v.svfBp * u
+                } else {
+                    val u = (h - 0.5) * 2.0
+                    v.svfBp * (1.0 - u) + hp * u
+                }
+                tanh(sig * 0.85)
+            }
+            KerfPlaitsEngine.PARTICLE -> {
+                val rate = 18.0 + t * t * 240.0
+                v.sampleHoldPhase += rate * invSR
+                var impulse = 0.0
+                if (v.sampleHoldPhase >= 1.0) {
+                    v.sampleHoldPhase -= 1.0
+                    val rnd = nextNoise()
+                    if (abs(rnd) < (0.35 + t * 0.65)) {
+                        impulse = rnd * 2.4
+                        v.auxA = 2.0.pow(nextNoise() * h * 1.4)
+                    }
+                }
+                val mult = max(0.25, if (v.auxA == 0.0) 1.0 else v.auxA)
+                val grainF = (f * (1.5 + m * 3.0) * mult).coerceIn(90.0, sr * 0.36)
+                val g = min(0.70, 2.0 * sin(PI * grainF * invSR))
+                val damp = max(0.12, 0.48 - m * 0.32)
+                val hp = (impulse + v.exciterEnv * nextNoise() * 0.8) - v.svfLp - damp * v.svfBp
+                v.svfBp += g * hp
+                v.svfLp += g * v.svfBp
+                tanh(v.svfBp * 1.15)
+            }
+            KerfPlaitsEngine.STRING -> {
+                val stiffness = h * 0.06
+                v.phaseA = wrapPhase(v.phaseA + dt)
+                v.phaseB = wrapPhase(v.phaseB + min(0.46, dt * (2.0 + stiffness * 4.0)))
+                v.phaseC = wrapPhase(v.phaseC + min(0.46, dt * (3.0 + stiffness * 9.0)))
+                v.phaseD = wrapPhase(v.phaseD + min(0.46, dt * (4.0 + stiffness * 16.0)))
+                val dampPow = 0.7 + m * 2.4
+                val env2 = max(0.0, v.env).pow(1.0 + dampPow * 0.4)
+                val env3 = max(0.0, v.env).pow(1.0 + dampPow * 0.9)
+                val env4 = max(0.0, v.env).pow(1.0 + dampPow * 1.4)
+                val pluck = v.exciterEnv * nextNoise() * (0.28 + t * 0.55)
+                val body = sin(v.phaseA * twoPi) * 0.58 +
+                    sin(v.phaseB * twoPi) * (0.22 + t * 0.32) * env2 +
+                    sin(v.phaseC * twoPi) * (0.10 + t * 0.26) * env3 +
+                    sin(v.phaseD * twoPi) * (0.04 + t * 0.20) * env4
+                tanh((body + pluck) * 1.05)
+            }
+            KerfPlaitsEngine.MODAL -> {
+                val r2 = 2.0 + h * 1.756
+                val r3 = 3.0 + h * 2.404
+                val r4 = 4.0 + h * 4.933
+                v.phaseA = wrapPhase(v.phaseA + dt)
+                v.phaseB = wrapPhase(v.phaseB + min(0.46, dt * r2))
+                v.phaseC = wrapPhase(v.phaseC + min(0.46, dt * r3))
+                v.phaseD = wrapPhase(v.phaseD + min(0.46, dt * r4))
+                val dPow = 0.5 + m * 2.2
+                val e2 = max(0.0, v.env).pow(1.0 + dPow * 0.45)
+                val e3 = max(0.0, v.env).pow(1.0 + dPow * 1.0)
+                val e4 = max(0.0, v.env).pow(1.0 + dPow * 1.6)
+                val mallet = v.exciterEnv * nextNoise() * (0.32 + t * 0.48)
+                val bell = sin(v.phaseA * twoPi) * 0.54 +
+                    sin(v.phaseB * twoPi) * (0.26 + t * 0.28) * e2 +
+                    sin(v.phaseC * twoPi) * (0.12 + t * 0.24) * e3 +
+                    sin(v.phaseD * twoPi) * (0.06 + t * 0.18) * e4
+                tanh((bell + mallet) * 1.08)
+            }
+            KerfPlaitsEngine.BASS_DRUM -> {
+                v.pitchEnv *= exp(-1.0 / ((0.008 + (1.0 - h) * 0.042) * sr))
+                val kickBase = (f * 0.36).coerceIn(36.0, 140.0)
+                val kickF = kickBase * (1.0 + v.pitchEnv * (1.8 + h * 5.2))
+                v.phaseA = wrapPhase(v.phaseA + min(0.42, kickF * invSR))
+                val body = sin(v.phaseA * twoPi)
+                val click = v.exciterEnv * (sin(v.phaseA * twoPi * 5.5) * 0.45 + nextNoise() * 0.55) * (0.15 + t * 0.85)
+                val drive = 1.0 + m * 3.4
+                tanh((body * 0.92 + click * 0.65) * drive) / tanh(max(1.0, drive * 0.72))
+            }
+            KerfPlaitsEngine.SNARE_DRUM -> {
+                v.pitchEnv *= exp(-1.0 / (0.016 * sr))
+                val shellF = (f * (0.65 + t * 0.65)).coerceIn(120.0, 380.0)
+                v.phaseA = wrapPhase(v.phaseA + min(0.42, shellF * (1.0 + v.pitchEnv * (0.6 + h * 1.4)) * invSR))
+                v.phaseB = wrapPhase(v.phaseB + min(0.44, shellF * 1.618 * invSR))
+                val shell = (sin(v.phaseA * twoPi) * 0.65 + sin(v.phaseB * twoPi) * 0.35) * max(0.0, v.env).pow(1.4)
+                val rawN = nextNoise()
+                val hpN = rawN - v.auxA
+                v.auxA = rawN * 0.62 + v.auxA * 0.38
+                val wires = hpN * (0.28 + m * 0.85)
+                val snap = v.exciterEnv * hpN * (0.4 + h * 0.9)
+                tanh((shell * (1.0 - m * 0.35) + wires + snap) * 1.15)
+            }
+            KerfPlaitsEngine.HI_HAT -> {
+                val baseF = (f * (1.2 + t * 2.2)).coerceIn(240.0, 1800.0)
+                v.phaseA = wrapPhase(v.phaseA + min(0.46, baseF * 1.0000 * invSR))
+                v.phaseB = wrapPhase(v.phaseB + min(0.46, baseF * 1.4471 * invSR))
+                v.phaseC = wrapPhase(v.phaseC + min(0.46, baseF * 1.6170 * invSR))
+                v.phaseD = wrapPhase(v.phaseD + min(0.46, baseF * 1.9265 * invSR))
+                v.phaseE = wrapPhase(v.phaseE + min(0.46, baseF * 2.5028 * invSR))
+                v.phaseF = wrapPhase(v.phaseF + min(0.46, baseF * 2.6637 * invSR))
+                val metal = ((if (v.phaseA < 0.5) 1.0 else -1.0) +
+                    (if (v.phaseB < 0.5) 1.0 else -1.0) +
+                    (if (v.phaseC < 0.5) 1.0 else -1.0) +
+                    (if (v.phaseD < 0.5) 1.0 else -1.0) +
+                    (if (v.phaseE < 0.5) 1.0 else -1.0) +
+                    (if (v.phaseF < 0.5) 1.0 else -1.0)) * (1.0 / 6.0)
+                val mixed = metal * (0.28 + h * 0.72) + nextNoise() * (0.72 - h * 0.45)
+                val hpAlpha = 0.25 + m * 0.62
+                val hpOut = mixed - v.auxA
+                v.auxA = mixed * (1.0 - hpAlpha) + v.auxA * hpAlpha
+                tanh(hpOut * 1.35)
+            }
         }
     }
 
@@ -610,6 +950,7 @@ class KerfDsp(
         smoothDecay += (targetDecay - smoothDecay) * 0.0015
 
         val family = KerfWaveFamily.fromOrdinal(waveFamilyRaw.get())
+        val plaitsEngine = KerfPlaitsEngine.fromOrdinal(plaitsEngineRaw.get())
 
         // Drain lock-free MIDI / chromatic keyboard / strum event ring
         val writeHead = midiWriteHead.get()
@@ -687,7 +1028,9 @@ class KerfDsp(
         val driftDetune = (1.0 + (0.002 + smoothDrift * 0.011) * sin(lfoPhase * 2.0 * PI)) * bendMult
 
         // STRIKE controls attack punch & brightness; DECAY independently controls note tail length (60ms .. 3.2s)
-        val attackRate = 1.0 / ((0.060 - smoothStrike * 0.057) * sampleRate)
+        val isHairMode = family == KerfWaveFamily.HAIR
+        val attackSec = if (isHairMode) 0.004 else (0.060 - smoothStrike * 0.057)
+        val attackRate = 1.0 / max(1.0, attackSec * sampleRate)
         val decaySec = 0.06 + (smoothDecay * smoothDecay) * 3.14
         val decayCoeff = exp(-1.0 / max(200.0, decaySec * sampleRate))
         val holdDecayCoeff = exp(-1.0 / max(400.0, (0.45 + smoothDecay * 3.8) * sampleRate))
@@ -715,19 +1058,34 @@ class KerfDsp(
                 }
             }
 
-            val ex = v.exciterEnv * nextNoise() * (0.18 + smoothStrike * 0.42)
-            v.exciterEnv *= exciterDecay
+            var sig: Double
+            if (isHairMode) {
+                val fNote = v.freqHz * bendMult
+                val sample = evalPlaitsVoice(
+                    v = v,
+                    engine = plaitsEngine,
+                    freq = fNote,
+                    h = smoothStrike,
+                    t = smoothBore,
+                    m = smoothDrift,
+                )
+                v.exciterEnv *= exciterDecay
+                sig = sample * v.env * v.velocity
+            } else {
+                val ex = v.exciterEnv * nextNoise() * (0.18 + smoothStrike * 0.42)
+                v.exciterEnv *= exciterDecay
 
-            val fA = v.freqHz * driftDetune
-            val fB = v.freqHz * (0.5015 + smoothDrift * 0.004)
-            v.phaseA += fA / sampleRate
-            if (v.phaseA >= 1.0) v.phaseA -= 1.0
-            v.phaseB += fB / sampleRate
-            if (v.phaseB >= 1.0) v.phaseB -= 1.0
+                val fA = v.freqHz * driftDetune
+                val fB = v.freqHz * (0.5015 + smoothDrift * 0.004)
+                v.phaseA += fA / sampleRate
+                if (v.phaseA >= 1.0) v.phaseA -= 1.0
+                v.phaseB += fB / sampleRate
+                if (v.phaseB >= 1.0) v.phaseB -= 1.0
 
-            val wA = evalWave(v.phaseA, family, smoothStrike, v.morphBoost)
-            val wB = evalWave(v.phaseB, family, smoothStrike * 0.7, 0.2)
-            var sig = (wA * 0.68 + wB * 0.32 + ex) * v.env * v.velocity
+                val wA = evalWave(v.phaseA, family, smoothStrike, v.morphBoost)
+                val wB = evalWave(v.phaseB, family, smoothStrike * 0.7, 0.2)
+                sig = (wA * 0.68 + wB * 0.32 + ex) * v.env * v.velocity
+            }
 
             if (v.cutActive) {
                 v.cutPhase += 14.0 / sampleRate
@@ -739,63 +1097,70 @@ class KerfDsp(
             dryR += sig * (0.5 + v.pan * 0.45)
         }
 
-        val toneCut = 0.14 + smoothStrike * 0.48
-        lpToneL += (dryL - lpToneL) * toneCut
-        lpToneR += (dryR - lpToneR) * toneCut
-        val shapedL = dryL * 0.45 + lpToneL * 0.55
-        val shapedR = dryR * 0.45 + lpToneR * 0.55
-
-        var resL = 0.0
-        var resR = 0.0
-        if (smoothBore > 0.01) {
-            val fbAmt = smoothBore * 0.36
-            val resInL = shapedL + BrownBandCurve.softLimit(tubeFbR * fbAmt)
-            val resInR = shapedR + BrownBandCurve.softLimit(tubeFbL * fbAmt)
-            for (b in 0 until RESONATOR_COUNT) {
-                resL += resonators[b].processL(resInL)
-                resR += resonators[b].processR(resInR)
-            }
-            resL *= 0.32
-            resR *= 0.32
-            tubeFbL = resL
-            tubeFbR = resR
+        var mixL: Double
+        var mixR: Double
+        if (isHairMode) {
+            mixL = dryL
+            mixR = dryR
         } else {
-            tubeFbL = 0.0
-            tubeFbR = 0.0
-        }
+            val toneCut = 0.14 + smoothStrike * 0.48
+            lpToneL += (dryL - lpToneL) * toneCut
+            lpToneR += (dryR - lpToneR) * toneCut
+            val shapedL = dryL * 0.45 + lpToneL * 0.55
+            val shapedR = dryR * 0.45 + lpToneR * 0.55
 
-        val boreMix = smoothBore * 0.72
-        var mixL = shapedL * (1.0 - boreMix * 0.42) + resL * boreMix
-        var mixR = shapedR * (1.0 - boreMix * 0.42) + resR * boreMix
-
-        if (smoothDrift > 0.01) {
-            var dL = mixL
-            var dR = mixR
-            val dispG = 0.35 + smoothDrift * 0.35
-            for (i in dispL.indices) {
-                dL = dispL[i].process(dL, dispG)
-                dR = dispR[i].process(dR, dispG)
+            var resL = 0.0
+            var resR = 0.0
+            if (smoothBore > 0.01) {
+                val fbAmt = smoothBore * 0.36
+                val resInL = shapedL + BrownBandCurve.softLimit(tubeFbR * fbAmt)
+                val resInR = shapedR + BrownBandCurve.softLimit(tubeFbL * fbAmt)
+                for (b in 0 until RESONATOR_COUNT) {
+                    resL += resonators[b].processL(resInL)
+                    resR += resonators[b].processR(resInR)
+                }
+                resL *= 0.32
+                resR *= 0.32
+                tubeFbL = resL
+                tubeFbR = resR
+            } else {
+                tubeFbL = 0.0
+                tubeFbR = 0.0
             }
 
-            val tapL = delayL[delayIdxL]
-            val tapR = delayR[delayIdxR]
-            val delayFb = 0.20 + smoothDrift * 0.34
-            delayL[delayIdxL] = dL + tapR * delayFb
-            delayR[delayIdxR] = dR + tapL * delayFb
-            delayIdxL++; if (delayIdxL >= delayL.size) delayIdxL = 0
-            delayIdxR++; if (delayIdxR >= delayR.size) delayIdxR = 0
+            val boreMix = smoothBore * 0.72
+            mixL = shapedL * (1.0 - boreMix * 0.42) + resL * boreMix
+            mixR = shapedR * (1.0 - boreMix * 0.42) + resR * boreMix
 
-            var revL = (mixL + tapL * 0.55) * 0.5
-            var revR = (mixR + tapR * 0.55) * 0.5
-            val plateG = 0.46 + smoothDrift * 0.18
-            for (i in plateL.indices) {
-                revL = plateL[i].process(revL, plateG)
-                revR = plateR[i].process(revR, plateG)
+            if (smoothDrift > 0.01) {
+                var dL = mixL
+                var dR = mixR
+                val dispG = 0.35 + smoothDrift * 0.35
+                for (i in dispL.indices) {
+                    dL = dispL[i].process(dL, dispG)
+                    dR = dispR[i].process(dR, dispG)
+                }
+
+                val tapL = delayL[delayIdxL]
+                val tapR = delayR[delayIdxR]
+                val delayFb = 0.20 + smoothDrift * 0.34
+                delayL[delayIdxL] = dL + tapR * delayFb
+                delayR[delayIdxR] = dR + tapL * delayFb
+                delayIdxL++; if (delayIdxL >= delayL.size) delayIdxL = 0
+                delayIdxR++; if (delayIdxR >= delayR.size) delayIdxR = 0
+
+                var revL = (mixL + tapL * 0.55) * 0.5
+                var revR = (mixR + tapR * 0.55) * 0.5
+                val plateG = 0.46 + smoothDrift * 0.18
+                for (i in plateL.indices) {
+                    revL = plateL[i].process(revL, plateG)
+                    revR = plateR[i].process(revR, plateG)
+                }
+
+                val wet = smoothDrift * 0.56
+                mixL = mixL * (1.0 - wet * 0.25) + (tapL * 0.36 + revL * 0.64) * wet
+                mixR = mixR * (1.0 - wet * 0.25) + (tapR * 0.36 + revR * 0.64) * wet
             }
-
-            val wet = smoothDrift * 0.56
-            mixL = mixL * (1.0 - wet * 0.25) + (tapL * 0.36 + revL * 0.64) * wet
-            mixR = mixR * (1.0 - wet * 0.25) + (tapR * 0.36 + revR * 0.64) * wet
         }
 
         // Reorderable 8-FX stereo rack

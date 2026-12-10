@@ -426,39 +426,40 @@ fun SevenSegmentClockView(
 }
 
 private fun segmentMask(ch: Char): Int = when (ch) {
-    '0' -> 0b0111111
-    '1' -> 0b0000110
-    '2' -> 0b1011011
+    '0', 'O' -> 0b0111111
+    '1', 'I', 'l' -> 0b0000110
+    '2', 'Z' -> 0b1011011
     '3' -> 0b1001111
     '4' -> 0b1100110
-    '5' -> 0b1101101
+    '5', 'S' -> 0b1101101
     '6' -> 0b1111101
     '7' -> 0b0000111
     '8' -> 0b1111111
-    '9' -> 0b1101111
+    '9', 'g' -> 0b1101111
     '-' -> 0b1000000
     'A' -> 0b1110111
+    'a' -> 0b1011111
     'b' -> 0b1111100
     'C' -> 0b0111001
     'c' -> 0b1011000
     'd' -> 0b1011110
     'E' -> 0b1111001
+    'e' -> 0b1111011
     'F' -> 0b1110001
     'G' -> 0b0111101
     'H' -> 0b1110110
     'h' -> 0b1110100
-    'I' -> 0b0000110
+    'i' -> 0b0000100
     'L' -> 0b0111000
     'n' -> 0b1010100
-    'O' -> 0b0111111
     'o' -> 0b1011100
     'P' -> 0b1110011
     'q' -> 0b1100111
     'r' -> 0b1010000
-    'S' -> 0b1101101
     't' -> 0b1111000
     'U' -> 0b0111110
-    'Y' -> 0b1101110
+    'u' -> 0b0011100
+    'Y', 'y' -> 0b1101110
     else -> 0b0000000
 }
 
@@ -1312,6 +1313,7 @@ private fun smoothCurvePath(pts: List<Offset>): Path {
 
 private const val POWER_OFF_THRESHOLD = 0.04f
 private const val POWER_ON_DEAD_ZONE = 0.11f
+private const val TAP_MAX_TRAVEL_DP = 6f
 
 @Composable
 fun BraunRotaryKnob(
@@ -1321,6 +1323,7 @@ fun BraunRotaryKnob(
     label: String = "Volume",
     isPowerSwitch: Boolean = false,
     isPoweredOn: Boolean = true,
+    onPowerToggle: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalBraunColors.current
@@ -1328,6 +1331,7 @@ fun BraunRotaryKnob(
     val currentVolume by rememberUpdatedState(volume)
     val currentPoweredOn by rememberUpdatedState(isPoweredOn)
     val currentOnVolumeChange by rememberUpdatedState(onVolumeChange)
+    val currentOnPowerToggle by rememberUpdatedState(onPowerToggle)
     var deadZoneCreep by remember { mutableFloatStateOf(0f) }
 
     val displayedValue = if (isPowerSwitch) {
@@ -1357,6 +1361,7 @@ fun BraunRotaryKnob(
 
         val sidePx = with(density) { sideDp.dp.toPx() }
         val dialDiameterPx = with(density) { dialDiameterDp.dp.toPx() }
+        val tapSlopPx = with(density) { TAP_MAX_TRAVEL_DP.dp.toPx() }
 
         Box(
             modifier = Modifier
@@ -1378,10 +1383,16 @@ fun BraunRotaryKnob(
                             var virtualRaw = startVal
                             var lastTickStep = (startVal * 20f).roundToInt()
                             var preClickTicked = false
+                            var maxTravelPx = 0f
+                            var didTriggerDragPowerChange = false
                             val useCircular = hypot(dx0, dy0) >= dialDiameterPx * 0.34f
                             var lastAngleDeg = (atan2(dx0.toDouble(), -dy0.toDouble()) * 180.0 / PI).toFloat()
 
                             fun handlePowerPos(pos: Offset) {
+                                val travel = hypot(pos.x - down.position.x, pos.y - down.position.y)
+                                if (travel > maxTravelPx) maxTravelPx = travel
+                                if (maxTravelPx < tapSlopPx) return
+
                                 if (useCircular) {
                                     val dx = pos.x - center.x
                                     val dy = pos.y - center.y
@@ -1403,6 +1414,7 @@ fun BraunRotaryKnob(
                                 if (!localPower) {
                                     if (virtualRaw >= POWER_ON_DEAD_ZONE) {
                                         localPower = true
+                                        didTriggerDragPowerChange = true
                                         deadZoneCreep = 0f
                                         preClickTicked = false
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1421,6 +1433,7 @@ fun BraunRotaryKnob(
                                 } else {
                                     if (virtualRaw < POWER_OFF_THRESHOLD) {
                                         localPower = false
+                                        didTriggerDragPowerChange = true
                                         deadZoneCreep = 0f
                                         preClickTicked = false
                                         lastTickStep = 0
@@ -1446,6 +1459,15 @@ fun BraunRotaryKnob(
                                 change.consume()
                             }
                             deadZoneCreep = 0f
+                            if (!didTriggerDragPowerChange && maxTravelPx < tapSlopPx) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                val toggle = currentOnPowerToggle
+                                if (toggle != null) {
+                                    toggle()
+                                } else {
+                                    currentOnVolumeChange(if (currentPoweredOn) 0f else 0.72f)
+                                }
+                            }
                         } else {
                             val startVolume = currentVolume
                             var lastTickStep = (startVolume * 20f).roundToInt()

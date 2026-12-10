@@ -89,6 +89,7 @@ fun BrownBlasterScreen(
     routeState: AudioRouteState,
     castState: CastState,
     onSetPowerVolume: (Float) -> Unit,
+    onTogglePower: () -> Unit = {},
     onSetBandGain: (Float, Int) -> Unit,
     onAddSleepMinutes: (Int) -> Unit,
     onClearSleepTimer: () -> Unit,
@@ -229,6 +230,7 @@ fun BrownBlasterScreen(
                             isWide = isWide,
                             scale = uiScale,
                             onSetPowerVolume = onSetPowerVolume,
+                            onTogglePower = onTogglePower,
                             onCycleThemeMode = onCycleThemeMode,
                             onOpenFXOutputSheet = {
                                 onRefreshRoutes()
@@ -253,6 +255,7 @@ fun BrownBlasterScreen(
                             onCycleThemeMode = onCycleThemeMode,
                             onSetBandGain = onSetBandGain,
                             onSetPowerVolume = onSetPowerVolume,
+                            onTogglePower = onTogglePower,
                             onAddSleepMinutes = onAddSleepMinutes,
                             onClearSleepTimer = onClearSleepTimer,
                             onPresetPressDown = onPresetPressDown,
@@ -276,6 +279,7 @@ fun BrownBlasterScreen(
                             onCycleThemeMode = onCycleThemeMode,
                             onSetBandGain = onSetBandGain,
                             onSetPowerVolume = onSetPowerVolume,
+                            onTogglePower = onTogglePower,
                             onAddSleepMinutes = onAddSleepMinutes,
                             onClearSleepTimer = onClearSleepTimer,
                             onPresetPressDown = onPresetPressDown,
@@ -399,6 +403,7 @@ private fun LandscapeConsoleLayout(
     onCycleThemeMode: () -> Unit,
     onSetBandGain: (Float, Int) -> Unit,
     onSetPowerVolume: (Float) -> Unit,
+    onTogglePower: () -> Unit,
     onAddSleepMinutes: (Int) -> Unit,
     onClearSleepTimer: () -> Unit,
     onPresetPressDown: (Int) -> Unit,
@@ -463,6 +468,7 @@ private fun LandscapeConsoleLayout(
                 showNumbers = volumeH >= 118f,
                 scale = scale,
                 onPowerVolumeChange = onSetPowerVolume,
+                onTogglePower = onTogglePower,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(volumeH.dp),
@@ -508,6 +514,7 @@ private fun PortraitConsoleLayout(
     onCycleThemeMode: () -> Unit,
     onSetBandGain: (Float, Int) -> Unit,
     onSetPowerVolume: (Float) -> Unit,
+    onTogglePower: () -> Unit,
     onAddSleepMinutes: (Int) -> Unit,
     onClearSleepTimer: () -> Unit,
     onPresetPressDown: (Int) -> Unit,
@@ -582,6 +589,7 @@ private fun PortraitConsoleLayout(
                 showNumbers = true,
                 scale = scale,
                 onPowerVolumeChange = onSetPowerVolume,
+                onTogglePower = onTogglePower,
                 modifier = Modifier
                     .width(volumeW.dp)
                     .fillMaxHeight(),
@@ -861,6 +869,7 @@ private fun VolumeModule(
     showNumbers: Boolean,
     scale: Float,
     onPowerVolumeChange: (Float) -> Unit,
+    onTogglePower: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalBraunColors.current
@@ -883,6 +892,7 @@ private fun VolumeModule(
                     label = "Power and Volume",
                     isPowerSwitch = true,
                     isPoweredOn = isPoweredOn,
+                    onPowerToggle = onTogglePower,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()

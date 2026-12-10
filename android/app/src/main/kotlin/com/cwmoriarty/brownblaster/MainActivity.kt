@@ -129,6 +129,19 @@ class MainActivity : ComponentActivity() {
                         }
                         engine.setPowerVolumeFromDial(rawVal)
                     },
+                    onTogglePower = {
+                        if (!uiState.isPlaying && !requestedNotifOnce && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            requestedNotifOnce = true
+                            val granted = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.POST_NOTIFICATIONS,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (!granted) {
+                                notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        }
+                        engine.togglePlayback()
+                    },
                     onSetBandGain = engine::setBandGain,
                     onAddSleepMinutes = engine::addSleepMinutes,
                     onClearSleepTimer = engine::clearSleepTimer,
@@ -166,6 +179,8 @@ class MainActivity : ComponentActivity() {
                             onCycleScale = engine::cycleKerfScale,
                             onRandomizePatch = engine::randomizeKerfPatch,
                             onSelectWaveFamily = engine::setKerfWaveFamily,
+                            onSelectOrCycleHair = engine::selectOrCycleHairEngine,
+                            onStepPlaitsEngine = engine::stepPlaitsEngine,
                             onToggleFX = engine::toggleKerfFX,
                             onSetFXParam = engine::setKerfFXParam,
                             onMoveFX = engine::moveKerfFX,
