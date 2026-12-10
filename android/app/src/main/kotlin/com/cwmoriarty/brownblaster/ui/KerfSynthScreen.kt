@@ -1911,15 +1911,16 @@ private fun KerfOutputShortcutColumn(
         }
 
         Text(
-            text = "Out",
+            text = "FX/OUT",
             style = TextStyle(
-                fontSize = (7.6f * scale).sp,
+                fontSize = ((if (isPortrait) 7.4f else 6.6f) * scale).sp,
                 fontWeight = if (isFXOrExternal) FontWeight.SemiBold else FontWeight.Medium,
                 color = if (isFXOrExternal) palette.charcoal else palette.mutedLabel,
                 textAlign = TextAlign.Center,
             ),
             maxLines = 1,
             softWrap = false,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

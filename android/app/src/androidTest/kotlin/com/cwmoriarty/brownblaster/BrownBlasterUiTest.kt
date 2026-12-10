@@ -274,7 +274,8 @@ class BrownBlasterUiTest {
         grille.performClick()
         composeRule.waitForIdle()
 
-        // Open FX & Output sheet via "Out" and verify 8-FX rack + Connect to a Device
+        // Open FX & Output sheet via "FX/OUT" and verify 8-FX rack + Connect to a Device
+        composeRule.onNodeWithText("FX/OUT").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("FX rack and audio output").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("FX & Output").assertIsDisplayed()

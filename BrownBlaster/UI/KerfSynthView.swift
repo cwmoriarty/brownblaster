@@ -939,10 +939,11 @@ struct KerfSynthView: View {
                     .frame(height: keyH)
                     .background(BraunKeycapSurface(cornerRadius: 5.5 * scale, isPressed: false, isActive: isFXOrExternal))
 
-                Text("Out")
-                    .font(BraunTypography.scaleLabel(size: 7.6 * scale, weight: isFXOrExternal ? .semibold : .medium))
+                Text("FX/OUT")
+                    .font(BraunTypography.scaleLabel(size: 7.5 * scale, weight: isFXOrExternal ? .semibold : .medium))
                     .foregroundStyle(isFXOrExternal ? BraunPalette.charcoal : BraunPalette.mutedLabel)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.6)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
