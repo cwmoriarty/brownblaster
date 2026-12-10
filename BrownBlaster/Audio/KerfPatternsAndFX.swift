@@ -1107,13 +1107,13 @@ nonisolated enum KerfFXType: Int, CaseIterable, Identifiable, Codable, Sendable 
     var defaultParams: (Float, Float, Float) {
         switch self {
         case .distortion:   return (0.45, 0.62, 0.55)
-        case .reverb:       return (0.52, 0.42, 0.28)
-        case .reverseBloom: return (0.58, 0.64, 0.46)
-        case .delay:        return (0.44, 0.42, 0.34)
+        case .reverb:       return (0.52, 0.42, 0.34)
+        case .reverseBloom: return (0.62, 0.72, 0.64)
+        case .delay:        return (0.44, 0.45, 0.38)
         case .phaser:       return (0.34, 0.68, 0.46)
         case .flanger:      return (0.28, 0.60, 0.42)
         case .bitcrush:     return (0.42, 0.36, 0.55)
-        case .chorus:       return (0.36, 0.58, 0.45)
+        case .chorus:       return (0.36, 0.58, 0.48)
         }
     }
 }
@@ -1420,6 +1420,8 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
     private let bloomMask: Int
     private var bloomWriteIdx: Int = 0
     private var bloomGrainPhase: Double = 0
+    private var bloomPreApL: [FXAllpassDelay]
+    private var bloomPreApR: [FXAllpassDelay]
     private var bloomApL: [FXAllpassDelay]
     private var bloomApR: [FXAllpassDelay]
     private var bloomFbL: Double = 0
@@ -1476,15 +1478,17 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
         self.revApR = [579, 464].map { FXAllpassDelay(length: Int(Double($0) * srScale)) }
 
         var bSize = 1024
-        while bSize < Int(sampleRate * 1.8) { bSize <<= 1 }
+        while bSize < Int(sampleRate * 2.2) { bSize <<= 1 }
         self.bloomSize = bSize
         self.bloomMask = bSize - 1
         self.bloomBufL = .allocate(capacity: bSize)
         self.bloomBufR = .allocate(capacity: bSize)
         self.bloomBufL.initialize(repeating: 0, count: bSize)
         self.bloomBufR.initialize(repeating: 0, count: bSize)
-        self.bloomApL = [313, 617, 941].map { FXAllpassDelay(length: Int(Double($0) * srScale)) }
-        self.bloomApR = [337, 643, 977].map { FXAllpassDelay(length: Int(Double($0) * srScale)) }
+        self.bloomPreApL = [193, 353, 521].map { FXAllpassDelay(length: Int(Double($0) * srScale)) }
+        self.bloomPreApR = [211, 379, 547].map { FXAllpassDelay(length: Int(Double($0) * srScale)) }
+        self.bloomApL = [419, 733, 1087].map { FXAllpassDelay(length: Int(Double($0) * srScale)) }
+        self.bloomApR = [443, 761, 1123].map { FXAllpassDelay(length: Int(Double($0) * srScale)) }
 
         self.delayLineL = FXDelayLine(minSamples: Int(sampleRate * 1.1))
         self.delayLineR = FXDelayLine(minSamples: Int(sampleRate * 1.1))
@@ -1509,6 +1513,8 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
         bloomBufL.deallocate()
         bloomBufR.deinitialize(count: bloomSize)
         bloomBufR.deallocate()
+        for a in bloomPreApL { a.deallocate() }
+        for a in bloomPreApR { a.deallocate() }
         for a in bloomApL { a.deallocate() }
         for a in bloomApR { a.deallocate() }
         delayLineL.deallocate()
@@ -1558,6 +1564,8 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
         bloomBufR.update(repeating: 0, count: bloomSize)
         bloomWriteIdx = 0; bloomGrainPhase = 0
         bloomFbL = 0; bloomFbR = 0; bloomLpL = 0; bloomLpR = 0
+        for i in 0..<bloomPreApL.count { bloomPreApL[i].clear() }
+        for i in 0..<bloomPreApR.count { bloomPreApR[i].clear() }
         for i in 0..<bloomApL.count { bloomApL[i].clear() }
         for i in 0..<bloomApR.count { bloomApR[i].clear() }
         delayLineL.clear(); delayLineR.clear()
@@ -1593,78 +1601,141 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
 
             switch fxIdx {
             case KerfFXType.distortion.rawValue:
-                let drive = 1.0 + p1 * 17.0
-                let shapedL = tanh(l * drive + 0.14 * l * l * drive * 0.25) / tanh(max(1.0, drive * 0.55))
-                let shapedR = tanh(r * drive + 0.14 * r * r * drive * 0.25) / tanh(max(1.0, drive * 0.55))
-                let lpCoeff = 0.05 + p2 * p2 * 0.85
+                // Warm asymmetric overdrive with drive-tracking unity compensation
+                let drive = 1.6 + p1 * 18.0
+                let driveTrim = 0.15 + (0.46 / (1.0 + p1 * 7.5))
+                let shapedL = tanh(l * drive + 0.14 * l * l * drive * 0.25) * driveTrim
+                let shapedR = tanh(r * drive + 0.14 * r * r * drive * 0.25) * driveTrim
+                let lpCoeff = 0.08 + p2 * p2 * 0.86
                 distToneL += (shapedL - distToneL) * lpCoeff
                 distToneR += (shapedR - distToneR) * lpCoeff
-                l = l * (1.0 - p3) + distToneL * p3
-                r = r * (1.0 - p3) + distToneR * p3
+                let toneMakeup = 1.0 + (1.0 - p2) * 0.45
+                let wetL = distToneL * toneMakeup
+                let wetR = distToneR * toneMakeup
+                l = l * (1.0 - p3) + wetL * p3 * 1.06
+                r = r * (1.0 - p3) + wetR * p3 * 1.06
 
             case KerfFXType.reverb.rawValue:
-                let fb = 0.62 + p1 * 0.31
-                let damp = 0.12 + p2 * 0.68
-                let monoIn = (l + r) * 0.35
+                // Lush stereo Schroeder/Freeverb with unity-calibrated comb gain & equal-power mix
+                let fb = 0.66 + p1 * 0.29
+                let damp = 0.10 + p2 * 0.66
+                let inRevL = l * 0.72 + r * 0.28
+                let inRevR = r * 0.72 + l * 0.28
                 var sumL = 0.0
                 var sumR = 0.0
                 for c in 0..<4 {
-                    sumL += revCombsL[c].process(monoIn, feedback: fb, damp: damp)
-                    sumR += revCombsR[c].process(monoIn, feedback: fb, damp: damp)
+                    sumL += revCombsL[c].process(inRevL, feedback: fb, damp: damp)
+                    sumR += revCombsR[c].process(inRevR, feedback: fb, damp: damp)
                 }
-                sumL *= 0.28
-                sumR *= 0.28
+                sumL *= 0.44
+                sumR *= 0.44
                 for a in 0..<2 {
-                    sumL = revApL[a].process(sumL, coeff: 0.5)
-                    sumR = revApR[a].process(sumR, coeff: 0.5)
+                    sumL = revApL[a].process(sumL, coeff: 0.54)
+                    sumR = revApR[a].process(sumR, coeff: 0.54)
                 }
-                l = l * (1.0 - p3 * 0.45) + sumL * p3
-                r = r * (1.0 - p3 * 0.45) + sumR * p3
+                let dryG = cos(p3 * 0.44 * Double.pi)
+                let wetG = sin(p3 * 0.50 * Double.pi) * 1.18
+                l = l * dryG + sumL * wetG
+                r = r * dryG + sumR * wetG
 
             case KerfFXType.reverseBloom.rawValue:
-                let fbGain = 0.18 + p2 * 0.52
-                bloomBufL[bloomWriteIdx] = tanh(l * 0.72 + bloomFbR * fbGain)
-                bloomBufR[bloomWriteIdx] = tanh(r * 0.72 + bloomFbL * fbGain)
+                // Alesis MidiVerb II Bloom / Reverse Gate architecture:
+                // 1) 3-stage front-end allpass diffuser smears attacks into a dense cloud
+                let preDiffG = 0.58 + p2 * 0.16
+                var preL = l
+                var preR = r
+                for a in 0..<3 {
+                    preL = bloomPreApL[a].process(preL, coeff: preDiffG)
+                    preR = bloomPreApR[a].process(preR, coeff: preDiffG)
+                }
 
-                let grainSamples = sampleRate * (0.16 + p1 * 0.68)
+                // 2) Stereo cross-feedback bloom tank
+                let fbGain = 0.34 + p2 * 0.48
+                bloomBufL[bloomWriteIdx] = tanh(preL * 1.05 + bloomFbR * fbGain)
+                bloomBufR[bloomWriteIdx] = tanh(preR * 1.05 + bloomFbL * fbGain)
+
+                // 3A) 10-tap rising-amplitude MidiVerb II Bloom envelope (quiet early -> loud billowing climax)
+                let bloomSpan = sampleRate * (0.14 + p1 * 0.64)
+                var tapSumL = 0.0
+                var tapSumR = 0.0
+                let t0 = Int(bloomSpan * 0.11); let t1 = Int(bloomSpan * 0.20)
+                let t2 = Int(bloomSpan * 0.29); let t3 = Int(bloomSpan * 0.39)
+                let t4 = Int(bloomSpan * 0.49); let t5 = Int(bloomSpan * 0.59)
+                let t6 = Int(bloomSpan * 0.69); let t7 = Int(bloomSpan * 0.79)
+                let t8 = Int(bloomSpan * 0.89); let t9 = Int(bloomSpan * 0.99)
+                tapSumL += bloomBufL[(bloomWriteIdx - t0) & bloomMask] * 0.05
+                tapSumL -= bloomBufL[(bloomWriteIdx - t1) & bloomMask] * 0.09
+                tapSumL += bloomBufL[(bloomWriteIdx - t2) & bloomMask] * 0.14
+                tapSumL -= bloomBufL[(bloomWriteIdx - t3) & bloomMask] * 0.21
+                tapSumL += bloomBufL[(bloomWriteIdx - t4) & bloomMask] * 0.29
+                tapSumL -= bloomBufL[(bloomWriteIdx - t5) & bloomMask] * 0.39
+                tapSumL += bloomBufL[(bloomWriteIdx - t6) & bloomMask] * 0.51
+                tapSumL -= bloomBufL[(bloomWriteIdx - t7) & bloomMask] * 0.65
+                tapSumL += bloomBufL[(bloomWriteIdx - t8) & bloomMask] * 0.82
+                tapSumL -= bloomBufL[(bloomWriteIdx - t9) & bloomMask] * 1.00
+
+                tapSumR -= bloomBufR[(bloomWriteIdx - Int(bloomSpan * 0.13)) & bloomMask] * 0.05
+                tapSumR += bloomBufR[(bloomWriteIdx - Int(bloomSpan * 0.22)) & bloomMask] * 0.09
+                tapSumR -= bloomBufR[(bloomWriteIdx - Int(bloomSpan * 0.32)) & bloomMask] * 0.14
+                tapSumR += bloomBufR[(bloomWriteIdx - Int(bloomSpan * 0.42)) & bloomMask] * 0.21
+                tapSumR -= bloomBufR[(bloomWriteIdx - Int(bloomSpan * 0.52)) & bloomMask] * 0.29
+                tapSumR += bloomBufR[(bloomWriteIdx - Int(bloomSpan * 0.62)) & bloomMask] * 0.39
+                tapSumR -= bloomBufR[(bloomWriteIdx - Int(bloomSpan * 0.72)) & bloomMask] * 0.51
+                tapSumR += bloomBufR[(bloomWriteIdx - Int(bloomSpan * 0.82)) & bloomMask] * 0.65
+                tapSumR -= bloomBufR[(bloomWriteIdx - Int(bloomSpan * 0.92)) & bloomMask] * 0.82
+                tapSumR += bloomBufR[(bloomWriteIdx - Int(bloomSpan * 1.00)) & bloomMask] * 1.00
+                tapSumL *= 0.62
+                tapSumR *= 0.62
+
+                // 3B) True -1.0x reverse grain engine (2x delay advance vs 1x write = true backward playback)
+                //     with constant-power sin(pi*phase) dual overlap (zero volume dipping)
+                let grainSamples = sampleRate * (0.16 + p1 * 0.60)
                 bloomGrainPhase += 1.0 / grainSamples
                 if bloomGrainPhase >= 1.0 { bloomGrainPhase -= 1.0 }
-
                 let phaseA = bloomGrainPhase
                 let phaseB = phaseA >= 0.5 ? (phaseA - 0.5) : (phaseA + 0.5)
-                let idxA = (bloomWriteIdx - Int(8.0 + phaseA * grainSamples)) & bloomMask
-                let idxB = (bloomWriteIdx - Int(8.0 + phaseB * grainSamples)) & bloomMask
-                let winA = 0.5 - 0.5 * cos(phaseA * 2.0 * Double.pi)
-                let winB = 0.5 - 0.5 * cos(phaseB * 2.0 * Double.pi)
+                let idxA = (bloomWriteIdx - Int(8.0 + 2.0 * phaseA * grainSamples)) & bloomMask
+                let idxB = (bloomWriteIdx - Int(8.0 + 2.0 * phaseB * grainSamples)) & bloomMask
+                let winA = sin(phaseA * Double.pi)
+                let winB = sin(phaseB * Double.pi)
+                let revGrainL = bloomBufL[idxA] * winA + bloomBufL[idxB] * winB
+                let revGrainR = bloomBufR[idxA] * winA + bloomBufR[idxB] * winB
 
-                var revL = bloomBufL[idxA] * winA + bloomBufL[idxB] * winB
-                var revR = bloomBufR[idxA] * winA + bloomBufR[idxB] * winB
-                let diffG = 0.42 + p2 * 0.24
+                // 4) Dense post-diffusion & warm MidiVerb tank smoothing
+                var bloomL = tapSumL * 0.76 + revGrainL * 0.60
+                var bloomR = tapSumR * 0.76 + revGrainR * 0.60
+                let postDiffG = 0.50 + p2 * 0.20
                 for a in 0..<3 {
-                    revL = bloomApL[a].process(revL, coeff: diffG)
-                    revR = bloomApR[a].process(revR, coeff: diffG)
+                    bloomL = bloomApL[a].process(bloomL, coeff: postDiffG)
+                    bloomR = bloomApR[a].process(bloomR, coeff: postDiffG)
                 }
-                bloomLpL += (revL - bloomLpL) * 0.34
-                bloomLpR += (revR - bloomLpR) * 0.34
-                bloomFbL = bloomLpL
-                bloomFbR = bloomLpR
+                let bloomCut = 0.44 + (1.0 - p2) * 0.22
+                bloomLpL += (bloomL - bloomLpL) * bloomCut
+                bloomLpR += (bloomR - bloomLpR) * bloomCut
+                bloomFbL = tanh(bloomLpL * 0.82)
+                bloomFbR = tanh(bloomLpR * 0.82)
                 bloomWriteIdx = (bloomWriteIdx + 1) & bloomMask
 
-                l = l * (1.0 - p3 * 0.42) + bloomLpL * p3 * 1.15
-                r = r * (1.0 - p3 * 0.42) + bloomLpR * p3 * 1.15
+                // 5) Equal-power dry/wet up to 100% pure shoegaze bloom with strong MidiVerb presence
+                let dryG = cos(p3 * 0.5 * Double.pi)
+                let wetG = sin(p3 * 0.5 * Double.pi) * 1.62
+                l = l * dryG + bloomLpL * wetG
+                r = r * dryG + bloomLpR * wetG
 
             case KerfFXType.delay.rawValue:
                 let delaySecL = 0.045 + p1 * 0.775
                 let delaySecR = delaySecL * 0.75
                 let tapL = delayLineL.read(delaySamples: delaySecL * sampleRate)
                 let tapR = delayLineR.read(delaySamples: delaySecR * sampleRate)
-                delayLpL += (tapL - delayLpL) * 0.38
-                delayLpR += (tapR - delayLpR) * 0.38
+                delayLpL += (tapL - delayLpL) * 0.46
+                delayLpR += (tapR - delayLpR) * 0.46
                 let fb = p2 * 0.80
                 delayLineL.write(tanh(l + delayLpR * fb))
                 delayLineR.write(tanh(r + delayLpL * fb))
-                l = l * (1.0 - p3 * 0.35) + tapL * p3
-                r = r * (1.0 - p3 * 0.35) + tapR * p3
+                let dryG = cos(p3 * 0.36 * Double.pi)
+                let wetG = sin(p3 * 0.50 * Double.pi) * 1.24
+                l = l * dryG + tapL * wetG
+                r = r * dryG + tapR * wetG
 
             case KerfFXType.phaser.rawValue:
                 let rateHz = 0.08 + p1 * p1 * 5.4
@@ -1692,9 +1763,11 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
                 }
                 phaserFbL = yL
                 phaserFbR = yR
-                let mix = 0.25 + p2 * 0.50
-                l = l * (1.0 - mix * 0.4) + yL * mix
-                r = r * (1.0 - mix * 0.4) + yR * mix
+                // Unity-compensated allpass notch mix (recovers notch energy loss cleanly)
+                let depthMix = 0.35 + p2 * 0.55
+                let makeup = 1.0 + depthMix * 0.12
+                l = (l * (1.0 - depthMix * 0.25) + yL * depthMix * 0.68) * makeup
+                r = (r * (1.0 - depthMix * 0.25) + yR * depthMix * 0.68) * makeup
 
             case KerfFXType.flanger.rawValue:
                 let rateHz = 0.06 + p1 * p1 * 4.2
@@ -1707,21 +1780,24 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
                 let fb = (p3 * 1.44) - 0.72
                 flangerLineL.write(tanh(l + tapL * fb))
                 flangerLineR.write(tanh(r + tapR * fb))
-                l = l * 0.65 + tapL * 0.55
-                r = r * 0.65 + tapR * 0.55
+                // Unity-compensated jet-flange comb mix
+                l = (l * 0.76 + tapL * 0.64) * 1.02
+                r = (r * 0.76 + tapR * 0.64) * 1.02
 
             case KerfFXType.bitcrush.rawValue:
                 let holdPeriod = 1.0 + p2 * p2 * 35.0
                 crushCounter += 1.0
                 if crushCounter >= holdPeriod {
                     crushCounter -= holdPeriod
-                    let bits = 16.0 - p1 * 13.8
+                    let bits = 16.0 - p1 * 13.5
                     let levels = pow(2.0, bits) * 0.5
-                    crushHoldL = floor(l * levels + 0.5) / levels
-                    crushHoldR = floor(r * levels + 0.5) / levels
+                    // Pre-boost before quantization so moderate synth signals don't quantize to 0
+                    let pre = 2.0
+                    crushHoldL = floor(l * pre * levels + 0.5) / (levels * pre)
+                    crushHoldR = floor(r * pre * levels + 0.5) / (levels * pre)
                 }
-                l = l * (1.0 - p3) + crushHoldL * p3
-                r = r * (1.0 - p3) + crushHoldR * p3
+                l = l * (1.0 - p3) + crushHoldL * p3 * 1.08
+                r = r * (1.0 - p3) + crushHoldR * p3 * 1.08
 
             case KerfFXType.chorus.rawValue:
                 let rateHz = 0.15 + p1 * 3.8
@@ -1733,8 +1809,10 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
                 let tapR = chorusLineR.read(delaySamples: (0.009 + lfoR * p2 * 0.014) * sampleRate)
                 chorusLineL.write(l)
                 chorusLineR.write(r)
-                l = l * (1.0 - p3 * 0.45) + tapL * p3
-                r = r * (1.0 - p3 * 0.45) + tapR * p3
+                let dryG = cos(p3 * 0.40 * Double.pi)
+                let wetG = sin(p3 * 0.50 * Double.pi) * 1.08
+                l = l * dryG + tapL * wetG
+                r = r * dryG + tapR * wetG
 
             default:
                 break
@@ -1743,6 +1821,13 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
 
         if !l.isFinite { l = 0 }
         if !r.isFinite { r = 0 }
+        // Transparent soft-knee mastering limiter so stacked FX stay punchy and never clip
+        let knee = 0.80
+        let head = 0.18
+        let al = abs(l)
+        if al > knee { l = (l >= 0 ? 1.0 : -1.0) * (knee + head * tanh((al - knee) / head)) }
+        let ar = abs(r)
+        if ar > knee { r = (r >= 0 ? 1.0 : -1.0) * (knee + head * tanh((ar - knee) / head)) }
         return (l, r)
     }
 }

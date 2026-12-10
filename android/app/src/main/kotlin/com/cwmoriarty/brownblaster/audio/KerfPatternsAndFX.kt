@@ -750,13 +750,13 @@ enum class KerfFXType(
     val defaultP3: Float,
 ) {
     DISTORTION("Distortion", "DIST", "DRIVE", "TONE", "MIX", false, 0.45f, 0.62f, 0.55f),
-    REVERB("Reverb", "REVB", "DECAY", "DAMP", "MIX", true, 0.52f, 0.42f, 0.28f),
-    REVERSE_BLOOM("Reverse Bloom", "BLOM", "SWELL", "SIZE", "MIX", false, 0.58f, 0.64f, 0.46f),
-    DELAY("Delay", "DLAY", "TIME", "FDBK", "MIX", false, 0.44f, 0.42f, 0.34f),
+    REVERB("Reverb", "REVB", "DECAY", "DAMP", "MIX", true, 0.52f, 0.42f, 0.34f),
+    REVERSE_BLOOM("Reverse Bloom", "BLOM", "SWELL", "SIZE", "MIX", false, 0.62f, 0.72f, 0.64f),
+    DELAY("Delay", "DLAY", "TIME", "FDBK", "MIX", false, 0.44f, 0.45f, 0.38f),
     PHASER("Phaser", "PHSR", "RATE", "DEPTH", "FDBK", false, 0.34f, 0.68f, 0.46f),
     FLANGER("Flanger", "FLNG", "RATE", "DEPTH", "FDBK", false, 0.28f, 0.60f, 0.42f),
     BITCRUSH("Bitcrush", "CRSH", "BITS", "RATE", "MIX", false, 0.42f, 0.36f, 0.55f),
-    CHORUS("Chorus", "CHOR", "RATE", "DEPTH", "MIX", false, 0.36f, 0.58f, 0.45f);
+    CHORUS("Chorus", "CHOR", "RATE", "DEPTH", "MIX", false, 0.36f, 0.58f, 0.48f);
 }
 
 data class KerfFXSlotState(
@@ -949,6 +949,8 @@ class KerfFXChain(
     private val bloomBufR: DoubleArray
     private var bloomWriteIdx = 0
     private var bloomGrainPhase = 0.0
+    private val bloomPreApL: Array<FXAllpassDelay>
+    private val bloomPreApR: Array<FXAllpassDelay>
     private val bloomApL: Array<FXAllpassDelay>
     private val bloomApR: Array<FXAllpassDelay>
     private var bloomFbL = 0.0
@@ -1002,13 +1004,15 @@ class KerfFXChain(
         revApR = arrayOf(579, 464).map { FXAllpassDelay((it * srScale).toInt()) }.toTypedArray()
 
         var bSize = 1024
-        while (bSize < (sampleRate * 1.8).toInt()) bSize = bSize shl 1
+        while (bSize < (sampleRate * 2.2).toInt()) bSize = bSize shl 1
         bloomSize = bSize
         bloomMask = bSize - 1
         bloomBufL = DoubleArray(bSize)
         bloomBufR = DoubleArray(bSize)
-        bloomApL = arrayOf(313, 617, 941).map { FXAllpassDelay((it * srScale).toInt()) }.toTypedArray()
-        bloomApR = arrayOf(337, 643, 977).map { FXAllpassDelay((it * srScale).toInt()) }.toTypedArray()
+        bloomPreApL = arrayOf(193, 353, 521).map { FXAllpassDelay((it * srScale).toInt()) }.toTypedArray()
+        bloomPreApR = arrayOf(211, 379, 547).map { FXAllpassDelay((it * srScale).toInt()) }.toTypedArray()
+        bloomApL = arrayOf(419, 733, 1087).map { FXAllpassDelay((it * srScale).toInt()) }.toTypedArray()
+        bloomApR = arrayOf(443, 761, 1123).map { FXAllpassDelay((it * srScale).toInt()) }.toTypedArray()
     }
 
     fun syncSlots(slots: List<KerfFXSlotState>) {
@@ -1049,6 +1053,8 @@ class KerfFXChain(
         bloomBufL.fill(0.0); bloomBufR.fill(0.0)
         bloomWriteIdx = 0; bloomGrainPhase = 0.0
         bloomFbL = 0.0; bloomFbR = 0.0; bloomLpL = 0.0; bloomLpR = 0.0
+        for (a in bloomPreApL) a.clear()
+        for (a in bloomPreApR) a.clear()
         for (a in bloomApL) a.clear()
         for (a in bloomApR) a.clear()
         delayLineL.clear(); delayLineR.clear()
@@ -1082,68 +1088,120 @@ class KerfFXChain(
 
             when (fxIdx) {
                 KerfFXType.DISTORTION.ordinal -> {
-                    val drive = 1.0 + p1 * 17.0
-                    val normDiv = tanh(max(1.0, drive * 0.55))
-                    val shapedL = tanh(l * drive + 0.14 * l * l * drive * 0.25) / normDiv
-                    val shapedR = tanh(r * drive + 0.14 * r * r * drive * 0.25) / normDiv
-                    val lpCoeff = 0.05 + p2 * p2 * 0.85
+                    val drive = 1.6 + p1 * 18.0
+                    val driveTrim = 0.15 + (0.46 / (1.0 + p1 * 7.5))
+                    val shapedL = tanh(l * drive + 0.14 * l * l * drive * 0.25) * driveTrim
+                    val shapedR = tanh(r * drive + 0.14 * r * r * drive * 0.25) * driveTrim
+                    val lpCoeff = 0.08 + p2 * p2 * 0.86
                     distToneL += (shapedL - distToneL) * lpCoeff
                     distToneR += (shapedR - distToneR) * lpCoeff
-                    l = l * (1.0 - p3) + distToneL * p3
-                    r = r * (1.0 - p3) + distToneR * p3
+                    val toneMakeup = 1.0 + (1.0 - p2) * 0.45
+                    val wetL = distToneL * toneMakeup
+                    val wetR = distToneR * toneMakeup
+                    l = l * (1.0 - p3) + wetL * p3 * 1.06
+                    r = r * (1.0 - p3) + wetR * p3 * 1.06
                 }
 
                 KerfFXType.REVERB.ordinal -> {
-                    val fb = 0.62 + p1 * 0.31
-                    val damp = 0.12 + p2 * 0.68
-                    val monoIn = (l + r) * 0.35
+                    val fb = 0.66 + p1 * 0.29
+                    val damp = 0.10 + p2 * 0.66
+                    val inRevL = l * 0.72 + r * 0.28
+                    val inRevR = r * 0.72 + l * 0.28
                     var sumL = 0.0
                     var sumR = 0.0
                     for (c in 0 until 4) {
-                        sumL += revCombsL[c].process(monoIn, fb, damp)
-                        sumR += revCombsR[c].process(monoIn, fb, damp)
+                        sumL += revCombsL[c].process(inRevL, fb, damp)
+                        sumR += revCombsR[c].process(inRevR, fb, damp)
                     }
-                    sumL *= 0.28
-                    sumR *= 0.28
+                    sumL *= 0.44
+                    sumR *= 0.44
                     for (a in 0 until 2) {
-                        sumL = revApL[a].process(sumL, 0.5)
-                        sumR = revApR[a].process(sumR, 0.5)
+                        sumL = revApL[a].process(sumL, 0.54)
+                        sumR = revApR[a].process(sumR, 0.54)
                     }
-                    l = l * (1.0 - p3 * 0.45) + sumL * p3
-                    r = r * (1.0 - p3 * 0.45) + sumR * p3
+                    val dryG = cos(p3 * 0.44 * PI)
+                    val wetG = sin(p3 * 0.50 * PI) * 1.18
+                    l = l * dryG + sumL * wetG
+                    r = r * dryG + sumR * wetG
                 }
 
                 KerfFXType.REVERSE_BLOOM.ordinal -> {
-                    val fbGain = 0.18 + p2 * 0.52
-                    bloomBufL[bloomWriteIdx] = tanh(l * 0.72 + bloomFbR * fbGain)
-                    bloomBufR[bloomWriteIdx] = tanh(r * 0.72 + bloomFbL * fbGain)
+                    // Alesis MidiVerb II Bloom / Reverse Gate architecture:
+                    // 1) 3-stage front-end allpass diffuser
+                    val preDiffG = 0.58 + p2 * 0.16
+                    var preL = l
+                    var preR = r
+                    for (a in 0 until 3) {
+                        preL = bloomPreApL[a].process(preL, preDiffG)
+                        preR = bloomPreApR[a].process(preR, preDiffG)
+                    }
 
-                    val grainSamples = sampleRate * (0.16 + p1 * 0.68)
+                    // 2) Stereo cross-feedback bloom tank
+                    val fbGain = 0.34 + p2 * 0.48
+                    bloomBufL[bloomWriteIdx] = tanh(preL * 1.05 + bloomFbR * fbGain)
+                    bloomBufR[bloomWriteIdx] = tanh(preR * 1.05 + bloomFbL * fbGain)
+
+                    // 3A) 10-tap rising-amplitude MidiVerb II Bloom envelope
+                    val bloomSpan = sampleRate * (0.14 + p1 * 0.64)
+                    var tapSumL = 0.0
+                    var tapSumR = 0.0
+                    tapSumL += bloomBufL[(bloomWriteIdx - (bloomSpan * 0.11).toInt()) and bloomMask] * 0.05
+                    tapSumL -= bloomBufL[(bloomWriteIdx - (bloomSpan * 0.20).toInt()) and bloomMask] * 0.09
+                    tapSumL += bloomBufL[(bloomWriteIdx - (bloomSpan * 0.29).toInt()) and bloomMask] * 0.14
+                    tapSumL -= bloomBufL[(bloomWriteIdx - (bloomSpan * 0.39).toInt()) and bloomMask] * 0.21
+                    tapSumL += bloomBufL[(bloomWriteIdx - (bloomSpan * 0.49).toInt()) and bloomMask] * 0.29
+                    tapSumL -= bloomBufL[(bloomWriteIdx - (bloomSpan * 0.59).toInt()) and bloomMask] * 0.39
+                    tapSumL += bloomBufL[(bloomWriteIdx - (bloomSpan * 0.69).toInt()) and bloomMask] * 0.51
+                    tapSumL -= bloomBufL[(bloomWriteIdx - (bloomSpan * 0.79).toInt()) and bloomMask] * 0.65
+                    tapSumL += bloomBufL[(bloomWriteIdx - (bloomSpan * 0.89).toInt()) and bloomMask] * 0.82
+                    tapSumL -= bloomBufL[(bloomWriteIdx - (bloomSpan * 0.99).toInt()) and bloomMask] * 1.00
+
+                    tapSumR -= bloomBufR[(bloomWriteIdx - (bloomSpan * 0.13).toInt()) and bloomMask] * 0.05
+                    tapSumR += bloomBufR[(bloomWriteIdx - (bloomSpan * 0.22).toInt()) and bloomMask] * 0.09
+                    tapSumR -= bloomBufR[(bloomWriteIdx - (bloomSpan * 0.32).toInt()) and bloomMask] * 0.14
+                    tapSumR += bloomBufR[(bloomWriteIdx - (bloomSpan * 0.42).toInt()) and bloomMask] * 0.21
+                    tapSumR -= bloomBufR[(bloomWriteIdx - (bloomSpan * 0.52).toInt()) and bloomMask] * 0.29
+                    tapSumR += bloomBufR[(bloomWriteIdx - (bloomSpan * 0.62).toInt()) and bloomMask] * 0.39
+                    tapSumR -= bloomBufR[(bloomWriteIdx - (bloomSpan * 0.72).toInt()) and bloomMask] * 0.51
+                    tapSumR += bloomBufR[(bloomWriteIdx - (bloomSpan * 0.82).toInt()) and bloomMask] * 0.65
+                    tapSumR -= bloomBufR[(bloomWriteIdx - (bloomSpan * 0.92).toInt()) and bloomMask] * 0.82
+                    tapSumR += bloomBufR[(bloomWriteIdx - (bloomSpan * 1.00).toInt()) and bloomMask] * 1.00
+                    tapSumL *= 0.62
+                    tapSumR *= 0.62
+
+                    // 3B) True -1.0x reverse grain engine with constant-power sin(pi*phase) crossfade
+                    val grainSamples = sampleRate * (0.16 + p1 * 0.60)
                     bloomGrainPhase += 1.0 / grainSamples
                     if (bloomGrainPhase >= 1.0) bloomGrainPhase -= 1.0
-
                     val phaseA = bloomGrainPhase
                     val phaseB = if (phaseA >= 0.5) phaseA - 0.5 else phaseA + 0.5
-                    val idxA = (bloomWriteIdx - (8.0 + phaseA * grainSamples).toInt()) and bloomMask
-                    val idxB = (bloomWriteIdx - (8.0 + phaseB * grainSamples).toInt()) and bloomMask
-                    val winA = 0.5 - 0.5 * cos(phaseA * 2.0 * PI)
-                    val winB = 0.5 - 0.5 * cos(phaseB * 2.0 * PI)
+                    val idxA = (bloomWriteIdx - (8.0 + 2.0 * phaseA * grainSamples).toInt()) and bloomMask
+                    val idxB = (bloomWriteIdx - (8.0 + 2.0 * phaseB * grainSamples).toInt()) and bloomMask
+                    val winA = sin(phaseA * PI)
+                    val winB = sin(phaseB * PI)
+                    val revGrainL = bloomBufL[idxA] * winA + bloomBufL[idxB] * winB
+                    val revGrainR = bloomBufR[idxA] * winA + bloomBufR[idxB] * winB
 
-                    var revL = bloomBufL[idxA] * winA + bloomBufL[idxB] * winB
-                    var revR = bloomBufR[idxA] * winA + bloomBufR[idxB] * winB
-                    val diffG = 0.42 + p2 * 0.24
+                    // 4) Post-diffusion & warm MidiVerb tank smoothing
+                    var bloomL = tapSumL * 0.76 + revGrainL * 0.60
+                    var bloomR = tapSumR * 0.76 + revGrainR * 0.60
+                    val postDiffG = 0.50 + p2 * 0.20
                     for (a in 0 until 3) {
-                        revL = bloomApL[a].process(revL, diffG)
-                        revR = bloomApR[a].process(revR, diffG)
+                        bloomL = bloomApL[a].process(bloomL, postDiffG)
+                        bloomR = bloomApR[a].process(bloomR, postDiffG)
                     }
-                    bloomLpL += (revL - bloomLpL) * 0.34
-                    bloomLpR += (revR - bloomLpR) * 0.34
-                    bloomFbL = bloomLpL
-                    bloomFbR = bloomLpR
+                    val bloomCut = 0.44 + (1.0 - p2) * 0.22
+                    bloomLpL += (bloomL - bloomLpL) * bloomCut
+                    bloomLpR += (bloomR - bloomLpR) * bloomCut
+                    bloomFbL = tanh(bloomLpL * 0.82)
+                    bloomFbR = tanh(bloomLpR * 0.82)
                     bloomWriteIdx = (bloomWriteIdx + 1) and bloomMask
 
-                    l = l * (1.0 - p3 * 0.42) + bloomLpL * p3 * 1.15
-                    r = r * (1.0 - p3 * 0.42) + bloomLpR * p3 * 1.15
+                    // 5) Equal-power dry/wet up to 100% pure shoegaze bloom
+                    val dryG = cos(p3 * 0.5 * PI)
+                    val wetG = sin(p3 * 0.5 * PI) * 1.62
+                    l = l * dryG + bloomLpL * wetG
+                    r = r * dryG + bloomLpR * wetG
                 }
 
                 KerfFXType.DELAY.ordinal -> {
@@ -1151,13 +1209,15 @@ class KerfFXChain(
                     val delaySecR = delaySecL * 0.75
                     val tapL = delayLineL.read(delaySecL * sampleRate)
                     val tapR = delayLineR.read(delaySecR * sampleRate)
-                    delayLpL += (tapL - delayLpL) * 0.38
-                    delayLpR += (tapR - delayLpR) * 0.38
+                    delayLpL += (tapL - delayLpL) * 0.46
+                    delayLpR += (tapR - delayLpR) * 0.46
                     val fb = p2 * 0.80
                     delayLineL.write(tanh(l + delayLpR * fb))
                     delayLineR.write(tanh(r + delayLpL * fb))
-                    l = l * (1.0 - p3 * 0.35) + tapL * p3
-                    r = r * (1.0 - p3 * 0.35) + tapR * p3
+                    val dryG = cos(p3 * 0.36 * PI)
+                    val wetG = sin(p3 * 0.50 * PI) * 1.24
+                    l = l * dryG + tapL * wetG
+                    r = r * dryG + tapR * wetG
                 }
 
                 KerfFXType.PHASER.ordinal -> {
@@ -1186,9 +1246,10 @@ class KerfFXChain(
                     }
                     phaserFbL = yL
                     phaserFbR = yR
-                    val mix = 0.25 + p2 * 0.50
-                    l = l * (1.0 - mix * 0.4) + yL * mix
-                    r = r * (1.0 - mix * 0.4) + yR * mix
+                    val depthMix = 0.35 + p2 * 0.55
+                    val makeup = 1.0 + depthMix * 0.12
+                    l = (l * (1.0 - depthMix * 0.25) + yL * depthMix * 0.68) * makeup
+                    r = (r * (1.0 - depthMix * 0.25) + yR * depthMix * 0.68) * makeup
                 }
 
                 KerfFXType.FLANGER.ordinal -> {
@@ -1202,8 +1263,8 @@ class KerfFXChain(
                     val fb = (p3 * 1.44) - 0.72
                     flangerLineL.write(tanh(l + tapL * fb))
                     flangerLineR.write(tanh(r + tapR * fb))
-                    l = l * 0.65 + tapL * 0.55
-                    r = r * 0.65 + tapR * 0.55
+                    l = (l * 0.76 + tapL * 0.64) * 1.02
+                    r = (r * 0.76 + tapR * 0.64) * 1.02
                 }
 
                 KerfFXType.BITCRUSH.ordinal -> {
@@ -1211,13 +1272,14 @@ class KerfFXChain(
                     crushCounter += 1.0
                     if (crushCounter >= holdPeriod) {
                         crushCounter -= holdPeriod
-                        val bits = 16.0 - p1 * 13.8
+                        val bits = 16.0 - p1 * 13.5
                         val levels = 2.0.pow(bits) * 0.5
-                        crushHoldL = floor(l * levels + 0.5) / levels
-                        crushHoldR = floor(r * levels + 0.5) / levels
+                        val pre = 2.0
+                        crushHoldL = floor(l * pre * levels + 0.5) / (levels * pre)
+                        crushHoldR = floor(r * pre * levels + 0.5) / (levels * pre)
                     }
-                    l = l * (1.0 - p3) + crushHoldL * p3
-                    r = r * (1.0 - p3) + crushHoldR * p3
+                    l = l * (1.0 - p3) + crushHoldL * p3 * 1.08
+                    r = r * (1.0 - p3) + crushHoldR * p3 * 1.08
                 }
 
                 KerfFXType.CHORUS.ordinal -> {
@@ -1230,13 +1292,23 @@ class KerfFXChain(
                     val tapR = chorusLineR.read((0.009 + lfoR * p2 * 0.014) * sampleRate)
                     chorusLineL.write(l)
                     chorusLineR.write(r)
-                    l = l * (1.0 - p3 * 0.45) + tapL * p3
-                    r = r * (1.0 - p3 * 0.45) + tapR * p3
+                    val dryG = cos(p3 * 0.40 * PI)
+                    val wetG = sin(p3 * 0.50 * PI) * 1.08
+                    l = l * dryG + tapL * wetG
+                    r = r * dryG + tapR * wetG
                 }
             }
         }
 
-        outLeft = if (l.isFinite()) l else 0.0
-        outRight = if (r.isFinite()) r else 0.0
+        if (!l.isFinite()) l = 0.0
+        if (!r.isFinite()) r = 0.0
+        val knee = 0.80
+        val head = 0.18
+        val al = abs(l)
+        if (al > knee) l = (if (l >= 0.0) 1.0 else -1.0) * (knee + head * tanh((al - knee) / head))
+        val ar = abs(r)
+        if (ar > knee) r = (if (r >= 0.0) 1.0 else -1.0) * (knee + head * tanh((ar - knee) / head))
+        outLeft = l
+        outRight = r
     }
 }

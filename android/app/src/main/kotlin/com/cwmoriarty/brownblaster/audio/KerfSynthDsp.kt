@@ -1168,14 +1168,14 @@ class KerfDsp(
         val fxL = fxChain.outLeft
         val fxR = fxChain.outRight
 
-        val outL = fxL - dcX1L + 0.9985 * dcY1L
+        val outL = BrownBandCurve.softLimit(fxL - dcX1L + 0.9985 * dcY1L)
         dcX1L = fxL
         dcY1L = outL
-        val outR = fxR - dcX1R + 0.9985 * dcY1R
+        val outR = BrownBandCurve.softLimit(fxR - dcX1R + 0.9985 * dcY1R)
         dcX1R = fxR
         dcY1R = outR
 
-        lastLeft = outL * 0.90
-        lastRight = outR * 0.90
+        lastLeft = outL * 0.92
+        lastRight = outR * 0.92
     }
 }

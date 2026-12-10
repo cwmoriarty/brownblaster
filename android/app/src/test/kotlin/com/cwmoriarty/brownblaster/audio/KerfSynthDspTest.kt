@@ -3,7 +3,11 @@ package com.cwmoriarty.brownblaster.audio
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.log10
+import kotlin.math.max
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 class KerfSynthDspTest {
@@ -211,7 +215,84 @@ class KerfSynthDspTest {
             }
             val rms = sqrt(sumSq / 48_000)
             assertTrue("Expected audible 8-FX RMS, got $rms", rms in 0.01..1.5)
-            assertTrue("Expected bounded 8-FX peak, got $peak", peak < 6.0)
+            assertTrue("Expected bounded 8-FX peak, got $peak", peak < 1.05)
         }
+    }
+
+    @Test
+    fun allEightFxPreserveUnityGainAndReverseBloomSwellsLikeMidiVerb() {
+        fun measureRms(configure: (KerfDsp) -> Unit): Pair<Double, Double> {
+            val d = KerfDsp(BrownBandCurve.SAMPLE_RATE)
+            d.setPattern(KerfPatternPreset.KRAFTWERK_MODEL)
+            d.setBpm(122f)
+            d.setSequencerRunning(true)
+            d.setWaveFamily(KerfWaveFamily.HAIR)
+            d.setPlaitsEngine(KerfPlaitsEngine.VIRTUAL_ANALOG)
+            d.setStrike(0.48f)
+            d.setBore(0.55f)
+            d.setDrift(0.40f)
+            d.setDecay(0.45f)
+            for (fx in KerfFXType.entries) d.fxChain.setEnabled(fx, false)
+            configure(d)
+
+            var sumSq = 0.0
+            var peak = 0.0
+            val skip = 24_000
+            val frames = 72_000
+            for (i in 0 until (skip + frames)) {
+                d.renderFrame()
+                assertTrue(d.lastLeft.isFinite() && d.lastRight.isFinite())
+                if (i >= skip) {
+                    sumSq += 0.5 * (d.lastLeft * d.lastLeft + d.lastRight * d.lastRight)
+                    peak = maxOf(peak, abs(d.lastLeft), abs(d.lastRight))
+                }
+            }
+            return sqrt(sumSq / frames) to peak
+        }
+
+        val (dryRms, _) = measureRms {}
+        for (fx in KerfFXType.entries) {
+            val (fxRms, _) = measureRms { it.fxChain.setEnabled(fx, true) }
+            val db = 20.0 * log10(max(1e-9, fxRms) / max(1e-9, dryRms))
+            assertTrue("${fx.displayName} suffered volume drop or spike: $db dB", db in -0.4..3.8)
+        }
+
+        // Verify 100% wet MidiVerb-style Reverse Bloom swells strongly after onset
+        val chain = KerfFXChain(BrownBandCurve.SAMPLE_RATE)
+        for (fx in KerfFXType.entries) chain.setEnabled(fx, false)
+        chain.setEnabled(KerfFXType.REVERSE_BLOOM, true)
+        chain.setParam(KerfFXType.REVERSE_BLOOM, 0, 0.65f)
+        chain.setParam(KerfFXType.REVERSE_BLOOM, 1, 0.78f)
+        chain.setParam(KerfFXType.REVERSE_BLOOM, 2, 1.00f)
+        repeat(4_000) { chain.process(0.0, 0.0) }
+
+        var inEnergy = 0.0
+        var earlyEnergy = 0.0
+        var peakBloomEnergy = 0.0
+        var totalWetEnergy = 0.0
+        val sr = BrownBandCurve.SAMPLE_RATE
+        for (i in 0 until 48_000) {
+            val sig = if (i < 2_400) {
+                sin(2.0 * PI * 220.0 * i / sr) * 0.35 + sin(2.0 * PI * 330.0 * i / sr) * 0.20
+            } else {
+                0.0
+            }
+            inEnergy += sig * sig
+            chain.process(sig, sig)
+            val e = 0.5 * (chain.outLeft * chain.outLeft + chain.outRight * chain.outRight)
+            totalWetEnergy += e
+            if (i < 5_760) earlyEnergy += e
+            if (i in 14_400 until 31_200) peakBloomEnergy += e
+        }
+        val bloomRatio = sqrt(totalWetEnergy / max(1e-9, inEnergy))
+        val swellRatio = peakBloomEnergy / max(1e-9, earlyEnergy)
+        assertTrue("Reverse Bloom 100% wet energy too weak: $bloomRatio", bloomRatio >= 1.40)
+        assertTrue("Reverse Bloom must swell strongly after onset: $swellRatio", swellRatio >= 2.0)
+
+        // Stacked all 8 FX stay safely limited
+        val (_, stackedPeak) = measureRms { dsp ->
+            for (fx in KerfFXType.entries) dsp.fxChain.setEnabled(fx, true)
+        }
+        assertTrue("Stacked 8-FX peak exceeded limiter ceiling: $stackedPeak", stackedPeak <= 0.98)
     }
 }

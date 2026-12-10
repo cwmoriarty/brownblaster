@@ -1360,12 +1360,12 @@ nonisolated final class KerfDSP: @unchecked Sendable {
         // Reorderable 8-FX stereo rack (Distortion, Reverb, Reverse Bloom, Delay, Phaser, Flanger, Bitcrush, Chorus)
         let (fxL, fxR) = fxChain.process(left: mixL, right: mixR)
 
-        // DC blocker (~10 Hz highpass) + calibrated output trim
-        let outL = fxL - dcX1L + 0.9985 * dcY1L
+        // DC blocker (~10 Hz highpass) + transparent soft-knee limiter + calibrated output trim
+        let outL = BrownBandCurve.softLimit(fxL - dcX1L + 0.9985 * dcY1L)
         dcX1L = fxL; dcY1L = outL
-        let outR = fxR - dcX1R + 0.9985 * dcY1R
+        let outR = BrownBandCurve.softLimit(fxR - dcX1R + 0.9985 * dcY1R)
         dcX1R = fxR; dcY1R = outR
 
-        return (outL * 0.90, outR * 0.90)
+        return (outL * 0.92, outR * 0.92)
     }
 }
