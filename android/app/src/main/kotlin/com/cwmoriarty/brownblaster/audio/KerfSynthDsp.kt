@@ -16,6 +16,30 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tanh
 
+enum class KerfArpMode(val shortLabel: String, val displayName: String, val lcdCode: String) {
+    OFF("ARP", "Off", "OFF"),
+    UP("UP", "Up", "UP"),
+    DOWN("DN", "Down", "dn"),
+    UP_DOWN("U-D", "Up-Down", "U-d"),
+    RANDOM("RND", "Random", "rnd");
+
+    fun next(): KerfArpMode = entries[(ordinal + 1) % entries.size]
+
+    companion object {
+        fun fromOrdinal(ord: Int): KerfArpMode = entries.getOrElse(ord) { OFF }
+    }
+}
+
+enum class KerfMidiClockMode(val label: String, val summary: String) {
+    OFF("OFF", "Internal clock only"),
+    SEND("SEND", "Sending 24 PPQN clock + Start/Stop"),
+    SYNC("SYNC", "Syncing to external MIDI clock");
+
+    companion object {
+        fun fromOrdinal(ord: Int): KerfMidiClockMode = entries.getOrElse(ord) { SEND }
+    }
+}
+
 enum class KerfWaveFamily(val label: String, val lcdCode: String) {
     MASK("Mask", "nAS"),
     BEND("Bend", "bEnd"),
@@ -350,9 +374,25 @@ class KerfDsp(
         const val BLOCK_SIZE = KerfBlockSculptor.TABLE_SIZE
         const val VOICE_COUNT = 8
         const val RESONATOR_COUNT = 12
-        private const val MIDI_QUEUE_CAPACITY = 32
+        private const val MIDI_QUEUE_CAPACITY = 64
         private const val MIDI_QUEUE_MASK = MIDI_QUEUE_CAPACITY - 1
+        private const val MIDI_OUT_QUEUE_CAPACITY = 256
+        private const val MIDI_OUT_QUEUE_MASK = MIDI_OUT_QUEUE_CAPACITY - 1
+        private const val EXT_CLOCK_QUEUE_CAPACITY = 64
+        private const val EXT_CLOCK_QUEUE_MASK = EXT_CLOCK_QUEUE_CAPACITY - 1
+        private const val MAX_OUT_GATES = 16
         const val MAX_SEQUENCE_STEPS = 64
+
+        const val MIDI_OUT_KIND_NOTE_ON = 1
+        const val MIDI_OUT_KIND_NOTE_OFF = 2
+        const val MIDI_OUT_KIND_CLOCK = 3
+        const val MIDI_OUT_KIND_START = 4
+        const val MIDI_OUT_KIND_STOP = 5
+
+        const val EXT_CLOCK_CMD_TICK = 1
+        const val EXT_CLOCK_CMD_START = 2
+        const val EXT_CLOCK_CMD_CONTINUE = 3
+        const val EXT_CLOCK_CMD_STOP = 4
 
         private val cachedPatternSteps: Array<Array<KerfMelodyStep>> =
             KerfPatternPreset.entries.map { it.melodySteps.toTypedArray() }.toTypedArray()
@@ -393,15 +433,61 @@ class KerfDsp(
     private val turingSnapNotes = AtomicIntegerArray(MAX_SEQUENCE_STEPS)
     private val turingSnapBass = AtomicIntegerArray(MAX_SEQUENCE_STEPS)
 
-    // Lock-free 32-slot MIDI ring queue
+    // Lock-free Arpeggiator + MIDI Out + Clock Sync controls
+    private val arpModeRaw = AtomicInteger(KerfArpMode.OFF.ordinal)
+    private val arpLatchAtom = AtomicBoolean(true)
+    private val arpNotesLowAtom = AtomicLong(0L)
+    private val arpNotesHighAtom = AtomicLong(0L)
+    private val arpPlayingNoteAtom = AtomicInteger(-1)
+    private val midiOutNotesEnabledAtom = AtomicBoolean(true)
+    private val midiClockModeRaw = AtomicInteger(KerfMidiClockMode.SEND.ordinal)
+    private val extClockLockedAtom = AtomicBoolean(false)
+    private val extClockBpmBits = AtomicInteger(120.0f.toRawBits())
+    private val midiOutFlushGenAtom = AtomicLong(0L)
+
+    // Lock-free 64-slot incoming MIDI / keyboard / Arp ring queue
     private val midiQueue = AtomicIntegerArray(MIDI_QUEUE_CAPACITY)
     private val midiWriteHead = AtomicLong(0L)
     private var midiReadHead = 0L
+
+    // Lock-free 256-slot SPSC outbound MIDI ring queue (audio thread -> MIDI Out sender)
+    private val midiOutQueue = AtomicIntegerArray(MIDI_OUT_QUEUE_CAPACITY)
+    private val midiOutWriteHead = AtomicLong(0L)
+    private val midiOutReadHead = AtomicLong(0L)
+
+    // Lock-free 64-slot incoming external MIDI clock ring queue
+    private val extClockQueue = AtomicIntegerArray(EXT_CLOCK_QUEUE_CAPACITY)
+    private val extClockWriteHead = AtomicLong(0L)
+    private var extClockReadHead = 0L
+
     private var lastPatternRaw = -1
     private var lastTuringReseed = 0L
     private var turingShiftReg = 0xACE1
     private val turingNotes = IntArray(MAX_SEQUENCE_STEPS) { -1 }
     private val turingBass = IntArray(MAX_SEQUENCE_STEPS) { -1 }
+
+    // Audio-thread-only Arpeggiator, MIDI Out gates & Clock Sync state
+    private var arpNotesLow = 0L
+    private var arpNotesHigh = 0L
+    private var extHeldLow = 0L
+    private var extHeldHigh = 0L
+    private val arpSortedBuf = IntArray(128)
+    private var arpStepIndex = 0
+    private var arpSampleAccum = 0.0
+    private var arpLastRandomIdx = -1
+    private var lastArpModeRaw = 0
+
+    private val outGateMidi = IntArray(MAX_OUT_GATES) { -1 }
+    private val outGateSamples = IntArray(MAX_OUT_GATES)
+    private var lastMidiOutFlushGen = 0L
+    private var clockOutAccum = 0.0
+    private var clockOutWasRunning = false
+
+    private var extClockWatchdog = 0
+    private var extSeqTickAccum = 0.0
+    private var extArpTickAccum = 0.0
+    private var extSeqPendingDelay = -1
+    private var extArpPendingDelay = -1
 
     private val voices = Array(VOICE_COUNT) { KerfVoice() }
     private val resonators = Array(RESONATOR_COUNT) { KerfResonatorBand() }
@@ -486,6 +572,51 @@ class KerfDsp(
     fun setSequencerRunning(running: Boolean) = seqRunning.set(running)
     fun setSwing(value: Int) = swingAtom.set(value.coerceIn(0, 128))
     fun setTuringAmount(value: Int) = turingAmountAtom.set(value.coerceIn(0, 128))
+    fun setArpMode(mode: KerfArpMode) = arpModeRaw.set(mode.ordinal)
+    fun setArpLatch(latch: Boolean) = arpLatchAtom.set(latch)
+    fun setMidiOutNotesEnabled(enabled: Boolean) {
+        midiOutNotesEnabledAtom.set(enabled)
+        if (!enabled) requestMidiOutFlush()
+    }
+
+    fun setMidiClockMode(mode: KerfMidiClockMode) {
+        midiClockModeRaw.set(mode.ordinal)
+        if (mode != KerfMidiClockMode.SYNC) extClockLockedAtom.set(false)
+    }
+
+    fun requestMidiOutFlush() {
+        midiOutFlushGenAtom.incrementAndGet()
+    }
+
+    val isExternalClockLocked: Boolean
+        get() = extClockLockedAtom.get()
+
+    val externalClockBpm: Float
+        get() = Float.fromBits(extClockBpmBits.get())
+
+    val currentArpPlayingNote: Int
+        get() = arpPlayingNoteAtom.get()
+
+    fun snapshotArpLatchedNotes(): Set<Int> {
+        val lo = arpNotesLowAtom.get()
+        val hi = arpNotesHighAtom.get()
+        if (lo == 0L && hi == 0L) return emptySet()
+        val out = mutableSetOf<Int>()
+        var mLo = lo
+        while (mLo != 0L) {
+            val bit = java.lang.Long.numberOfTrailingZeros(mLo)
+            out.add(bit)
+            mLo = mLo and (mLo - 1L)
+        }
+        var mHi = hi
+        while (mHi != 0L) {
+            val bit = java.lang.Long.numberOfTrailingZeros(mHi)
+            out.add(64 + bit)
+            mHi = mHi and (mHi - 1L)
+        }
+        return out
+    }
+
     fun resetTuringToPattern() {
         turingReseedAtom.incrementAndGet()
     }
@@ -505,23 +636,69 @@ class KerfDsp(
     fun triggerPadNote(degree: Int) {
         val scale = KerfScale.fromOrdinal(scaleRaw.get())
         val midi = 50 + scale.intervals12[degree.coerceIn(0, 11)]
-        enqueueMidiNoteOn(midi = midi, velocity = 0.92f, sustain = false)
+        enqueueMidiNoteOn(midi = midi, velocity = 0.92f, sustain = false, fromExternalMidi = false)
     }
 
-    fun enqueueMidiNoteOn(midi: Int, velocity: Float = 0.90f, sustain: Boolean = false) {
+    fun enqueueMidiNoteOn(
+        midi: Int,
+        velocity: Float = 0.90f,
+        sustain: Boolean = false,
+        fromExternalMidi: Boolean = false,
+    ) {
         val m = midi.coerceIn(12, 115)
         val v = (velocity * 127f).toInt().coerceIn(1, 127)
         val sustainBit = if (sustain) (1 shl 17) else 0
-        val packed = (1 shl 16) or sustainBit or (m shl 8) or v
+        val extBit = if (fromExternalMidi) (1 shl 18) else 0
+        val packed = (1 shl 16) or sustainBit or extBit or (m shl 8) or v
         val idx = midiWriteHead.getAndIncrement()
         midiQueue.set((idx and MIDI_QUEUE_MASK.toLong()).toInt(), packed)
     }
 
-    fun enqueueMidiNoteOff(midi: Int) {
+    fun enqueueMidiNoteOff(midi: Int, fromExternalMidi: Boolean = false) {
         val m = midi.coerceIn(12, 115)
-        val packed = m shl 8
+        val extBit = if (fromExternalMidi) (1 shl 18) else 0
+        val packed = extBit or (m shl 8)
         val idx = midiWriteHead.getAndIncrement()
         midiQueue.set((idx and MIDI_QUEUE_MASK.toLong()).toInt(), packed)
+    }
+
+    fun enqueueArpToggleNote(midi: Int) {
+        val m = midi.coerceIn(12, 115)
+        val packed = (1 shl 19) or (m shl 8)
+        val idx = midiWriteHead.getAndIncrement()
+        midiQueue.set((idx and MIDI_QUEUE_MASK.toLong()).toInt(), packed)
+    }
+
+    fun enqueueArpClear() {
+        val packed = 1 shl 20
+        val idx = midiWriteHead.getAndIncrement()
+        midiQueue.set((idx and MIDI_QUEUE_MASK.toLong()).toInt(), packed)
+    }
+
+    fun enqueueExternalClock(command: Int, measuredBpm: Float? = null) {
+        if (measuredBpm != null) {
+            extClockBpmBits.set(measuredBpm.coerceIn(56f, 184f).toRawBits())
+        }
+        val idx = extClockWriteHead.getAndIncrement()
+        extClockQueue.set((idx and EXT_CLOCK_QUEUE_MASK.toLong()).toInt(), command)
+    }
+
+    fun drainMidiOutEvents(buffer: IntArray): Int {
+        val writeH = midiOutWriteHead.get()
+        var readH = midiOutReadHead.get()
+        if (readH >= writeH) return 0
+        if (writeH - readH > MIDI_OUT_QUEUE_CAPACITY.toLong()) {
+            readH = writeH - MIDI_OUT_QUEUE_CAPACITY.toLong()
+        }
+        var count = 0
+        val maxCount = buffer.size
+        while (readH < writeH && count < maxCount) {
+            buffer[count] = midiOutQueue.get((readH and MIDI_OUT_QUEUE_MASK.toLong()).toInt())
+            readH++
+            count++
+        }
+        midiOutReadHead.set(readH)
+        return count
     }
 
     val currentPlayingStep: Int
@@ -547,8 +724,28 @@ class KerfDsp(
         dcY1R = 0.0
         seqSampleAccum = 0.0
         seqStepIndex = 0
+        arpSampleAccum = 0.0
+        arpStepIndex = 0
+        arpNotesLow = 0L
+        arpNotesHigh = 0L
+        extHeldLow = 0L
+        extHeldHigh = 0L
+        arpNotesLowAtom.set(0L)
+        arpNotesHighAtom.set(0L)
+        arpPlayingNoteAtom.set(-1)
+        outGateMidi.fill(-1)
+        outGateSamples.fill(0)
+        clockOutAccum = 0.0
+        clockOutWasRunning = false
+        extClockWatchdog = 0
+        extSeqTickAccum = 0.0
+        extArpTickAccum = 0.0
+        extSeqPendingDelay = -1
+        extArpPendingDelay = -1
+        extClockLockedAtom.set(false)
         currentStepAtom.set(0)
         midiReadHead = midiWriteHead.get()
+        extClockReadHead = extClockWriteHead.get()
     }
 
     private fun nextNoise(): Double {
@@ -1116,6 +1313,265 @@ class KerfDsp(
         )
     }
 
+    private fun emitMidiOut(packed: Int) {
+        val idx = midiOutWriteHead.getAndIncrement()
+        midiOutQueue.set((idx and MIDI_OUT_QUEUE_MASK.toLong()).toInt(), packed)
+    }
+
+    private fun emitMidiOutNoteOn(midi: Int, velocity: Double, gateSamples: Int) {
+        if (!midiOutNotesEnabledAtom.get()) return
+        val m = midi.coerceIn(0, 127)
+        val v = (velocity * 127.0).toInt().coerceIn(1, 127)
+        if (gateSamples > 0) {
+            var freeSlot = -1
+            for (i in 0 until MAX_OUT_GATES) {
+                if (outGateMidi[i] == midi) {
+                    emitMidiOut((MIDI_OUT_KIND_NOTE_OFF shl 24) or (m shl 8))
+                    outGateSamples[i] = gateSamples
+                    emitMidiOut((MIDI_OUT_KIND_NOTE_ON shl 24) or (m shl 8) or v)
+                    return
+                }
+                if (freeSlot < 0 && outGateMidi[i] < 0) freeSlot = i
+            }
+            if (freeSlot >= 0) {
+                outGateMidi[freeSlot] = midi
+                outGateSamples[freeSlot] = gateSamples
+            }
+        }
+        emitMidiOut((MIDI_OUT_KIND_NOTE_ON shl 24) or (m shl 8) or v)
+    }
+
+    private fun emitMidiOutNoteOff(midi: Int) {
+        if (!midiOutNotesEnabledAtom.get()) return
+        val m = midi.coerceIn(0, 127)
+        for (i in 0 until MAX_OUT_GATES) {
+            if (outGateMidi[i] == midi) {
+                outGateMidi[i] = -1
+                outGateSamples[i] = 0
+            }
+        }
+        emitMidiOut((MIDI_OUT_KIND_NOTE_OFF shl 24) or (m shl 8))
+    }
+
+    private fun flushActiveMidiOutGates() {
+        for (i in 0 until MAX_OUT_GATES) {
+            val note = outGateMidi[i]
+            if (note >= 0) {
+                val m = note.coerceIn(0, 127)
+                emitMidiOut((MIDI_OUT_KIND_NOTE_OFF shl 24) or (m shl 8))
+                outGateMidi[i] = -1
+                outGateSamples[i] = 0
+            }
+        }
+    }
+
+    private fun advanceMidiOutGates() {
+        for (i in 0 until MAX_OUT_GATES) {
+            val note = outGateMidi[i]
+            if (note >= 0) {
+                outGateSamples[i]--
+                if (outGateSamples[i] <= 0) {
+                    val m = note.coerceIn(0, 127)
+                    emitMidiOut((MIDI_OUT_KIND_NOTE_OFF shl 24) or (m shl 8))
+                    outGateMidi[i] = -1
+                    outGateSamples[i] = 0
+                }
+            }
+        }
+    }
+
+    private fun mirrorArpNotesToAtoms() {
+        arpNotesLowAtom.set(arpNotesLow)
+        arpNotesHighAtom.set(arpNotesHigh)
+    }
+
+    private fun setArpBit(midi: Int, on: Boolean) {
+        if (midi !in 0 until 128) return
+        if (midi < 64) {
+            val mask = 1L shl midi
+            arpNotesLow = if (on) (arpNotesLow or mask) else (arpNotesLow and mask.inv())
+        } else {
+            val mask = 1L shl (midi - 64)
+            arpNotesHigh = if (on) (arpNotesHigh or mask) else (arpNotesHigh and mask.inv())
+        }
+    }
+
+    private fun setExtHeldBit(midi: Int, on: Boolean) {
+        if (midi !in 0 until 128) return
+        if (midi < 64) {
+            val mask = 1L shl midi
+            extHeldLow = if (on) (extHeldLow or mask) else (extHeldLow and mask.inv())
+        } else {
+            val mask = 1L shl (midi - 64)
+            extHeldHigh = if (on) (extHeldHigh or mask) else (extHeldHigh and mask.inv())
+        }
+    }
+
+    private fun extractSortedArpNotes(): Int {
+        var count = 0
+        var lo = arpNotesLow
+        while (lo != 0L) {
+            val bit = java.lang.Long.numberOfTrailingZeros(lo)
+            arpSortedBuf[count++] = bit
+            lo = lo and (lo - 1L)
+        }
+        var hi = arpNotesHigh
+        while (hi != 0L) {
+            val bit = java.lang.Long.numberOfTrailingZeros(hi)
+            arpSortedBuf[count++] = 64 + bit
+            hi = hi and (hi - 1L)
+        }
+        return count
+    }
+
+    private fun fireSequencerStep(pIdx: Int, samplesPerStep: Double, swingFrac: Double): Double {
+        val steps = cachedPatternSteps[pIdx]
+        val stepCount = max(1, min(steps.size, MAX_SEQUENCE_STEPS))
+        val step = seqStepIndex % stepCount
+        currentStepAtom.set(step)
+        val ev = steps[step]
+
+        val turingAmt = turingAmountAtom.get()
+        var mutated = turingMutatedAtom.get()
+        if (turingAmt > 0) {
+            if (!mutated) {
+                mutated = true
+                turingMutatedAtom.set(true)
+            }
+            val u = turingAmt.toDouble() / 128.0
+            val flipProb = if (turingAmt >= 128) 1.0 else (0.015 + u * u * 0.88)
+            val rnd01 = (nextNoise() + 1.0) * 0.5
+            val oldLsb = turingShiftReg and 1
+            val shouldFlip = rnd01 < flipProb
+            if (turingAmt >= 128) {
+                val r16 = ((nextNoise() + 1.0) * 32767.5).toInt() and 0xFFFF
+                turingShiftReg = if (r16 == 0) 0xACE1 else r16
+            } else {
+                val feedBit = if (shouldFlip) (oldLsb xor 1) else oldLsb
+                turingShiftReg = ((turingShiftReg ushr 1) or (feedBit shl 15)) and 0xFFFF
+            }
+            if (shouldFlip) {
+                val scalePool = cachedPatternScalePools[pIdx]
+                val isRest = ((turingShiftReg ushr 8) and 0x07) == 0
+                val dac = turingShiftReg and 0xFF
+                val nextNote = if (isRest) -1 else scalePool[dac % scalePool.size]
+                turingNotes[step] = nextNote
+                turingSnapNotes.set(step, nextNote)
+
+                if ((step and 3) == 0 && rnd01 < flipProb * 0.65) {
+                    val bassPool = cachedPatternBassPools[pIdx]
+                    val nextBass = if (((turingShiftReg ushr 11) and 0x03) == 0) {
+                        -1
+                    } else {
+                        bassPool[((turingShiftReg ushr 4) and 0xFF) % bassPool.size]
+                    }
+                    turingBass[step] = nextBass
+                    turingSnapBass.set(step, nextBass)
+                }
+            }
+        }
+
+        val stepDur = if ((step and 1) == 0) {
+            samplesPerStep * (1.0 + swingFrac)
+        } else {
+            samplesPerStep * (1.0 - swingFrac)
+        }
+        val gateLen = max(480, (stepDur * 0.68).toInt())
+
+        val playNote: Int? = if (mutated) {
+            val n = turingNotes[step]
+            if (n >= 0) n else null
+        } else {
+            ev.note
+        }
+        val playBass: Int? = if (mutated) {
+            val b = turingBass[step]
+            if (b >= 0) b else null
+        } else {
+            ev.bassNote
+        }
+
+        if (playNote != null) {
+            triggerMidiNote(
+                midi = playNote,
+                velocity = ev.velocity.toDouble(),
+                morphBoost = if (ev.morph) 0.55 else 0.0,
+                cutActive = ev.cut,
+                heldByMidi = false,
+            )
+            emitMidiOutNoteOn(playNote, ev.velocity.toDouble(), gateLen)
+        }
+        if (playBass != null) {
+            triggerMidiNote(
+                midi = playBass,
+                velocity = ev.velocity.toDouble() * 0.78,
+                morphBoost = 0.0,
+                cutActive = false,
+                heldByMidi = false,
+            )
+            emitMidiOutNoteOn(playBass, ev.velocity.toDouble() * 0.78, gateLen)
+        }
+
+        seqStepIndex = (step + 1) % stepCount
+        return stepDur
+    }
+
+    private fun fireArpStep(
+        mode: KerfArpMode,
+        noteCount: Int,
+        samplesPerStep: Double,
+        swingFrac: Double,
+    ): Double {
+        val step = arpStepIndex
+        val chosenIdx = when (mode) {
+            KerfArpMode.OFF -> 0
+            KerfArpMode.UP -> step % noteCount
+            KerfArpMode.DOWN -> (noteCount - 1) - (step % noteCount)
+            KerfArpMode.UP_DOWN -> when {
+                noteCount <= 1 -> 0
+                noteCount == 2 -> step and 1
+                else -> {
+                    val cycle = 2 * (noteCount - 1)
+                    val pos = step % cycle
+                    if (pos < noteCount) pos else (cycle - pos)
+                }
+            }
+            KerfArpMode.RANDOM -> {
+                if (noteCount <= 1) {
+                    0
+                } else {
+                    var r = (((nextNoise() + 1.0) * 0.5) * noteCount.toDouble()).toInt()
+                    if (r >= noteCount) r = noteCount - 1
+                    if (r == arpLastRandomIdx) r = (r + 1) % noteCount
+                    arpLastRandomIdx = r
+                    r
+                }
+            }
+        }
+
+        val midi = arpSortedBuf[chosenIdx]
+        val stepDur = if ((step and 1) == 0) {
+            samplesPerStep * (1.0 + swingFrac)
+        } else {
+            samplesPerStep * (1.0 - swingFrac)
+        }
+        val gateLen = max(480, (stepDur * 0.65).toInt())
+        val vel = if ((step and 3) == 0) 0.94 else 0.84
+
+        arpPlayingNoteAtom.set(midi)
+        triggerMidiNote(
+            midi = midi,
+            velocity = vel,
+            morphBoost = if ((step and 3) == 0) 0.25 else 0.0,
+            cutActive = false,
+            heldByMidi = false,
+        )
+        emitMidiOutNoteOn(midi, vel, gateLen)
+
+        arpStepIndex = (step + 1) and 0xFFFF
+        return stepDur
+    }
+
     /**
      * Renders one stereo frame into [lastLeft] and [lastRight] (zero heap allocations).
      */
@@ -1129,6 +1585,13 @@ class KerfDsp(
             updateResonatorsIfNeeded(KerfScale.fromOrdinal(scaleRaw.get()), smoothBore)
         }
 
+        val flushGen = midiOutFlushGenAtom.get()
+        if (flushGen != lastMidiOutFlushGen) {
+            lastMidiOutFlushGen = flushGen
+            flushActiveMidiOutGates()
+        }
+        advanceMidiOutGates()
+
         val targetStrike = Float.fromBits(strikeBits.get()).toDouble()
         val targetBore = Float.fromBits(boreBits.get()).toDouble()
         val targetDrift = Float.fromBits(driftBits.get()).toDouble()
@@ -1141,35 +1604,123 @@ class KerfDsp(
         val family = KerfWaveFamily.fromOrdinal(waveFamilyRaw.get())
         val plaitsEngine = KerfPlaitsEngine.fromOrdinal(plaitsEngineRaw.get())
         val eightBitEngine = KerfEightBitEngine.fromOrdinal(eightBitEngineRaw.get())
+        val arpMode = KerfArpMode.fromOrdinal(arpModeRaw.get())
+        val arpLatch = arpLatchAtom.get()
 
-        // Drain lock-free MIDI / chromatic keyboard / strum event ring
+        if (arpMode.ordinal != lastArpModeRaw) {
+            lastArpModeRaw = arpMode.ordinal
+            arpStepIndex = 0
+            arpSampleAccum = 0.0
+            if (arpMode == KerfArpMode.OFF) {
+                arpPlayingNoteAtom.set(-1)
+            }
+        }
+
+        // Drain lock-free MIDI / keyboard / Arpeggiator command ring
         val writeHead = midiWriteHead.get()
         while (midiReadHead < writeHead) {
             val packed = midiQueue.get((midiReadHead and MIDI_QUEUE_MASK.toLong()).toInt())
             midiReadHead++
+
+            if ((packed and (1 shl 20)) != 0) {
+                arpNotesLow = 0L
+                arpNotesHigh = 0L
+                extHeldLow = 0L
+                extHeldHigh = 0L
+                mirrorArpNotesToAtoms()
+                arpPlayingNoteAtom.set(-1)
+                arpStepIndex = 0
+                arpSampleAccum = 0.0
+                flushActiveMidiOutGates()
+                continue
+            }
+
+            val midi = (packed ushr 8) and 0xFF
+            if ((packed and (1 shl 19)) != 0) {
+                val wasEmpty = (arpNotesLow == 0L && arpNotesHigh == 0L)
+                if (midi < 64) {
+                    arpNotesLow = arpNotesLow xor (1L shl midi)
+                } else if (midi < 128) {
+                    arpNotesHigh = arpNotesHigh xor (1L shl (midi - 64))
+                }
+                mirrorArpNotesToAtoms()
+                if (wasEmpty && (arpNotesLow != 0L || arpNotesHigh != 0L)) {
+                    arpStepIndex = 0
+                    arpSampleAccum = 0.0
+                } else if (arpNotesLow == 0L && arpNotesHigh == 0L) {
+                    arpPlayingNoteAtom.set(-1)
+                }
+                continue
+            }
+
             val isNoteOn = (packed and (1 shl 16)) != 0
             val sustain = (packed and (1 shl 17)) != 0
-            val midi = (packed ushr 8) and 0xFF
+            val fromExternal = (packed and (1 shl 18)) != 0
             val vel = (packed and 0xFF).toDouble() / 127.0
-            if (isNoteOn) {
-                triggerMidiNote(
-                    midi = midi,
-                    velocity = max(0.15, vel),
-                    morphBoost = 0.22,
-                    cutActive = false,
-                    heldByMidi = sustain,
-                )
+
+            if (arpMode != KerfArpMode.OFF) {
+                if (isNoteOn) {
+                    val wasEmpty = (arpNotesLow == 0L && arpNotesHigh == 0L)
+                    if (fromExternal) {
+                        if (extHeldLow == 0L && extHeldHigh == 0L) {
+                            arpNotesLow = 0L
+                            arpNotesHigh = 0L
+                            arpStepIndex = 0
+                            arpSampleAccum = 0.0
+                        }
+                        setExtHeldBit(midi, true)
+                        setArpBit(midi, true)
+                    } else {
+                        setArpBit(midi, true)
+                        if (wasEmpty) {
+                            arpStepIndex = 0
+                            arpSampleAccum = 0.0
+                        }
+                    }
+                    mirrorArpNotesToAtoms()
+                } else {
+                    if (fromExternal) {
+                        setExtHeldBit(midi, false)
+                    }
+                    if (!arpLatch) {
+                        setArpBit(midi, false)
+                        mirrorArpNotesToAtoms()
+                        if (arpNotesLow == 0L && arpNotesHigh == 0L) {
+                            arpPlayingNoteAtom.set(-1)
+                        }
+                    }
+                }
             } else {
-                for (i in 0 until VOICE_COUNT) {
-                    val v = voices[i]
-                    if (v.active && v.midiNote == midi) {
-                        v.heldByMidi = false
+                if (isNoteOn) {
+                    triggerMidiNote(
+                        midi = midi,
+                        velocity = max(0.15, vel),
+                        morphBoost = 0.22,
+                        cutActive = false,
+                        heldByMidi = sustain,
+                    )
+                    if (!fromExternal) {
+                        emitMidiOutNoteOn(
+                            midi = midi,
+                            velocity = max(0.15, vel),
+                            gateSamples = if (sustain) 0 else (sampleRate * 0.22).toInt(),
+                        )
+                    }
+                } else {
+                    for (i in 0 until VOICE_COUNT) {
+                        val v = voices[i]
+                        if (v.active && v.midiNote == midi) {
+                            v.heldByMidi = false
+                        }
+                    }
+                    if (!fromExternal) {
+                        emitMidiOutNoteOff(midi)
                     }
                 }
             }
         }
 
-        // Advance 32/64-step melodic pattern sequencer with Swing (0..128) & Music Thing Turing Machine (0..128)
+        // Pattern & Turing Machine reseed sync
         val rawPattern = patternRaw.get()
         val pIdx = if (rawPattern in cachedPatternSteps.indices) rawPattern else 0
         val reseedGen = turingReseedAtom.get()
@@ -1196,102 +1747,143 @@ class KerfDsp(
             }
             turingMutatedAtom.set(false)
         }
-        if (seqRunning.get()) {
-            val bpm = Float.fromBits(bpmBits.get()).toDouble()
-            val div = cachedPatternDivisions[pIdx]
-            val samplesPerStep = (sampleRate * 60.0) / (max(40.0, bpm) * div)
-            if (seqSampleAccum <= 0.0) {
-                val steps = cachedPatternSteps[pIdx]
-                val stepCount = max(1, min(steps.size, MAX_SEQUENCE_STEPS))
-                val step = seqStepIndex % stepCount
-                currentStepAtom.set(step)
-                val ev = steps[step]
 
-                // Music Thing Modular Turing Machine: 0 = locked loop, 1..127 = bit-slip probability, 128 = pure random
-                val turingAmt = turingAmountAtom.get()
-                var mutated = turingMutatedAtom.get()
-                if (turingAmt > 0) {
-                    if (!mutated) {
-                        mutated = true
-                        turingMutatedAtom.set(true)
-                    }
-                    val u = turingAmt.toDouble() / 128.0
-                    val flipProb = if (turingAmt >= 128) 1.0 else (0.015 + u * u * 0.88)
-                    val rnd01 = (nextNoise() + 1.0) * 0.5
-                    val oldLsb = turingShiftReg and 1
-                    val shouldFlip = rnd01 < flipProb
-                    if (turingAmt >= 128) {
-                        val r16 = ((nextNoise() + 1.0) * 32767.5).toInt() and 0xFFFF
-                        turingShiftReg = if (r16 == 0) 0xACE1 else r16
-                    } else {
-                        val feedBit = if (shouldFlip) (oldLsb xor 1) else oldLsb
-                        turingShiftReg = ((turingShiftReg ushr 1) or (feedBit shl 15)) and 0xFFFF
-                    }
-                    if (shouldFlip) {
-                        val scalePool = cachedPatternScalePools[pIdx]
-                        val isRest = ((turingShiftReg ushr 8) and 0x07) == 0
-                        val dac = turingShiftReg and 0xFF
-                        val nextNote = if (isRest) -1 else scalePool[dac % scalePool.size]
-                        turingNotes[step] = nextNote
-                        turingSnapNotes.set(step, nextNote)
+        val clockMode = KerfMidiClockMode.fromOrdinal(midiClockModeRaw.get())
+        val swingFrac = (swingAtom.get().toDouble() / 128.0) * 0.42
+        val div = cachedPatternDivisions[pIdx]
+        val arpNoteCount = if (arpMode != KerfArpMode.OFF && (arpNotesLow != 0L || arpNotesHigh != 0L)) {
+            extractSortedArpNotes()
+        } else {
+            0
+        }
 
-                        if ((step and 3) == 0 && rnd01 < flipProb * 0.65) {
-                            val bassPool = cachedPatternBassPools[pIdx]
-                            val nextBass = if (((turingShiftReg ushr 11) and 0x03) == 0) {
-                                -1
-                            } else {
-                                bassPool[((turingShiftReg ushr 4) and 0xFF) % bassPool.size]
-                            }
-                            turingBass[step] = nextBass
-                            turingSnapBass.set(step, nextBass)
+        // Drain incoming external MIDI Clock Sync commands (0xF8 / 0xFA / 0xFB / 0xFC)
+        val extW = extClockWriteHead.get()
+        while (extClockReadHead < extW) {
+            val cmd = extClockQueue.get((extClockReadHead and EXT_CLOCK_QUEUE_MASK.toLong()).toInt())
+            extClockReadHead++
+            if (clockMode != KerfMidiClockMode.SYNC) continue
+            val extBpm = Float.fromBits(extClockBpmBits.get()).toDouble()
+            val extSeqSpS = (sampleRate * 60.0) / (max(40.0, extBpm) * div)
+            val extArpSpS = (sampleRate * 60.0) / (max(40.0, extBpm) * 4.0)
+
+            when (cmd) {
+                EXT_CLOCK_CMD_START -> {
+                    seqStepIndex = 0
+                    arpStepIndex = 0
+                    extSeqTickAccum = 0.0
+                    extArpTickAccum = 0.0
+                    extClockWatchdog = (sampleRate * 1.5).toInt()
+                    extClockLockedAtom.set(true)
+                    seqRunning.set(true)
+                    extSeqPendingDelay = 0
+                    if (arpNoteCount > 0) extArpPendingDelay = 0
+                }
+                EXT_CLOCK_CMD_CONTINUE -> {
+                    extClockWatchdog = (sampleRate * 1.5).toInt()
+                    extClockLockedAtom.set(true)
+                    seqRunning.set(true)
+                }
+                EXT_CLOCK_CMD_STOP -> {
+                    seqRunning.set(false)
+                    extSeqPendingDelay = -1
+                    extArpPendingDelay = -1
+                    flushActiveMidiOutGates()
+                }
+                EXT_CLOCK_CMD_TICK -> {
+                    extClockWatchdog = (sampleRate * 1.5).toInt()
+                    extClockLockedAtom.set(true)
+                    if (seqRunning.get()) {
+                        extSeqTickAccum += div / 24.0
+                        if (extSeqTickAccum >= 1.0 - 1e-9) {
+                            extSeqTickAccum = max(0.0, extSeqTickAccum - 1.0)
+                            extSeqPendingDelay = if ((seqStepIndex and 1) == 1) max(0, (extSeqSpS * swingFrac).toInt()) else 0
+                        }
+                    }
+                    if (arpNoteCount > 0) {
+                        extArpTickAccum += 4.0 / 24.0
+                        if (extArpTickAccum >= 1.0 - 1e-9) {
+                            extArpTickAccum = max(0.0, extArpTickAccum - 1.0)
+                            extArpPendingDelay = if ((arpStepIndex and 1) == 1) max(0, (extArpSpS * swingFrac).toInt()) else 0
                         }
                     }
                 }
-
-                val playNote: Int? = if (mutated) {
-                    val n = turingNotes[step]
-                    if (n >= 0) n else null
-                } else {
-                    ev.note
-                }
-                val playBass: Int? = if (mutated) {
-                    val b = turingBass[step]
-                    if (b >= 0) b else null
-                } else {
-                    ev.bassNote
-                }
-
-                if (playNote != null) {
-                    triggerMidiNote(
-                        midi = playNote,
-                        velocity = ev.velocity.toDouble(),
-                        morphBoost = if (ev.morph) 0.55 else 0.0,
-                        cutActive = ev.cut,
-                        heldByMidi = false,
-                    )
-                }
-                if (playBass != null) {
-                    triggerMidiNote(
-                        midi = playBass,
-                        velocity = ev.velocity.toDouble() * 0.78,
-                        morphBoost = 0.0,
-                        cutActive = false,
-                        heldByMidi = false,
-                    )
-                }
-
-                // Swing 0..128: stretches even steps & pulls odd steps while preserving exact average BPM
-                val swingFrac = (swingAtom.get().toDouble() / 128.0) * 0.42
-                val stepDur = if ((step and 1) == 0) {
-                    samplesPerStep * (1.0 + swingFrac)
-                } else {
-                    samplesPerStep * (1.0 - swingFrac)
-                }
-
-                seqStepIndex = (step + 1) % stepCount
-                seqSampleAccum += stepDur
             }
-            seqSampleAccum -= 1.0
+        }
+
+        if (clockMode != KerfMidiClockMode.SYNC) {
+            extClockWatchdog = 0
+            extSeqPendingDelay = -1
+            extArpPendingDelay = -1
+        } else if (extClockWatchdog > 0) {
+            extClockWatchdog--
+            if (extClockWatchdog == 0) {
+                extClockLockedAtom.set(false)
+            }
+        }
+
+        val isExtSynced = (clockMode == KerfMidiClockMode.SYNC && extClockWatchdog > 0)
+        val activeBpm = if (isExtSynced) {
+            Float.fromBits(extClockBpmBits.get()).toDouble()
+        } else {
+            Float.fromBits(bpmBits.get()).toDouble()
+        }
+        val seqIsRunning = seqRunning.get()
+        val samplesPerSeqStep = (sampleRate * 60.0) / (max(40.0, activeBpm) * div)
+        val samplesPerArpStep = (sampleRate * 60.0) / (max(40.0, activeBpm) * 4.0)
+
+        if (isExtSynced) {
+            if (seqIsRunning && extSeqPendingDelay >= 0) {
+                if (extSeqPendingDelay == 0) {
+                    fireSequencerStep(pIdx, samplesPerSeqStep, swingFrac)
+                }
+                extSeqPendingDelay--
+            }
+            if (arpNoteCount > 0 && extArpPendingDelay >= 0) {
+                if (extArpPendingDelay == 0) {
+                    fireArpStep(arpMode, arpNoteCount, samplesPerArpStep, swingFrac)
+                }
+                extArpPendingDelay--
+            }
+        } else {
+            if (seqIsRunning) {
+                if (seqSampleAccum <= 0.0) {
+                    val stepDur = fireSequencerStep(pIdx, samplesPerSeqStep, swingFrac)
+                    seqSampleAccum += stepDur
+                }
+                seqSampleAccum -= 1.0
+            }
+            if (arpNoteCount > 0) {
+                if (arpSampleAccum <= 0.0) {
+                    val stepDur = fireArpStep(arpMode, arpNoteCount, samplesPerArpStep, swingFrac)
+                    arpSampleAccum += stepDur
+                }
+                arpSampleAccum -= 1.0
+            }
+        }
+
+        // Outbound 24 PPQN MIDI Clock + Start/Stop transport when Clock Mode == SEND
+        val transportActive = seqIsRunning || arpNoteCount > 0
+        if (clockMode == KerfMidiClockMode.SEND) {
+            if (transportActive && !clockOutWasRunning) {
+                clockOutWasRunning = true
+                clockOutAccum = 0.0
+                emitMidiOut(MIDI_OUT_KIND_START shl 24)
+            }
+            if (transportActive) {
+                if (clockOutAccum <= 0.0) {
+                    emitMidiOut(MIDI_OUT_KIND_CLOCK shl 24)
+                    clockOutAccum += (sampleRate * 60.0) / (max(40.0, activeBpm) * 24.0)
+                }
+                clockOutAccum -= 1.0
+            } else if (clockOutWasRunning) {
+                clockOutWasRunning = false
+                flushActiveMidiOutGates()
+                emitMidiOut(MIDI_OUT_KIND_STOP shl 24)
+            }
+        } else if (clockOutWasRunning) {
+            clockOutWasRunning = false
+            emitMidiOut(MIDI_OUT_KIND_STOP shl 24)
         }
 
         lfoPhase += (0.18 + smoothDrift * 0.55) / sampleRate

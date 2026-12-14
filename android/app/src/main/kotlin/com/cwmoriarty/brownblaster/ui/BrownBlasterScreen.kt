@@ -225,6 +225,7 @@ fun BrownBlasterScreen(
                             uiState = uiState,
                             routeState = routeState,
                             isMidiConnected = midiState.isConnected,
+                            isExternalClockLocked = midiState.isExternalClockLocked,
                             widthDp = usableW,
                             heightDp = usableH,
                             isWide = isWide,
@@ -378,6 +379,7 @@ fun BrownBlasterScreen(
                 midiState = midiState,
                 actions = midiActions,
                 onDismiss = { isShowingMidiSheet = false },
+                currentBpm = uiState.kerfBpm,
             )
         }
     }

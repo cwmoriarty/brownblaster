@@ -464,14 +464,91 @@ struct KerfSynthView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
-            // In-sequence / in-scale Braun keyboard with raised dark accidentals above
-            KerfInScaleKeyboard(
-                activePitchClasses: activeKeyboardPitchClasses,
-                scale: scale,
-                onNoteOn: { midi in engine.triggerKerfMidiNote(midi, velocity: 0.92, sustain: true) },
-                onNoteOff: { midi in engine.releaseKerfMidiNote(midi) }
+            // Latching Arpeggiator controls + In-sequence / in-scale Braun keyboard
+            HStack(spacing: 5 * scale) {
+                arpControlColumn(compact: compact)
+                    .frame(width: (compact ? 38 : 44) * scale, height: keyboardH)
+
+                KerfInScaleKeyboard(
+                    activePitchClasses: activeKeyboardPitchClasses,
+                    isArpLatchMode: engine.kerfArpMode != .off && engine.kerfArpLatch,
+                    latchedNotes: engine.kerfArpLatchedNotes,
+                    arpPlayingNote: engine.kerfArpPlayingNote,
+                    scale: scale,
+                    onNoteOn: { midi in engine.triggerKerfMidiNote(midi, velocity: 0.92, sustain: true) },
+                    onNoteOff: { midi in engine.releaseKerfMidiNote(midi) },
+                    onToggleArpNote: { midi in engine.toggleKerfArpNote(midi) }
+                )
+                .frame(height: keyboardH)
+            }
+        }
+    }
+
+    private func arpControlColumn(compact: Bool) -> some View {
+        let arpActive = engine.kerfArpMode != .off
+        let hasLatched = !engine.kerfArpLatchedNotes.isEmpty
+        let holdLabel = hasLatched ? "CLR" : (engine.kerfArpLatch ? "HLD" : "MOM")
+
+        return VStack(spacing: 4 * scale) {
+            Button {
+                feedback.impactOccurred(intensity: 0.55)
+                engine.cycleKerfArpMode()
+            } label: {
+                ZStack(alignment: .topTrailing) {
+                    Text(engine.kerfArpMode.shortLabel)
+                        .font(BraunTypography.keycap(size: (compact ? 7.2 : 7.8) * scale, weight: .bold))
+                        .tracking(0.3)
+                        .foregroundStyle(arpActive ? BraunPalette.orange : BraunPalette.charcoal.opacity(0.84))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                    if arpActive {
+                        Circle()
+                            .fill(BraunPalette.amberLED)
+                            .frame(width: 4.2 * scale, height: 4.2 * scale)
+                            .shadow(color: BraunPalette.amberLED.opacity(0.85), radius: 2 * scale)
+                            .padding(3 * scale)
+                    }
+                }
+            }
+            .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5 * scale, isActive: arpActive))
+            .simultaneousGesture(
+                LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                    heavyFeedback.impactOccurred(intensity: 0.65)
+                    engine.disableKerfArp()
+                }
             )
-            .frame(height: keyboardH)
+            .accessibilityLabel("Arpeggiator mode")
+            .accessibilityValue(engine.kerfArpMode.displayName)
+            .accessibilityHint("Tap to cycle Off, Up, Down, Up-Down, and Random. Hold to turn off.")
+
+            Button {
+                feedback.impactOccurred(intensity: 0.5)
+                engine.toggleKerfArpHoldOrClear()
+            } label: {
+                HStack(spacing: 2 * scale) {
+                    Text(holdLabel)
+                        .font(BraunTypography.keycap(size: (compact ? 6.8 : 7.4) * scale, weight: .bold))
+                        .tracking(0.25)
+                        .foregroundStyle(
+                            hasLatched
+                                ? BraunPalette.orange
+                                : (engine.kerfArpLatch && arpActive ? BraunPalette.charcoal : BraunPalette.mutedLabel)
+                        )
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .buttonStyle(
+                BraunKeycapButtonStyle(
+                    cornerRadius: 5 * scale,
+                    isActive: hasLatched || (arpActive && engine.kerfArpLatch)
+                )
+            )
+            .accessibilityLabel(hasLatched ? "Clear latched arpeggiator notes" : "Arpeggiator latch hold")
+            .accessibilityValue(hasLatched ? "\(engine.kerfArpLatchedNotes.count) notes latched" : (engine.kerfArpLatch ? "Hold on" : "Momentary"))
         }
     }
 
@@ -654,7 +731,7 @@ struct KerfSynthView: View {
         if engine.kerfStatusFlash != nil {
             return engine.kerfStatusUnit
         }
-        return "BPM"
+        return engine.midiManager.isExternalClockLocked ? "EXT" : "BPM"
     }
 
     private func controlModule(stacked: Bool) -> some View {
@@ -1201,14 +1278,19 @@ private struct KerfKeyboardNote: Identifiable {
 
 private struct KerfInScaleKeyboard: View {
     let activePitchClasses: Set<Int>
+    let isArpLatchMode: Bool
+    let latchedNotes: Set<Int>
+    let arpPlayingNote: Int
     let scale: CGFloat
     let onNoteOn: (Int) -> Void
     let onNoteOff: (Int) -> Void
+    let onToggleArpNote: (Int) -> Void
 
     private static let noteNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
     private static let naturalPitchClasses: Set<Int> = [0, 2, 4, 5, 7, 9, 11]
 
     @State private var activeMidi: Int? = nil
+    @State private var lastToggledMidi: Int? = nil
     @State private var feedback = UIImpactFeedbackGenerator(style: .light)
 
     private var layout: (naturals: [KerfKeyboardNote], accidentals: [KerfKeyboardNote]) {
@@ -1233,19 +1315,29 @@ private struct KerfInScaleKeyboard: View {
                 // Bottom row: strictly in-key natural Braun keycaps
                 HStack(spacing: spacing) {
                     ForEach(naturals) { key in
-                        let pressed = activeMidi == key.midi
+                        let isLatched = latchedNotes.contains(key.midi)
+                        let isSounding = arpPlayingNote == key.midi
+                        let pressed = activeMidi == key.midi || isSounding
                         ZStack(alignment: .bottom) {
                             BraunKeycapSurface(
                                 cornerRadius: 5 * scale,
                                 isPressed: pressed,
-                                isActive: pressed
+                                isActive: pressed || isLatched
                             )
 
-                            Text(key.label)
-                                .font(BraunTypography.keycap(size: 7.8 * scale, weight: pressed ? .bold : .semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(pressed ? BraunPalette.orange : BraunPalette.charcoal.opacity(0.84))
-                                .padding(.bottom, 4 * scale)
+                            VStack(spacing: 1.5 * scale) {
+                                if isLatched {
+                                    Circle()
+                                        .fill(isSounding ? BraunPalette.orange : BraunPalette.amberLED)
+                                        .frame(width: 4 * scale, height: 4 * scale)
+                                        .shadow(color: BraunPalette.amberLED.opacity(0.8), radius: 2 * scale)
+                                }
+                                Text(key.label)
+                                    .font(BraunTypography.keycap(size: 7.8 * scale, weight: (pressed || isLatched) ? .bold : .semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle((pressed || isLatched) ? BraunPalette.orange : BraunPalette.charcoal.opacity(0.84))
+                            }
+                            .padding(.bottom, 4 * scale)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .offset(y: pressed ? 1.0 : 0)
@@ -1256,7 +1348,9 @@ private struct KerfInScaleKeyboard: View {
 
                 // Upper row: strictly in-key dark matte accidental keycaps positioned above main notes
                 ForEach(accidentals) { acc in
-                    let pressed = activeMidi == acc.midi
+                    let isLatched = latchedNotes.contains(acc.midi)
+                    let isSounding = arpPlayingNote == acc.midi
+                    let pressed = activeMidi == acc.midi || isSounding
                     let centerX = min(max(acc.seamIndex * colW, accW * 0.52), totalW - accW * 0.52)
                     let shape = RoundedRectangle(cornerRadius: 4.2 * scale, style: .continuous)
 
@@ -1273,8 +1367,8 @@ private struct KerfInScaleKeyboard: View {
                             )
                             .overlay(
                                 shape.strokeBorder(
-                                    pressed ? BraunPalette.orange : Color.white.opacity(0.18),
-                                    lineWidth: pressed ? 1.15 : 0.7
+                                    (pressed || isLatched) ? BraunPalette.orange : Color.white.opacity(0.18),
+                                    lineWidth: (pressed || isLatched) ? 1.25 : 0.7
                                 )
                             )
                             .shadow(
@@ -1286,7 +1380,7 @@ private struct KerfInScaleKeyboard: View {
 
                         Text(acc.label)
                             .font(BraunTypography.keycap(size: 6.4 * scale, weight: .bold))
-                            .foregroundStyle(pressed ? BraunPalette.orangeBright : Color.white.opacity(0.78))
+                            .foregroundStyle((pressed || isLatched) ? BraunPalette.orangeBright : Color.white.opacity(0.78))
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
                     }
@@ -1308,7 +1402,14 @@ private struct KerfInScaleKeyboard: View {
                             accW: accW,
                             accH: accH
                         )
-                        if activeMidi != hitMidi {
+                        if isArpLatchMode {
+                            if lastToggledMidi != hitMidi {
+                                lastToggledMidi = hitMidi
+                                activeMidi = hitMidi
+                                feedback.impactOccurred(intensity: 0.5)
+                                onToggleArpNote(hitMidi)
+                            }
+                        } else if activeMidi != hitMidi {
                             if let prev = activeMidi {
                                 onNoteOff(prev)
                             }
@@ -1318,16 +1419,25 @@ private struct KerfInScaleKeyboard: View {
                         }
                     }
                     .onEnded { _ in
-                        if let prev = activeMidi {
-                            onNoteOff(prev)
+                        if isArpLatchMode {
+                            lastToggledMidi = nil
+                            activeMidi = nil
+                        } else {
+                            if let prev = activeMidi {
+                                onNoteOff(prev)
+                            }
+                            activeMidi = nil
                         }
-                        activeMidi = nil
                     }
             )
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("In-key synthesizer keyboard")
-        .accessibilityHint("Tap or slide across notes belonging to the active sequence or scale")
+        .accessibilityLabel(isArpLatchMode ? "Latching arpeggiator keyboard" : "In-key synthesizer keyboard")
+        .accessibilityHint(
+            isArpLatchMode
+                ? "Tap keys to latch or unlatch notes in the arpeggiator chord"
+                : "Tap or slide across notes belonging to the active sequence or scale"
+        )
     }
 
     private func resolveMidi(

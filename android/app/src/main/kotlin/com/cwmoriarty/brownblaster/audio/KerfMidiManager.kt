@@ -12,6 +12,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.media.midi.MidiDevice
 import android.media.midi.MidiDeviceInfo
+import android.media.midi.MidiInputPort
 import android.media.midi.MidiManager
 import android.media.midi.MidiOutputPort
 import android.media.midi.MidiReceiver
@@ -30,6 +31,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 data class DiscoveredBleMidiDevice(
     val address: String,
@@ -39,18 +44,24 @@ data class DiscoveredBleMidiDevice(
 
 data class KerfMidiUiState(
     val connectedDevices: List<String> = emptyList(),
+    val connectedOutputs: List<String> = emptyList(),
     val discoveredBleDevices: List<DiscoveredBleMidiDevice> = emptyList(),
     val isScanning: Boolean = false,
     val lastEventSummary: String = "Listening for Bluetooth or USB MIDI",
     val learningTarget: KerfMidiTarget? = null,
     val ccAssignments: Map<KerfMidiTarget, Int> = KerfMidiTarget.entries.associateWith { it.defaultCC },
+    val midiOutNotesEnabled: Boolean = true,
+    val midiClockMode: KerfMidiClockMode = KerfMidiClockMode.SEND,
+    val midiOutChannel: Int = 1,
+    val isExternalClockLocked: Boolean = false,
 ) {
-    val isConnected: Boolean get() = connectedDevices.isNotEmpty()
+    val isConnected: Boolean get() = connectedDevices.isNotEmpty() || connectedOutputs.isNotEmpty()
 }
 
 /**
- * Handles Android Bluetooth LE MIDI + USB MIDI via `android.media.midi.MidiManager` and
- * `BluetoothLeScanner` (MMA BLE MIDI UUID 03B80E5A-EDE8-4B33-A751-6CE34EC4C700).
+ * Handles Android Bluetooth LE MIDI + USB MIDI input & output via `android.media.midi.MidiManager`
+ * and `BluetoothLeScanner` (MMA BLE MIDI UUID 03B80E5A-EDE8-4B33-A751-6CE34EC4C700),
+ * including 24 PPQN MIDI Clock Send/Sync and sequencer/arpeggiator MIDI Out.
  */
 class KerfMidiManager(
     context: Context,
@@ -60,8 +71,18 @@ class KerfMidiManager(
         private const val TAG = "KerfMidiManager"
         private const val PREFS_NAME = "brownblaster_midi_prefs"
         private const val KEY_CC_PREFIX = "cc_"
+        private const val KEY_OUT_NOTES = "midi_out_notes"
+        private const val KEY_CLOCK_MODE = "midi_clock_mode"
+        private const val KEY_OUT_CHANNEL = "midi_out_channel"
         private val BLE_MIDI_SERVICE_UUID = UUID.fromString("03B80E5A-EDE8-4B33-A751-6CE34EC4C700")
     }
+
+    private data class OpenMidiConnection(
+        val device: MidiDevice,
+        val outputPortsFromDevice: List<MidiOutputPort>, // Device -> App (MIDI IN)
+        val inputPortsToDevice: List<MidiInputPort>,     // App -> Device (MIDI OUT)
+        val name: String,
+    )
 
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -70,24 +91,53 @@ class KerfMidiManager(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    private val initialOutNotes = prefs.getBoolean(KEY_OUT_NOTES, true)
+    private val initialClockMode = KerfMidiClockMode.fromOrdinal(prefs.getInt(KEY_CLOCK_MODE, KerfMidiClockMode.SEND.ordinal))
+    private val initialChannel = prefs.getInt(KEY_OUT_CHANNEL, 1).coerceIn(1, 16)
+
     private val _state = MutableStateFlow(
-        KerfMidiUiState(ccAssignments = loadCCAssignments()),
+        KerfMidiUiState(
+            ccAssignments = loadCCAssignments(),
+            midiOutNotesEnabled = initialOutNotes,
+            midiClockMode = initialClockMode,
+            midiOutChannel = initialChannel,
+        ),
     )
     val state: StateFlow<KerfMidiUiState> = _state.asStateFlow()
 
     var onNoteActivity: (() -> Unit)? = null
     var onControlChange: ((KerfMidiTarget, Float) -> Unit)? = null
     var onProgramChange: ((Int) -> Unit)? = null
+    var onExternalClockBpm: ((Float) -> Unit)? = null
+    var onExternalTransport: ((Boolean) -> Unit)? = null
 
-    private val openDevices = mutableMapOf<Int, Pair<MidiDevice, List<MidiOutputPort>>>()
-    private val connectedNames = linkedMapOf<Int, String>()
+    private val openDevices = mutableMapOf<Int, OpenMidiConnection>()
+    private val activeOutPorts = CopyOnWriteArrayList<MidiInputPort>()
     private val bleDiscovered = linkedMapOf<String, DiscoveredBleMidiDevice>()
     private var started = false
     private var scanCallback: ScanCallback? = null
 
+    @Volatile private var outChannelIndex = initialChannel - 1
+    private val outExecutor = Executors.newSingleThreadScheduledExecutor { r ->
+        Thread(r, "KerfMidiOut").apply { priority = Thread.MAX_PRIORITY; isDaemon = true }
+    }
+    private var outDrainTask: ScheduledFuture<*>? = null
+    private val outDrainBuf = IntArray(64)
+    private val msg3 = ByteArray(3)
+    private val msg1 = ByteArray(1)
+
+    // External 24 PPQN clock BPM estimator
+    @Volatile private var lastClockTickNs = 0L
+    @Volatile private var smoothedExtBpm = 120.0
+
+    init {
+        kerfDsp.setMidiOutNotesEnabled(initialOutNotes)
+        kerfDsp.setMidiClockMode(initialClockMode)
+    }
+
     private val deviceCallback = object : MidiManager.DeviceCallback() {
         override fun onDeviceAdded(device: MidiDeviceInfo) {
-            if (device.outputPortCount > 0) {
+            if (device.outputPortCount > 0 || device.inputPortCount > 0) {
                 openMidiDeviceInfo(device)
             }
         }
@@ -105,8 +155,116 @@ class KerfMidiManager(
         if (!started) {
             started = true
             mm.registerDeviceCallback(deviceCallback, mainHandler)
+            startMidiOutLoop()
         }
         refreshMidiDevices()
+    }
+
+    private fun startMidiOutLoop() {
+        if (outDrainTask != null) return
+        outDrainTask = outExecutor.scheduleAtFixedRate({
+            runCatching { drainAndSendMidiOut() }
+        }, 0L, 2L, TimeUnit.MILLISECONDS)
+    }
+
+    private fun drainAndSendMidiOut() {
+        val count = kerfDsp.drainMidiOutEvents(outDrainBuf)
+        if (count <= 0) return
+        if (activeOutPorts.isEmpty()) return
+        val ch = outChannelIndex and 0x0F
+
+        for (i in 0 until count) {
+            val ev = outDrainBuf[i]
+            val kind = (ev ushr 24) and 0x0F
+            val midi = (ev ushr 8) and 0x7F
+            val vel = ev and 0x7F
+
+            when (kind) {
+                KerfDsp.MIDI_OUT_KIND_NOTE_ON -> {
+                    msg3[0] = (0x90 or ch).toByte()
+                    msg3[1] = midi.toByte()
+                    msg3[2] = vel.coerceAtLeast(1).toByte()
+                    broadcastBytes(msg3, 3)
+                }
+                KerfDsp.MIDI_OUT_KIND_NOTE_OFF -> {
+                    msg3[0] = (0x80 or ch).toByte()
+                    msg3[1] = midi.toByte()
+                    msg3[2] = 0
+                    broadcastBytes(msg3, 3)
+                }
+                KerfDsp.MIDI_OUT_KIND_CLOCK -> {
+                    msg1[0] = 0xF8.toByte()
+                    broadcastBytes(msg1, 1)
+                }
+                KerfDsp.MIDI_OUT_KIND_START -> {
+                    msg1[0] = 0xFA.toByte()
+                    broadcastBytes(msg1, 1)
+                }
+                KerfDsp.MIDI_OUT_KIND_STOP -> {
+                    msg1[0] = 0xFC.toByte()
+                    broadcastBytes(msg1, 1)
+                }
+            }
+        }
+    }
+
+    private fun broadcastBytes(bytes: ByteArray, length: Int) {
+        val now = System.nanoTime()
+        for (port in activeOutPorts) {
+            runCatching { port.send(bytes, 0, length, now) }
+        }
+    }
+
+    fun setMidiOutNotesEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_OUT_NOTES, enabled).apply()
+        kerfDsp.setMidiOutNotesEnabled(enabled)
+        _state.update { it.copy(midiOutNotesEnabled = enabled) }
+        if (!enabled) {
+            sendAllNotesOffAndStop(sendStop = false)
+        }
+    }
+
+    fun setMidiClockMode(mode: KerfMidiClockMode) {
+        prefs.edit().putInt(KEY_CLOCK_MODE, mode.ordinal).apply()
+        kerfDsp.setMidiClockMode(mode)
+        _state.update {
+            it.copy(
+                midiClockMode = mode,
+                isExternalClockLocked = if (mode == KerfMidiClockMode.SYNC) it.isExternalClockLocked else false,
+                lastEventSummary = mode.summary,
+            )
+        }
+        if (mode != KerfMidiClockMode.SEND) {
+            sendAllNotesOffAndStop(sendStop = true)
+        }
+    }
+
+    fun setMidiOutChannel(channel: Int) {
+        val clamped = channel.coerceIn(1, 16)
+        outChannelIndex = clamped - 1
+        prefs.edit().putInt(KEY_OUT_CHANNEL, clamped).apply()
+        _state.update { it.copy(midiOutChannel = clamped) }
+    }
+
+    fun sendAllNotesOffAndStop(sendStop: Boolean = true) {
+        kerfDsp.requestMidiOutFlush()
+        val shouldStop = sendStop && _state.value.midiClockMode == KerfMidiClockMode.SEND
+        outExecutor.execute {
+            val ch = outChannelIndex and 0x0F
+            val cc = byteArrayOf((0xB0 or ch).toByte(), 123, 0)
+            broadcastBytes(cc, 3)
+            if (shouldStop) {
+                val stop = byteArrayOf(0xFC.toByte())
+                broadcastBytes(stop, 1)
+            }
+        }
+    }
+
+    fun updateExternalClockLockState() {
+        val locked = kerfDsp.isExternalClockLocked && _state.value.midiClockMode == KerfMidiClockMode.SYNC
+        if (_state.value.isExternalClockLocked != locked) {
+            _state.update { it.copy(isExternalClockLocked = locked) }
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -118,7 +276,7 @@ class KerfMidiManager(
             mm.devices.toList()
         }
         for (info in infos) {
-            if (info.outputPortCount > 0 && !openDevices.containsKey(info.id)) {
+            if ((info.outputPortCount > 0 || info.inputPortCount > 0) && !openDevices.containsKey(info.id)) {
                 openMidiDeviceInfo(info)
             }
         }
@@ -264,44 +422,115 @@ class KerfMidiManager(
         val id = info.id
         closeDeviceId(id)
 
-        val ports = mutableListOf<MidiOutputPort>()
+        val inFromDevice = mutableListOf<MidiOutputPort>()
         for (portIdx in 0 until info.outputPortCount) {
             val port = device.openOutputPort(portIdx) ?: continue
             port.connect(KerfByteStreamReceiver())
-            ports.add(port)
+            inFromDevice.add(port)
         }
-        if (ports.isEmpty()) {
+
+        val outToDevice = mutableListOf<MidiInputPort>()
+        for (portIdx in 0 until info.inputPortCount) {
+            val port = device.openInputPort(portIdx) ?: continue
+            outToDevice.add(port)
+            activeOutPorts.add(port)
+        }
+
+        if (inFromDevice.isEmpty() && outToDevice.isEmpty()) {
             runCatching { device.close() }
             return
         }
         val name = info.properties.getString(MidiDeviceInfo.PROPERTY_NAME)
             ?.takeIf { it.isNotBlank() }
             ?: fallbackName
-        openDevices[id] = device to ports
-        connectedNames[id] = name
+        openDevices[id] = OpenMidiConnection(
+            device = device,
+            outputPortsFromDevice = inFromDevice,
+            inputPortsToDevice = outToDevice,
+            name = name,
+        )
         publishConnectedDevices()
         _state.update { it.copy(lastEventSummary = "Connected to $name") }
     }
 
     private fun closeDeviceId(id: Int) {
-        val pair = openDevices.remove(id)
-        connectedNames.remove(id)
-        if (pair != null) {
-            pair.second.forEach { runCatching { it.close() } }
-            runCatching { pair.first.close() }
+        val conn = openDevices.remove(id)
+        if (conn != null) {
+            conn.outputPortsFromDevice.forEach { runCatching { it.close() } }
+            conn.inputPortsToDevice.forEach { port ->
+                activeOutPorts.remove(port)
+                runCatching { port.close() }
+            }
+            runCatching { conn.device.close() }
         }
         publishConnectedDevices()
     }
 
     private fun publishConnectedDevices() {
-        val list = connectedNames.values.toList()
+        val inNames = openDevices.values.filter { it.outputPortsFromDevice.isNotEmpty() }.map { it.name }.distinct()
+        val outNames = openDevices.values.filter { it.inputPortsToDevice.isNotEmpty() }.map { it.name }.distinct()
         _state.update { cur ->
-            val summary = if (list.isEmpty() && cur.lastEventSummary.startsWith("Connected")) {
+            val summary = if (inNames.isEmpty() && outNames.isEmpty() && cur.lastEventSummary.startsWith("Connected")) {
                 "No Bluetooth MIDI devices connected"
             } else {
                 cur.lastEventSummary
             }
-            cur.copy(connectedDevices = list, lastEventSummary = summary)
+            cur.copy(connectedDevices = inNames, connectedOutputs = outNames, lastEventSummary = summary)
+        }
+    }
+
+    private fun handleRealtimeByte(byteVal: Int, timestampNs: Long) {
+        when (byteVal) {
+            0xF8 -> { // 24 PPQN Clock Tick
+                val nowNs = if (timestampNs > 0L) timestampNs else System.nanoTime()
+                val prev = lastClockTickNs
+                lastClockTickNs = nowNs
+                var measured: Float? = null
+                if (prev > 0L) {
+                    val dtSec = (nowNs - prev) / 1_000_000_000.0
+                    if (dtSec in 0.008..0.080) {
+                        val instBpm = 60.0 / (dtSec * 24.0)
+                        smoothedExtBpm = smoothedExtBpm * 0.84 + instBpm * 0.16
+                        measured = smoothedExtBpm.toFloat().coerceIn(56f, 184f)
+                    }
+                }
+                kerfDsp.enqueueExternalClock(KerfDsp.EXT_CLOCK_CMD_TICK, measured)
+                if (measured != null && _state.value.midiClockMode == KerfMidiClockMode.SYNC) {
+                    val bpmVal = measured
+                    scope.launch {
+                        _state.update { it.copy(isExternalClockLocked = true) }
+                        onExternalClockBpm?.invoke(bpmVal)
+                    }
+                }
+            }
+            0xFA -> { // Start
+                lastClockTickNs = 0L
+                kerfDsp.enqueueExternalClock(KerfDsp.EXT_CLOCK_CMD_START)
+                if (_state.value.midiClockMode == KerfMidiClockMode.SYNC) {
+                    scope.launch {
+                        _state.update { it.copy(lastEventSummary = "External MIDI Start", isExternalClockLocked = true) }
+                        onExternalTransport?.invoke(true)
+                    }
+                }
+            }
+            0xFB -> { // Continue
+                kerfDsp.enqueueExternalClock(KerfDsp.EXT_CLOCK_CMD_CONTINUE)
+                if (_state.value.midiClockMode == KerfMidiClockMode.SYNC) {
+                    scope.launch {
+                        _state.update { it.copy(lastEventSummary = "External MIDI Continue", isExternalClockLocked = true) }
+                        onExternalTransport?.invoke(true)
+                    }
+                }
+            }
+            0xFC -> { // Stop
+                kerfDsp.enqueueExternalClock(KerfDsp.EXT_CLOCK_CMD_STOP)
+                if (_state.value.midiClockMode == KerfMidiClockMode.SYNC) {
+                    scope.launch {
+                        _state.update { it.copy(lastEventSummary = "External MIDI Stop") }
+                        onExternalTransport?.invoke(false)
+                    }
+                }
+            }
         }
     }
 
@@ -313,7 +542,11 @@ class KerfMidiManager(
             val end = minOf(msg.size, offset + count)
             for (i in offset until end) {
                 val b = msg[i].toInt() and 0xFF
-                if (b >= 0xF8) continue // realtime clock bytes do not alter running status
+                if (b >= 0xF8) {
+                    // System real-time messages (0xF8 Clock, 0xFA Start, 0xFB Continue, 0xFC Stop) never alter running status
+                    handleRealtimeByte(b, timestamp)
+                    continue
+                }
                 if (b >= 0x80) {
                     runningStatus = if (b < 0xF0) b else 0
                     dataByte1 = -1
@@ -345,16 +578,16 @@ class KerfMidiManager(
         when (cmd) {
             0x90 -> {
                 if (d2 > 0) {
-                    kerfDsp.enqueueMidiNoteOn(midi = d1, velocity = d2 / 127f, sustain = true)
+                    kerfDsp.enqueueMidiNoteOn(midi = d1, velocity = d2 / 127f, sustain = true, fromExternalMidi = true)
                     scope.launch {
                         _state.update { it.copy(lastEventSummary = "Note ${midiNoteName(d1)} · vel $d2") }
                         onNoteActivity?.invoke()
                     }
                 } else {
-                    kerfDsp.enqueueMidiNoteOff(midi = d1)
+                    kerfDsp.enqueueMidiNoteOff(midi = d1, fromExternalMidi = true)
                 }
             }
-            0x80 -> kerfDsp.enqueueMidiNoteOff(midi = d1)
+            0x80 -> kerfDsp.enqueueMidiNoteOff(midi = d1, fromExternalMidi = true)
             0xE0 -> {
                 val raw14 = (d2 shl 7) or d1
                 val norm = (raw14 - 8192f) / 8192f

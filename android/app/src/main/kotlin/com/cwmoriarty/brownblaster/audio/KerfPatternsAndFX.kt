@@ -1259,7 +1259,7 @@ enum class KerfEightBitEngine(
     }
 }
 
-// MARK: - 8 Reorderable FX Units (3 Knobs Each)
+// MARK: - 11 Reorderable FX Units (4 Knobs Each)
 
 enum class KerfFXType(
     val displayName: String,
@@ -1267,19 +1267,24 @@ enum class KerfFXType(
     val knob1: String,
     val knob2: String,
     val knob3: String,
+    val knob4: String,
     val defaultEnabled: Boolean,
     val defaultP1: Float,
     val defaultP2: Float,
     val defaultP3: Float,
+    val defaultP4: Float,
 ) {
-    DISTORTION("Distortion", "DIST", "DRIVE", "TONE", "MIX", false, 0.45f, 0.62f, 0.55f),
-    REVERB("Reverb", "REVB", "DECAY", "DAMP", "MIX", true, 0.52f, 0.42f, 0.34f),
-    REVERSE_BLOOM("Reverse Bloom", "BLOM", "SWELL", "SIZE", "MIX", false, 0.62f, 0.72f, 0.64f),
-    DELAY("Delay", "DLAY", "TIME", "FDBK", "MIX", false, 0.44f, 0.45f, 0.38f),
-    PHASER("Phaser", "PHSR", "RATE", "DEPTH", "FDBK", false, 0.34f, 0.68f, 0.46f),
-    FLANGER("Flanger", "FLNG", "RATE", "DEPTH", "FDBK", false, 0.28f, 0.60f, 0.42f),
-    BITCRUSH("Bitcrush", "CRSH", "BITS", "RATE", "MIX", false, 0.42f, 0.36f, 0.55f),
-    CHORUS("Chorus", "CHOR", "RATE", "DEPTH", "MIX", false, 0.36f, 0.58f, 0.48f);
+    DISTORTION("Distortion", "DIST", "DRIVE", "TONE", "ASYM", "MIX", false, 0.45f, 0.62f, 0.35f, 0.55f),
+    REVERB("Reverb", "REVB", "DECAY", "DAMP", "PRE", "MIX", true, 0.52f, 0.42f, 0.25f, 0.34f),
+    REVERSE_BLOOM("Reverse Bloom", "BLOM", "SWELL", "SIZE", "DAMP", "MIX", false, 0.62f, 0.58f, 0.38f, 0.64f),
+    DELAY("Delay", "DLAY", "TIME", "FDBK", "TONE", "MIX", false, 0.44f, 0.45f, 0.52f, 0.38f),
+    PHASER("Phaser", "PHSR", "RATE", "DEPTH", "FDBK", "MIX", false, 0.34f, 0.68f, 0.46f, 0.72f),
+    FLANGER("Flanger", "FLNG", "RATE", "DEPTH", "FDBK", "MIX", false, 0.28f, 0.60f, 0.42f, 0.68f),
+    BITCRUSH("Bitcrush", "CRSH", "BITS", "RATE", "JITTER", "MIX", false, 0.42f, 0.36f, 0.22f, 0.55f),
+    CHORUS("Chorus", "CHOR", "RATE", "DEPTH", "WIDTH", "MIX", false, 0.36f, 0.58f, 0.65f, 0.48f),
+    TAPE("Tape", "TAPE", "WOW", "DRIVE", "AGE", "MIX", false, 0.42f, 0.48f, 0.34f, 0.72f),
+    FREEZE("Granular Freeze", "FREZ", "FREEZE", "SIZE", "SHIMR", "MIX", false, 0.58f, 0.52f, 0.30f, 0.65f),
+    HARMONIC_TREMOLO("Harmonic Tremolo", "TREM", "RATE", "DEPTH", "XOVER", "MIX", false, 0.38f, 0.68f, 0.46f, 0.78f);
 }
 
 data class KerfFXSlotState(
@@ -1288,13 +1293,15 @@ data class KerfFXSlotState(
     val p1: Float,
     val p2: Float,
     val p3: Float,
+    val p4: Float,
 ) {
     fun withKnob(knob: Int, value: Float): KerfFXSlotState {
         val c = value.coerceIn(0f, 1f)
         return when (knob) {
             0 -> copy(p1 = c)
             1 -> copy(p2 = c)
-            else -> copy(p3 = c)
+            2 -> copy(p3 = c)
+            else -> copy(p4 = c)
         }
     }
 
@@ -1306,12 +1313,13 @@ data class KerfFXSlotState(
                 p1 = fx.defaultP1,
                 p2 = fx.defaultP2,
                 p3 = fx.defaultP3,
+                p4 = fx.defaultP4,
             )
         }
     }
 }
 
-// MARK: - Complete Bluetooth MIDI CC Target Map (All Synth + FX Parameters)
+// MARK: - Complete Bluetooth MIDI CC Target Map (All Synth + 11 FX Parameters)
 
 enum class KerfMidiTarget(
     val displayName: String,
@@ -1334,42 +1342,67 @@ enum class KerfMidiTarget(
     SWING("Sequencer Swing", 28),
     TURING_MACHINE("Turing Machine", 29),
     EIGHT_BIT_ENGINE("8-Bit Chip Engine", 62),
+    ARP_MODE("Arpeggiator Mode", 63),
+    ARP_LATCH("Arpeggiator Latch", 64),
 
     FX_DISTORTION_ON("Distortion On/Off", 30, true),
     FX_DISTORTION_P1("Distortion Drive", 31, true),
     FX_DISTORTION_P2("Distortion Tone", 32, true),
-    FX_DISTORTION_P3("Distortion Mix", 33, true),
+    FX_DISTORTION_P3("Distortion Asym", 33, true),
+    FX_DISTORTION_P4("Distortion Mix", 75, true),
     FX_REVERB_ON("Reverb On/Off", 34, true),
     FX_REVERB_P1("Reverb Decay", 35, true),
     FX_REVERB_P2("Reverb Damp", 36, true),
-    FX_REVERB_P3("Reverb Mix", 37, true),
+    FX_REVERB_P3("Reverb Pre-Delay", 37, true),
+    FX_REVERB_P4("Reverb Mix", 76, true),
     FX_REVERSE_BLOOM_ON("Reverse Bloom On/Off", 38, true),
     FX_REVERSE_BLOOM_P1("Reverse Bloom Swell", 39, true),
     FX_REVERSE_BLOOM_P2("Reverse Bloom Size", 40, true),
-    FX_REVERSE_BLOOM_P3("Reverse Bloom Mix", 41, true),
+    FX_REVERSE_BLOOM_P3("Reverse Bloom Damp", 41, true),
+    FX_REVERSE_BLOOM_P4("Reverse Bloom Mix", 77, true),
     FX_DELAY_ON("Delay On/Off", 42, true),
     FX_DELAY_P1("Delay Time", 43, true),
     FX_DELAY_P2("Delay Feedback", 44, true),
-    FX_DELAY_P3("Delay Mix", 45, true),
+    FX_DELAY_P3("Delay Tone", 45, true),
+    FX_DELAY_P4("Delay Mix", 78, true),
     FX_PHASER_ON("Phaser On/Off", 46, true),
     FX_PHASER_P1("Phaser Rate", 47, true),
     FX_PHASER_P2("Phaser Depth", 48, true),
     FX_PHASER_P3("Phaser Feedback", 49, true),
+    FX_PHASER_P4("Phaser Mix", 79, true),
     FX_FLANGER_ON("Flanger On/Off", 50, true),
     FX_FLANGER_P1("Flanger Rate", 51, true),
     FX_FLANGER_P2("Flanger Depth", 52, true),
     FX_FLANGER_P3("Flanger Feedback", 53, true),
+    FX_FLANGER_P4("Flanger Mix", 80, true),
     FX_BITCRUSH_ON("Bitcrush On/Off", 54, true),
     FX_BITCRUSH_P1("Bitcrush Bits", 55, true),
     FX_BITCRUSH_P2("Bitcrush Rate", 56, true),
-    FX_BITCRUSH_P3("Bitcrush Mix", 57, true),
+    FX_BITCRUSH_P3("Bitcrush Jitter", 57, true),
+    FX_BITCRUSH_P4("Bitcrush Mix", 81, true),
     FX_CHORUS_ON("Chorus On/Off", 58, true),
     FX_CHORUS_P1("Chorus Rate", 59, true),
     FX_CHORUS_P2("Chorus Depth", 60, true),
-    FX_CHORUS_P3("Chorus Mix", 61, true);
+    FX_CHORUS_P3("Chorus Width", 61, true),
+    FX_CHORUS_P4("Chorus Mix", 82, true),
+    FX_TAPE_ON("Tape On/Off", 83, true),
+    FX_TAPE_P1("Tape Wow", 84, true),
+    FX_TAPE_P2("Tape Drive", 85, true),
+    FX_TAPE_P3("Tape Age", 86, true),
+    FX_TAPE_P4("Tape Mix", 87, true),
+    FX_FREEZE_ON("Freeze On/Off", 88, true),
+    FX_FREEZE_P1("Freeze Hold", 89, true),
+    FX_FREEZE_P2("Freeze Size", 90, true),
+    FX_FREEZE_P3("Freeze Shimmer", 91, true),
+    FX_FREEZE_P4("Freeze Mix", 92, true),
+    FX_HARMONIC_TREM_ON("Harmonic Trem On/Off", 93, true),
+    FX_HARMONIC_TREM_P1("Harmonic Trem Rate", 94, true),
+    FX_HARMONIC_TREM_P2("Harmonic Trem Depth", 95, true),
+    FX_HARMONIC_TREM_P3("Harmonic Trem Xover", 96, true),
+    FX_HARMONIC_TREM_P4("Harmonic Trem Mix", 97, true);
 }
 
-// MARK: - Lock-Free Real-Time 8-FX Stereo Chain Processor
+// MARK: - Lock-Free Real-Time 11-FX Stereo Chain Processor (4 Knobs Each)
 
 private class FXCombFilter(length: Int) {
     private val buf = DoubleArray(max(16, length))
@@ -1446,7 +1479,7 @@ private class FXDelayLine(minSamples: Int) {
 }
 
 /**
- * Lock-free 8-slot reorderable stereo FX rack processed directly on the real-time audio thread.
+ * Lock-free 11-slot reorderable stereo FX rack (4 knobs each) processed directly on the real-time audio thread.
  * Zero heap allocations per frame.
  */
 class KerfFXChain(
@@ -1454,16 +1487,19 @@ class KerfFXChain(
 ) {
     companion object {
         val FX_COUNT = KerfFXType.entries.size
+        const val PARAMS_PER_FX = 4
     }
 
     private val orderAtoms = AtomicIntegerArray(FX_COUNT)
     private val enabledAtoms = AtomicIntegerArray(FX_COUNT)
-    private val paramAtoms = AtomicIntegerArray(FX_COUNT * 3)
-    private val smoothParams = DoubleArray(FX_COUNT * 3)
+    private val paramAtoms = AtomicIntegerArray(FX_COUNT * PARAMS_PER_FX)
+    private val smoothParams = DoubleArray(FX_COUNT * PARAMS_PER_FX)
 
     private var distToneL = 0.0
     private var distToneR = 0.0
 
+    private val revPreL = FXDelayLine((sampleRate * 0.12).toInt())
+    private val revPreR = FXDelayLine((sampleRate * 0.12).toInt())
     private val revCombsL: Array<FXCombFilter>
     private val revCombsR: Array<FXCombFilter>
     private val revApL: Array<FXAllpassDelay>
@@ -1483,6 +1519,8 @@ class KerfFXChain(
     private var bloomFbR = 0.0
     private var bloomLpL = 0.0
     private var bloomLpR = 0.0
+    private var bloomHpStateL = 0.0
+    private var bloomHpStateR = 0.0
 
     private val delayLineL = FXDelayLine((sampleRate * 1.1).toInt())
     private val delayLineR = FXDelayLine((sampleRate * 1.1).toInt())
@@ -1507,20 +1545,50 @@ class KerfFXChain(
     private val chorusLineR = FXDelayLine((sampleRate * 0.06).toInt())
     private var chorusPhase = 0.0
 
+    // Tape FX state
+    private val tapeLineL = FXDelayLine((sampleRate * 0.045).toInt())
+    private val tapeLineR = FXDelayLine((sampleRate * 0.045).toInt())
+    private var tapeWowPhase = 0.0
+    private var tapeFlutterPhase = 0.0
+    private var tapeLpL = 0.0
+    private var tapeLpR = 0.0
+    private var tapeBumpL = 0.0
+    private var tapeBumpR = 0.0
+    private var fxNoiseSeed = -0x2e4ab5cd2e6d12fdL // 0xD1B54A32D192ED03UL
+
+    // Granular Freeze FX state
+    private val freezeSize: Int
+    private val freezeMask: Int
+    private val freezeBufL: DoubleArray
+    private val freezeBufR: DoubleArray
+    private var freezeWriteIdx = 0
+    private var freezeGrainPhase = 0.0
+    private var freezeShimPhase = 0.0
+    private var freezeLpL = 0.0
+    private var freezeLpR = 0.0
+
+    // Harmonic Tremolo state
+    private var tremPhase = 0.0
+    private var tremLpL = 0.0
+    private var tremLpR = 0.0
+
     @JvmField var outLeft = 0.0
     @JvmField var outRight = 0.0
 
     init {
         for (fx in KerfFXType.entries) {
             val idx = fx.ordinal
+            val base = idx * PARAMS_PER_FX
             orderAtoms.set(idx, idx)
             enabledAtoms.set(idx, if (fx.defaultEnabled) 1 else 0)
-            paramAtoms.set(idx * 3 + 0, fx.defaultP1.toRawBits())
-            paramAtoms.set(idx * 3 + 1, fx.defaultP2.toRawBits())
-            paramAtoms.set(idx * 3 + 2, fx.defaultP3.toRawBits())
-            smoothParams[idx * 3 + 0] = fx.defaultP1.toDouble()
-            smoothParams[idx * 3 + 1] = fx.defaultP2.toDouble()
-            smoothParams[idx * 3 + 2] = fx.defaultP3.toDouble()
+            paramAtoms.set(base + 0, fx.defaultP1.toRawBits())
+            paramAtoms.set(base + 1, fx.defaultP2.toRawBits())
+            paramAtoms.set(base + 2, fx.defaultP3.toRawBits())
+            paramAtoms.set(base + 3, fx.defaultP4.toRawBits())
+            smoothParams[base + 0] = fx.defaultP1.toDouble()
+            smoothParams[base + 1] = fx.defaultP2.toDouble()
+            smoothParams[base + 2] = fx.defaultP3.toDouble()
+            smoothParams[base + 3] = fx.defaultP4.toDouble()
         }
 
         val srScale = sampleRate / 44_100.0
@@ -1539,6 +1607,13 @@ class KerfFXChain(
         bloomPreApR = arrayOf(211, 379, 547).map { FXAllpassDelay((it * srScale).toInt()) }.toTypedArray()
         bloomApL = arrayOf(419, 733, 1087).map { FXAllpassDelay((it * srScale).toInt()) }.toTypedArray()
         bloomApR = arrayOf(443, 761, 1123).map { FXAllpassDelay((it * srScale).toInt()) }.toTypedArray()
+
+        var fSize = 1024
+        while (fSize < (sampleRate * 1.6).toInt()) fSize = fSize shl 1
+        freezeSize = fSize
+        freezeMask = fSize - 1
+        freezeBufL = DoubleArray(fSize)
+        freezeBufR = DoubleArray(fSize)
     }
 
     fun syncSlots(slots: List<KerfFXSlotState>) {
@@ -1546,11 +1621,13 @@ class KerfFXChain(
         for (i in 0 until count) {
             val s = slots[i]
             val idx = s.type.ordinal
+            val base = idx * PARAMS_PER_FX
             orderAtoms.set(i, idx)
             enabledAtoms.set(idx, if (s.isEnabled) 1 else 0)
-            paramAtoms.set(idx * 3 + 0, s.p1.coerceIn(0f, 1f).toRawBits())
-            paramAtoms.set(idx * 3 + 1, s.p2.coerceIn(0f, 1f).toRawBits())
-            paramAtoms.set(idx * 3 + 2, s.p3.coerceIn(0f, 1f).toRawBits())
+            paramAtoms.set(base + 0, s.p1.coerceIn(0f, 1f).toRawBits())
+            paramAtoms.set(base + 1, s.p2.coerceIn(0f, 1f).toRawBits())
+            paramAtoms.set(base + 2, s.p3.coerceIn(0f, 1f).toRawBits())
+            paramAtoms.set(base + 3, s.p4.coerceIn(0f, 1f).toRawBits())
         }
     }
 
@@ -1566,12 +1643,13 @@ class KerfFXChain(
     }
 
     fun setParam(type: KerfFXType, knob: Int, value: Float) {
-        if (knob !in 0..2) return
-        paramAtoms.set(type.ordinal * 3 + knob, value.coerceIn(0f, 1f).toRawBits())
+        if (knob !in 0 until PARAMS_PER_FX) return
+        paramAtoms.set(type.ordinal * PARAMS_PER_FX + knob, value.coerceIn(0f, 1f).toRawBits())
     }
 
     fun clearAudioState() {
         distToneL = 0.0; distToneR = 0.0
+        revPreL.clear(); revPreR.clear()
         for (c in revCombsL) c.clear()
         for (c in revCombsR) c.clear()
         for (a in revApL) a.clear()
@@ -1579,6 +1657,7 @@ class KerfFXChain(
         bloomBufL.fill(0.0); bloomBufR.fill(0.0)
         bloomWriteIdx = 0; bloomGrainPhase = 0.0
         bloomFbL = 0.0; bloomFbR = 0.0; bloomLpL = 0.0; bloomLpR = 0.0
+        bloomHpStateL = 0.0; bloomHpStateR = 0.0
         for (a in bloomPreApL) a.clear()
         for (a in bloomPreApR) a.clear()
         for (a in bloomApL) a.clear()
@@ -1590,6 +1669,30 @@ class KerfFXChain(
         flangerLineL.clear(); flangerLineR.clear()
         crushCounter = 0.0; crushHoldL = 0.0; crushHoldR = 0.0
         chorusLineL.clear(); chorusLineR.clear()
+        tapeLineL.clear(); tapeLineR.clear()
+        tapeWowPhase = 0.0; tapeFlutterPhase = 0.0
+        tapeLpL = 0.0; tapeLpR = 0.0; tapeBumpL = 0.0; tapeBumpR = 0.0
+        freezeBufL.fill(0.0); freezeBufR.fill(0.0)
+        freezeWriteIdx = 0; freezeGrainPhase = 0.0; freezeShimPhase = 0.0
+        freezeLpL = 0.0; freezeLpR = 0.0
+        tremPhase = 0.0; tremLpL = 0.0; tremLpR = 0.0
+    }
+
+    private fun nextFxNoise(): Double {
+        var s = fxNoiseSeed
+        s = s xor (s ushr 12)
+        s = s xor (s shl 25)
+        s = s xor (s ushr 27)
+        fxNoiseSeed = s
+        val bits = (s * 0x2545F4914F6CDD1DL) ushr 40
+        return (bits.toDouble() * (2.0 / 16_777_216.0)) - 1.0
+    }
+
+    private fun sampleFreeze(buf: DoubleArray, pos: Double): Double {
+        val i0 = floor(pos).toInt() and freezeMask
+        val i1 = (i0 + 1) and freezeMask
+        val frac = pos - floor(pos)
+        return buf[i0] * (1.0 - frac) + buf[i1] * frac
     }
 
     fun process(inL: Double, inR: Double) {
@@ -1601,38 +1704,46 @@ class KerfFXChain(
             if (fxIdx !in 0 until FX_COUNT) continue
             if (enabledAtoms.get(fxIdx) == 0) continue
 
-            val base = fxIdx * 3
+            val base = fxIdx * PARAMS_PER_FX
             val t0 = Float.fromBits(paramAtoms.get(base + 0)).toDouble()
             val t1 = Float.fromBits(paramAtoms.get(base + 1)).toDouble()
             val t2 = Float.fromBits(paramAtoms.get(base + 2)).toDouble()
+            val t3 = Float.fromBits(paramAtoms.get(base + 3)).toDouble()
             smoothParams[base + 0] += (t0 - smoothParams[base + 0]) * 0.002
             smoothParams[base + 1] += (t1 - smoothParams[base + 1]) * 0.002
             smoothParams[base + 2] += (t2 - smoothParams[base + 2]) * 0.002
+            smoothParams[base + 3] += (t3 - smoothParams[base + 3]) * 0.002
             val p1 = smoothParams[base + 0]
             val p2 = smoothParams[base + 1]
             val p3 = smoothParams[base + 2]
+            val p4 = smoothParams[base + 3]
 
             when (fxIdx) {
                 KerfFXType.DISTORTION.ordinal -> {
                     val drive = 1.6 + p1 * 18.0
                     val driveTrim = 0.15 + (0.46 / (1.0 + p1 * 7.5))
-                    val shapedL = tanh(l * drive + 0.14 * l * l * drive * 0.25) * driveTrim
-                    val shapedR = tanh(r * drive + 0.14 * r * r * drive * 0.25) * driveTrim
+                    val bias = p3 * 0.62
+                    val biasDC = tanh(bias)
+                    val shapedL = (tanh(l * drive + bias + 0.18 * p3 * l * l * drive) - biasDC) * driveTrim
+                    val shapedR = (tanh(r * drive + bias + 0.18 * p3 * r * r * drive) - biasDC) * driveTrim
                     val lpCoeff = 0.08 + p2 * p2 * 0.86
                     distToneL += (shapedL - distToneL) * lpCoeff
                     distToneR += (shapedR - distToneR) * lpCoeff
                     val toneMakeup = 1.0 + (1.0 - p2) * 0.45
                     val wetL = distToneL * toneMakeup
                     val wetR = distToneR * toneMakeup
-                    l = l * (1.0 - p3) + wetL * p3 * 1.06
-                    r = r * (1.0 - p3) + wetR * p3 * 1.06
+                    l = l * (1.0 - p4) + wetL * p4 * 1.06
+                    r = r * (1.0 - p4) + wetR * p4 * 1.06
                 }
 
                 KerfFXType.REVERB.ordinal -> {
                     val fb = 0.66 + p1 * 0.29
                     val damp = 0.10 + p2 * 0.66
-                    val inRevL = l * 0.72 + r * 0.28
-                    val inRevR = r * 0.72 + l * 0.28
+                    val preSamples = 1.0 + p3 * 0.095 * sampleRate
+                    revPreL.write(l * 0.72 + r * 0.28)
+                    revPreR.write(r * 0.72 + l * 0.28)
+                    val inRevL = revPreL.read(preSamples)
+                    val inRevR = revPreR.read(preSamples)
                     var sumL = 0.0
                     var sumR = 0.0
                     for (c in 0 until 4) {
@@ -1645,16 +1756,15 @@ class KerfFXChain(
                         sumL = revApL[a].process(sumL, 0.54)
                         sumR = revApR[a].process(sumR, 0.54)
                     }
-                    val dryG = cos(p3 * 0.44 * PI)
-                    val wetG = sin(p3 * 0.50 * PI) * 1.18
+                    val dryG = cos(p4 * 0.44 * PI)
+                    val wetG = sin(p4 * 0.50 * PI) * 1.18
                     l = l * dryG + sumL * wetG
                     r = r * dryG + sumR * wetG
                 }
 
                 KerfFXType.REVERSE_BLOOM.ordinal -> {
-                    // Alesis MidiVerb II Bloom / Reverse Gate architecture:
-                    // 1) 3-stage front-end allpass diffuser
-                    val preDiffG = 0.58 + p2 * 0.16
+                    // Tamed Alesis MidiVerb II Bloom / Reverse Gate: SWELL (p1), SIZE (p2), DAMP (p3), MIX (p4)
+                    val preDiffG = 0.50 + p2 * 0.14
                     var preL = l
                     var preR = r
                     for (a in 0 until 3) {
@@ -1662,12 +1772,10 @@ class KerfFXChain(
                         preR = bloomPreApR[a].process(preR, preDiffG)
                     }
 
-                    // 2) Stereo cross-feedback bloom tank
-                    val fbGain = 0.34 + p2 * 0.48
-                    bloomBufL[bloomWriteIdx] = tanh(preL * 1.05 + bloomFbR * fbGain)
-                    bloomBufR[bloomWriteIdx] = tanh(preR * 1.05 + bloomFbL * fbGain)
+                    val fbGain = 0.10 + p2.pow(1.40) * 0.54
+                    bloomBufL[bloomWriteIdx] = tanh(preL * 0.92 + bloomFbR * fbGain)
+                    bloomBufR[bloomWriteIdx] = tanh(preR * 0.92 + bloomFbL * fbGain)
 
-                    // 3A) 10-tap rising-amplitude MidiVerb II Bloom envelope
                     val bloomSpan = sampleRate * (0.14 + p1 * 0.64)
                     var tapSumL = 0.0
                     var tapSumR = 0.0
@@ -1692,10 +1800,9 @@ class KerfFXChain(
                     tapSumR += bloomBufR[(bloomWriteIdx - (bloomSpan * 0.82).toInt()) and bloomMask] * 0.65
                     tapSumR -= bloomBufR[(bloomWriteIdx - (bloomSpan * 0.92).toInt()) and bloomMask] * 0.82
                     tapSumR += bloomBufR[(bloomWriteIdx - (bloomSpan * 1.00).toInt()) and bloomMask] * 1.00
-                    tapSumL *= 0.62
-                    tapSumR *= 0.62
+                    tapSumL *= 0.34
+                    tapSumR *= 0.34
 
-                    // 3B) True -1.0x reverse grain engine with constant-power sin(pi*phase) crossfade
                     val grainSamples = sampleRate * (0.16 + p1 * 0.60)
                     bloomGrainPhase += 1.0 / grainSamples
                     if (bloomGrainPhase >= 1.0) bloomGrainPhase -= 1.0
@@ -1708,24 +1815,28 @@ class KerfFXChain(
                     val revGrainL = bloomBufL[idxA] * winA + bloomBufL[idxB] * winB
                     val revGrainR = bloomBufR[idxA] * winA + bloomBufR[idxB] * winB
 
-                    // 4) Post-diffusion & warm MidiVerb tank smoothing
-                    var bloomL = tapSumL * 0.76 + revGrainL * 0.60
-                    var bloomR = tapSumR * 0.76 + revGrainR * 0.60
-                    val postDiffG = 0.50 + p2 * 0.20
+                    var bloomL = tapSumL * 0.72 + revGrainL * 0.44
+                    var bloomR = tapSumR * 0.72 + revGrainR * 0.44
+                    val postDiffG = 0.48 + p2 * 0.16
                     for (a in 0 until 3) {
                         bloomL = bloomApL[a].process(bloomL, postDiffG)
                         bloomR = bloomApR[a].process(bloomR, postDiffG)
                     }
-                    val bloomCut = 0.44 + (1.0 - p2) * 0.22
+                    val bloomCut = 0.78 - p3 * 0.64
                     bloomLpL += (bloomL - bloomLpL) * bloomCut
                     bloomLpR += (bloomR - bloomLpR) * bloomCut
-                    bloomFbL = tanh(bloomLpL * 0.82)
-                    bloomFbR = tanh(bloomLpR * 0.82)
+
+                    val hpL = bloomLpL - bloomHpStateL
+                    bloomHpStateL += hpL * 0.014
+                    val hpR = bloomLpR - bloomHpStateR
+                    bloomHpStateR += hpR * 0.014
+
+                    bloomFbL = tanh(hpL * 0.74)
+                    bloomFbR = tanh(hpR * 0.74)
                     bloomWriteIdx = (bloomWriteIdx + 1) and bloomMask
 
-                    // 5) Equal-power dry/wet up to 100% pure shoegaze bloom
-                    val dryG = cos(p3 * 0.5 * PI)
-                    val wetG = sin(p3 * 0.5 * PI) * 1.62
+                    val dryG = cos(p4 * 0.5 * PI)
+                    val wetG = sin(p4 * 0.5 * PI) * 1.88
                     l = l * dryG + bloomLpL * wetG
                     r = r * dryG + bloomLpR * wetG
                 }
@@ -1735,15 +1846,16 @@ class KerfFXChain(
                     val delaySecR = delaySecL * 0.75
                     val tapL = delayLineL.read(delaySecL * sampleRate)
                     val tapR = delayLineR.read(delaySecR * sampleRate)
-                    delayLpL += (tapL - delayLpL) * 0.46
-                    delayLpR += (tapR - delayLpR) * 0.46
+                    val toneCut = 0.08 + p3 * p3 * 0.84
+                    delayLpL += (tapL - delayLpL) * toneCut
+                    delayLpR += (tapR - delayLpR) * toneCut
                     val fb = p2 * 0.80
                     delayLineL.write(tanh(l + delayLpR * fb))
                     delayLineR.write(tanh(r + delayLpL * fb))
-                    val dryG = cos(p3 * 0.36 * PI)
-                    val wetG = sin(p3 * 0.50 * PI) * 1.24
-                    l = l * dryG + tapL * wetG
-                    r = r * dryG + tapR * wetG
+                    val dryG = cos(p4 * 0.36 * PI)
+                    val wetG = sin(p4 * 0.50 * PI) * 1.24
+                    l = l * dryG + delayLpL * wetG
+                    r = r * dryG + delayLpR * wetG
                 }
 
                 KerfFXType.PHASER.ordinal -> {
@@ -1758,7 +1870,7 @@ class KerfFXChain(
                     val tR = tan(PI * min(fR / sampleRate, 0.42))
                     val kL = (tL - 1.0) / (tL + 1.0)
                     val kR = (tR - 1.0) / (tR + 1.0)
-                    val fb = p3 * 0.72
+                    val fb = p3 * 0.74
                     var yL = tanh(l + phaserFbL * fb)
                     var yR = tanh(r + phaserFbR * fb)
                     for (s in 0 until 6) {
@@ -1772,10 +1884,9 @@ class KerfFXChain(
                     }
                     phaserFbL = yL
                     phaserFbR = yR
-                    val depthMix = 0.35 + p2 * 0.55
-                    val makeup = 1.0 + depthMix * 0.12
-                    l = (l * (1.0 - depthMix * 0.25) + yL * depthMix * 0.68) * makeup
-                    r = (r * (1.0 - depthMix * 0.25) + yR * depthMix * 0.68) * makeup
+                    val makeup = 1.0 + p4 * 0.14
+                    l = (l * (1.0 - p4 * 0.30) + yL * p4 * 0.74) * makeup
+                    r = (r * (1.0 - p4 * 0.30) + yR * p4 * 0.74) * makeup
                 }
 
                 KerfFXType.FLANGER.ordinal -> {
@@ -1789,39 +1900,167 @@ class KerfFXChain(
                     val fb = (p3 * 1.44) - 0.72
                     flangerLineL.write(tanh(l + tapL * fb))
                     flangerLineR.write(tanh(r + tapR * fb))
-                    l = (l * 0.76 + tapL * 0.64) * 1.02
-                    r = (r * 0.76 + tapR * 0.64) * 1.02
+                    val dryW = 1.0 - p4 * 0.32
+                    val wetW = p4 * 0.88
+                    l = (l * dryW + tapL * wetW) * 1.02
+                    r = (r * dryW + tapR * wetW) * 1.02
                 }
 
                 KerfFXType.BITCRUSH.ordinal -> {
-                    val holdPeriod = 1.0 + p2 * p2 * 35.0
+                    val basePeriod = 1.0 + p2 * p2 * 35.0
+                    val jitterAmt = p3 * basePeriod * 0.55
+                    val holdPeriod = max(1.0, basePeriod + nextFxNoise() * jitterAmt)
                     crushCounter += 1.0
                     if (crushCounter >= holdPeriod) {
-                        crushCounter -= holdPeriod
+                        crushCounter = 0.0
                         val bits = 16.0 - p1 * 13.5
                         val levels = 2.0.pow(bits) * 0.5
                         val pre = 2.0
                         crushHoldL = floor(l * pre * levels + 0.5) / (levels * pre)
                         crushHoldR = floor(r * pre * levels + 0.5) / (levels * pre)
                     }
-                    l = l * (1.0 - p3) + crushHoldL * p3 * 1.08
-                    r = r * (1.0 - p3) + crushHoldR * p3 * 1.08
+                    l = l * (1.0 - p4) + crushHoldL * p4 * 1.08
+                    r = r * (1.0 - p4) + crushHoldR * p4 * 1.08
                 }
 
                 KerfFXType.CHORUS.ordinal -> {
                     val rateHz = 0.15 + p1 * 3.8
                     chorusPhase += rateHz / sampleRate
                     if (chorusPhase >= 1.0) chorusPhase -= 1.0
+                    val stereoOffset = p3 * 0.35
                     val lfoL = 0.5 + 0.5 * sin(chorusPhase * 2.0 * PI)
-                    val lfoR = 0.5 + 0.5 * cos(chorusPhase * 2.0 * PI)
+                    val lfoR = 0.5 + 0.5 * sin((chorusPhase + stereoOffset) * 2.0 * PI)
                     val tapL = chorusLineL.read((0.008 + lfoL * p2 * 0.014) * sampleRate)
-                    val tapR = chorusLineR.read((0.009 + lfoR * p2 * 0.014) * sampleRate)
+                    val tapR = chorusLineR.read((0.008 + p3 * 0.003 + lfoR * p2 * 0.014) * sampleRate)
                     chorusLineL.write(l)
                     chorusLineR.write(r)
-                    val dryG = cos(p3 * 0.40 * PI)
-                    val wetG = sin(p3 * 0.50 * PI) * 1.08
-                    l = l * dryG + tapL * wetG
-                    r = r * dryG + tapR * wetG
+                    val mid = (tapL + tapR) * 0.5
+                    val side = (tapL - tapR) * 0.5 * (0.4 + p3 * 1.2)
+                    val wideL = mid + side
+                    val wideR = mid - side
+                    val dryG = cos(p4 * 0.40 * PI)
+                    val wetG = sin(p4 * 0.50 * PI) * 1.08
+                    l = l * dryG + wideL * wetG
+                    r = r * dryG + wideR * wetG
+                }
+
+                KerfFXType.TAPE.ordinal -> {
+                    val wowHz = 0.55 + p1 * 1.35
+                    val flutterHz = 5.4 + p1 * 3.6
+                    tapeWowPhase += wowHz / sampleRate
+                    if (tapeWowPhase >= 1.0) tapeWowPhase -= 1.0
+                    tapeFlutterPhase += flutterHz / sampleRate
+                    if (tapeFlutterPhase >= 1.0) tapeFlutterPhase -= 1.0
+                    val twoPi = 2.0 * PI
+                    val wowL = sin(tapeWowPhase * twoPi) * 0.72 + sin(tapeFlutterPhase * twoPi) * 0.28
+                    val wowR = sin((tapeWowPhase + 0.14) * twoPi) * 0.72 + sin((tapeFlutterPhase + 0.22) * twoPi) * 0.28
+                    val modDepth = p1 * p1 * 0.0075
+                    val delayL = (0.009 + (wowL * 0.5 + 0.5) * modDepth) * sampleRate
+                    val delayR = (0.0095 + (wowR * 0.5 + 0.5) * modDepth) * sampleRate
+                    tapeLineL.write(l)
+                    tapeLineR.write(r)
+                    var tL = tapeLineL.read(delayL)
+                    var tR = tapeLineR.read(delayR)
+
+                    val tapeGain = 1.0 + p2 * 3.8
+                    val tapeTrim = 1.06 / (1.0 + p2 * 2.35)
+                    tL = tanh(tL * tapeGain + 0.06 * p2 * tL * tL * tapeGain) * tapeTrim
+                    tR = tanh(tR * tapeGain + 0.06 * p2 * tR * tR * tapeGain) * tapeTrim
+                    tapeBumpL += (tL - tapeBumpL) * 0.025
+                    tapeBumpR += (tR - tapeBumpR) * 0.025
+                    tL += tapeBumpL * (0.10 + p2 * 0.16)
+                    tR += tapeBumpR * (0.10 + p2 * 0.16)
+
+                    val ageCut = 0.88 - p3 * 0.74
+                    tapeLpL += (tL - tapeLpL) * ageCut
+                    tapeLpR += (tR - tapeLpR) * ageCut
+                    val hiss = p3 * p3 * 0.010
+                    val wetL = tapeLpL + nextFxNoise() * hiss
+                    val wetR = tapeLpR + nextFxNoise() * hiss
+
+                    val dryG = cos(p4 * 0.5 * PI)
+                    val wetG = sin(p4 * 0.5 * PI) * 1.06
+                    l = l * dryG + wetL * wetG
+                    r = r * dryG + wetR * wetG
+                }
+
+                KerfFXType.FREEZE.ordinal -> {
+                    val isFrozen = p1 >= 0.48
+                    if (!isFrozen) {
+                        val writeBlend = 1.0 - (p1 / 0.48) * 0.72
+                        freezeBufL[freezeWriteIdx] = freezeBufL[freezeWriteIdx] * (1.0 - writeBlend) + l * writeBlend
+                        freezeBufR[freezeWriteIdx] = freezeBufR[freezeWriteIdx] * (1.0 - writeBlend) + r * writeBlend
+                        freezeWriteIdx = (freezeWriteIdx + 1) and freezeMask
+                    }
+
+                    val grainLen = sampleRate * (0.032 + p2 * 0.288)
+                    freezeGrainPhase += 1.0 / grainLen
+                    if (freezeGrainPhase >= 1.0) freezeGrainPhase -= 1.0
+                    val gA = freezeGrainPhase
+                    val gB = if (gA >= 0.5) gA - 0.5 else gA + 0.5
+                    val driftSpread = if (isFrozen) (p1 - 0.48) * 0.55 * grainLen else 0.0
+
+                    val basePos = freezeWriteIdx.toDouble() - grainLen - 16.0 - driftSpread
+                    val wA = sin(gA * PI)
+                    val wB = sin(gB * PI)
+                    var padL = sampleFreeze(freezeBufL, basePos + gA * grainLen) * wA +
+                        sampleFreeze(freezeBufL, basePos + gB * grainLen) * wB
+                    var padR = sampleFreeze(freezeBufR, basePos + gA * grainLen - grainLen * 0.17) * wA +
+                        sampleFreeze(freezeBufR, basePos + gB * grainLen - grainLen * 0.17) * wB
+
+                    if (p3 > 0.01) {
+                        freezeShimPhase += 2.0 / grainLen
+                        if (freezeShimPhase >= 1.0) freezeShimPhase -= 1.0
+                        val sA = freezeShimPhase
+                        val sB = if (sA >= 0.5) sA - 0.5 else sA + 0.5
+                        val swA = sin(sA * PI)
+                        val swB = sin(sB * PI)
+                        val shimBase = freezeWriteIdx.toDouble() - grainLen - 16.0
+                        val sL = sampleFreeze(freezeBufL, shimBase + sA * grainLen) * swA +
+                            sampleFreeze(freezeBufL, shimBase + sB * grainLen) * swB
+                        val sR = sampleFreeze(freezeBufR, shimBase + sA * grainLen - grainLen * 0.23) * swA +
+                            sampleFreeze(freezeBufR, shimBase + sB * grainLen - grainLen * 0.23) * swB
+                        padL = padL * (1.0 - p3 * 0.35) + sL * (p3 * 0.72)
+                        padR = padR * (1.0 - p3 * 0.35) + sR * (p3 * 0.72)
+                    }
+
+                    val fCut = 0.22 + (1.0 - p2 * 0.45) * 0.55
+                    freezeLpL += (padL - freezeLpL) * fCut
+                    freezeLpR += (padR - freezeLpR) * fCut
+
+                    val dryG = cos(p4 * 0.5 * PI)
+                    val wetG = sin(p4 * 0.5 * PI) * 1.32
+                    l = l * dryG + freezeLpL * wetG
+                    r = r * dryG + freezeLpR * wetG
+                }
+
+                KerfFXType.HARMONIC_TREMOLO.ordinal -> {
+                    val rateHz = 0.35 + p1 * p1 * 11.65
+                    tremPhase += rateHz / sampleRate
+                    if (tremPhase >= 1.0) tremPhase -= 1.0
+                    val twoPi = 2.0 * PI
+                    val sL = sin(tremPhase * twoPi)
+                    val sR = sin((tremPhase + 0.25) * twoPi)
+
+                    val xoverHz = 180.0 * 16.0.pow(p3)
+                    val alpha = 1.0 - kotlin.math.exp(-twoPi * min(xoverHz, sampleRate * 0.35) / sampleRate)
+                    tremLpL += (l - tremLpL) * alpha
+                    tremLpR += (r - tremLpR) * alpha
+                    val lowL = tremLpL
+                    val highL = l - tremLpL
+                    val lowR = tremLpR
+                    val highR = r - tremLpR
+
+                    val gLowL = 1.0 - p2 * (0.5 - 0.5 * sL)
+                    val gHighL = 1.0 - p2 * (0.5 + 0.5 * sL)
+                    val gLowR = 1.0 - p2 * (0.5 - 0.5 * sR)
+                    val gHighR = 1.0 - p2 * (0.5 + 0.5 * sR)
+                    val makeup = 1.0 / (1.0 - 0.36 * p2)
+
+                    val wetL = (lowL * gLowL + highL * gHighL) * makeup
+                    val wetR = (lowR * gLowR + highR * gHighR) * makeup
+                    l = l * (1.0 - p4) + wetL * p4
+                    r = r * (1.0 - p4) + wetR * p4
                 }
             }
         }

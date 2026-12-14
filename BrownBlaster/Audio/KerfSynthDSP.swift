@@ -3,6 +3,75 @@ import Synchronization
 
 // All real-time audio types opt out of the module's default MainActor isolation.
 
+nonisolated enum KerfArpMode: Int, CaseIterable, Identifiable, Sendable {
+    case off = 0
+    case up = 1
+    case down = 2
+    case upDown = 3
+    case random = 4
+
+    var id: Int { rawValue }
+
+    var shortLabel: String {
+        switch self {
+        case .off:    return "ARP"
+        case .up:     return "UP"
+        case .down:   return "DN"
+        case .upDown: return "U-D"
+        case .random: return "RND"
+        }
+    }
+
+    var displayName: String {
+        switch self {
+        case .off:    return "Off"
+        case .up:     return "Up"
+        case .down:   return "Down"
+        case .upDown: return "Up-Down"
+        case .random: return "Random"
+        }
+    }
+
+    var lcdCode: String {
+        switch self {
+        case .off:    return "OFF"
+        case .up:     return "UP"
+        case .down:   return "dn"
+        case .upDown: return "U-d"
+        case .random: return "rnd"
+        }
+    }
+
+    func next() -> KerfArpMode {
+        let all = Self.allCases
+        return all[(rawValue + 1) % all.count]
+    }
+}
+
+nonisolated enum KerfMidiClockMode: Int, CaseIterable, Identifiable, Sendable {
+    case off = 0
+    case send = 1
+    case sync = 2
+
+    var id: Int { rawValue }
+
+    var label: String {
+        switch self {
+        case .off:  return "OFF"
+        case .send: return "SEND"
+        case .sync: return "SYNC"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .off:  return "Internal clock only"
+        case .send: return "Sending 24 PPQN clock + Start/Stop"
+        case .sync: return "Syncing to external MIDI clock"
+        }
+    }
+}
+
 nonisolated enum KerfWaveFamily: Int, CaseIterable, Identifiable, Sendable {
     case mask = 0
     case bend = 1
@@ -418,8 +487,26 @@ nonisolated final class KerfDSP: @unchecked Sendable {
     static let blockSize = KerfBlockSculptor.tableSize
     static let voiceCount = 8
     static let resonatorCount = 12
-    private static let midiQueueCapacity = 32
+    private static let midiQueueCapacity = 64
     private static let midiQueueMask = midiQueueCapacity - 1
+    private static let midiOutQueueCapacity = 256
+    private static let midiOutQueueMask = midiOutQueueCapacity - 1
+    private static let extClockQueueCapacity = 64
+    private static let extClockQueueMask = extClockQueueCapacity - 1
+    private static let maxOutGates = 16
+
+    // Outbound MIDI event kinds packed into bits 24..27 of UInt32
+    static let midiOutKindNoteOn: UInt32 = 1
+    static let midiOutKindNoteOff: UInt32 = 2
+    static let midiOutKindClock: UInt32 = 3
+    static let midiOutKindStart: UInt32 = 4
+    static let midiOutKindStop: UInt32 = 5
+
+    // Incoming external clock commands
+    static let extClockCmdTick: UInt32 = 1
+    static let extClockCmdStart: UInt32 = 2
+    static let extClockCmdContinue: UInt32 = 3
+    static let extClockCmdStop: UInt32 = 4
 
     // Pre-cached immutable step arrays & in-key Turing Machine note pools for zero-allocation audio thread reads
     private static let cachedPatternSteps: [[KerfMelodyStep]] = KerfPatternPreset.allCases.map { $0.melodySteps }
@@ -461,15 +548,64 @@ nonisolated final class KerfDSP: @unchecked Sendable {
     private let turingSnapNotes: UnsafeMutablePointer<Atomic<Int>>
     private let turingSnapBass: UnsafeMutablePointer<Atomic<Int>>
 
-    // Lock-free 32-event MIDI queue (packed UInt32: bit16 = isNoteOn, bits8..15 = midiNote, bits0..7 = velocity 0..127)
+    // Lock-free Arpeggiator + MIDI Out + Clock Sync controls
+    private let arpModeRaw = Atomic<Int>(KerfArpMode.off.rawValue)
+    private let arpLatchAtom = Atomic<Bool>(true)
+    private let arpNotesLowAtom = Atomic<UInt64>(0)
+    private let arpNotesHighAtom = Atomic<UInt64>(0)
+    private let arpPlayingNoteAtom = Atomic<Int>(-1)
+    private let midiOutNotesEnabledAtom = Atomic<Bool>(true)
+    private let midiClockModeRaw = Atomic<Int>(KerfMidiClockMode.send.rawValue)
+    private let extClockLockedAtom = Atomic<Bool>(false)
+    private let extClockBpmBits = Atomic<UInt32>(Float(120.0).bitPattern)
+    private let midiOutFlushGenAtom = Atomic<UInt64>(0)
+
+    // Lock-free 64-event incoming MIDI / keyboard / Arp command queue
+    // Packed UInt32:
+    //   bit 20 = clearArp, bit 19 = arpToggleNote, bit 18 = fromExternalMidi,
+    //   bit 17 = sustain, bit 16 = isNoteOn, bits 8..15 = midiNote, bits 0..7 = velocity 0..127
     private let midiQueue: UnsafeMutablePointer<Atomic<UInt32>>
     private let midiWriteHead = Atomic<UInt64>(0)
     private var midiReadHead: UInt64 = 0
+
+    // Lock-free 256-event SPSC outbound MIDI queue (audio thread producer -> MIDI Out consumer)
+    private let midiOutQueue: UnsafeMutablePointer<Atomic<UInt32>>
+    private let midiOutWriteHead = Atomic<UInt64>(0)
+    private let midiOutReadHead = Atomic<UInt64>(0)
+
+    // Lock-free 64-event external MIDI clock queue (CoreMIDI thread producer -> audio thread consumer)
+    private let extClockQueue: UnsafeMutablePointer<Atomic<UInt32>>
+    private let extClockWriteHead = Atomic<UInt64>(0)
+    private var extClockReadHead: UInt64 = 0
+
     private var lastPatternRaw: Int = -1
     private var lastTuringReseed: UInt64 = 0
     private var turingShiftReg: UInt16 = 0xACE1
     private var turingNotes: [Int]
     private var turingBass: [Int]
+
+    // Audio-thread-only Arpeggiator, MIDI Out gate & Clock Sync state
+    private var arpNotesLow: UInt64 = 0
+    private var arpNotesHigh: UInt64 = 0
+    private var extHeldLow: UInt64 = 0
+    private var extHeldHigh: UInt64 = 0
+    private var arpSortedBuf: [Int]
+    private var arpStepIndex: Int = 0
+    private var arpSampleAccum: Double = 0
+    private var arpLastRandomIdx: Int = -1
+    private var lastArpModeRaw: Int = 0
+
+    private var outGateMidi: [Int]
+    private var outGateSamples: [Int]
+    private var lastMidiOutFlushGen: UInt64 = 0
+    private var clockOutAccum: Double = 0
+    private var clockOutWasRunning: Bool = false
+
+    private var extClockWatchdog: Int = 0
+    private var extSeqTickAccum: Double = 0
+    private var extArpTickAccum: Double = 0
+    private var extSeqPendingDelay: Int = -1
+    private var extArpPendingDelay: Int = -1
 
     // Audio-thread-only DSP state
     private var voices: [KerfVoice]
@@ -523,6 +659,20 @@ nonisolated final class KerfDSP: @unchecked Sendable {
             midiQueue.advanced(by: i).initialize(to: Atomic<UInt32>(0))
         }
 
+        self.midiOutQueue = .allocate(capacity: Self.midiOutQueueCapacity)
+        for i in 0..<Self.midiOutQueueCapacity {
+            midiOutQueue.advanced(by: i).initialize(to: Atomic<UInt32>(0))
+        }
+
+        self.extClockQueue = .allocate(capacity: Self.extClockQueueCapacity)
+        for i in 0..<Self.extClockQueueCapacity {
+            extClockQueue.advanced(by: i).initialize(to: Atomic<UInt32>(0))
+        }
+
+        self.arpSortedBuf = [Int](repeating: 0, count: 128)
+        self.outGateMidi = [Int](repeating: -1, count: Self.maxOutGates)
+        self.outGateSamples = [Int](repeating: 0, count: Self.maxOutGates)
+
         self.turingSnapNotes = .allocate(capacity: Self.maxSequenceSteps)
         self.turingSnapBass = .allocate(capacity: Self.maxSequenceSteps)
         self.turingNotes = [Int](repeating: -1, count: Self.maxSequenceSteps)
@@ -558,6 +708,10 @@ nonisolated final class KerfDSP: @unchecked Sendable {
         blockBits.deallocate()
         midiQueue.deinitialize(count: Self.midiQueueCapacity)
         midiQueue.deallocate()
+        midiOutQueue.deinitialize(count: Self.midiOutQueueCapacity)
+        midiOutQueue.deallocate()
+        extClockQueue.deinitialize(count: Self.extClockQueueCapacity)
+        extClockQueue.deallocate()
         turingSnapNotes.deinitialize(count: Self.maxSequenceSteps)
         turingSnapNotes.deallocate()
         turingSnapBass.deinitialize(count: Self.maxSequenceSteps)
@@ -637,6 +791,64 @@ nonisolated final class KerfDSP: @unchecked Sendable {
         turingAmountAtom.store(min(max(value, 0), 128), ordering: .relaxed)
     }
 
+    func setArpMode(_ mode: KerfArpMode) {
+        arpModeRaw.store(mode.rawValue, ordering: .relaxed)
+    }
+
+    func setArpLatch(_ latch: Bool) {
+        arpLatchAtom.store(latch, ordering: .relaxed)
+    }
+
+    func setMidiOutNotesEnabled(_ enabled: Bool) {
+        midiOutNotesEnabledAtom.store(enabled, ordering: .relaxed)
+        if !enabled {
+            requestMidiOutFlush()
+        }
+    }
+
+    func setMidiClockMode(_ mode: KerfMidiClockMode) {
+        midiClockModeRaw.store(mode.rawValue, ordering: .relaxed)
+        if mode != .sync {
+            extClockLockedAtom.store(false, ordering: .relaxed)
+        }
+    }
+
+    func requestMidiOutFlush() {
+        _ = midiOutFlushGenAtom.wrappingAdd(1, ordering: .releasing)
+    }
+
+    var isExternalClockLocked: Bool {
+        extClockLockedAtom.load(ordering: .relaxed)
+    }
+
+    var externalClockBPM: Float {
+        Float(bitPattern: extClockBpmBits.load(ordering: .relaxed))
+    }
+
+    var currentArpPlayingNote: Int {
+        arpPlayingNoteAtom.load(ordering: .relaxed)
+    }
+
+    func snapshotArpLatchedNotes() -> Set<Int> {
+        let lo = arpNotesLowAtom.load(ordering: .relaxed)
+        let hi = arpNotesHighAtom.load(ordering: .relaxed)
+        if lo == 0 && hi == 0 { return [] }
+        var out = Set<Int>()
+        var mLo = lo
+        while mLo != 0 {
+            let bit = mLo.trailingZeroBitCount
+            out.insert(bit)
+            mLo &= mLo - 1
+        }
+        var mHi = hi
+        while mHi != 0 {
+            let bit = mHi.trailingZeroBitCount
+            out.insert(64 + bit)
+            mHi &= mHi - 1
+        }
+        return out
+    }
+
     func resetTuringToPattern() {
         _ = turingReseedAtom.wrappingAdd(1, ordering: .releasing)
     }
@@ -661,25 +873,72 @@ nonisolated final class KerfDSP: @unchecked Sendable {
         let scale = KerfScale(rawValue: scaleRaw.load(ordering: .relaxed)) ?? .minorPent
         let clamped = min(max(degree, 0), 11)
         let midi = 50 + scale.intervals12[clamped]
-        enqueueMidiNoteOn(midi: midi, velocity: 0.92, sustain: false)
+        enqueueMidiNoteOn(midi: midi, velocity: 0.92, sustain: false, fromExternalMidi: false)
     }
 
-    /// Thread-safe lock-free MIDI Note On (safe from UI, strum strip, or CoreMIDI thread).
-    func enqueueMidiNoteOn(midi: Int, velocity: Float = 0.90, sustain: Bool = false) {
+    /// Thread-safe lock-free MIDI Note On (safe from UI or CoreMIDI thread).
+    func enqueueMidiNoteOn(midi: Int, velocity: Float = 0.90, sustain: Bool = false, fromExternalMidi: Bool = false) {
         let m = UInt32(min(max(midi, 12), 115))
         let v = UInt32(min(max(Int((velocity * 127.0).rounded()), 1), 127))
         let sustainBit: UInt32 = sustain ? (1 << 17) : 0
-        let packed: UInt32 = (1 << 16) | sustainBit | (m << 8) | v
+        let extBit: UInt32 = fromExternalMidi ? (1 << 18) : 0
+        let packed: UInt32 = (1 << 16) | sustainBit | extBit | (m << 8) | v
         let idx = midiWriteHead.wrappingAdd(1, ordering: .acquiringAndReleasing).oldValue
         midiQueue[Int(idx) & Self.midiQueueMask].store(packed, ordering: .releasing)
     }
 
     /// Thread-safe lock-free MIDI Note Off.
-    func enqueueMidiNoteOff(midi: Int) {
+    func enqueueMidiNoteOff(midi: Int, fromExternalMidi: Bool = false) {
         let m = UInt32(min(max(midi, 12), 115))
-        let packed: UInt32 = (m << 8)
+        let extBit: UInt32 = fromExternalMidi ? (1 << 18) : 0
+        let packed: UInt32 = extBit | (m << 8)
         let idx = midiWriteHead.wrappingAdd(1, ordering: .acquiringAndReleasing).oldValue
         midiQueue[Int(idx) & Self.midiQueueMask].store(packed, ordering: .releasing)
+    }
+
+    /// Toggles a MIDI note in/out of the latched arpeggiator chord (lock-free, touchscreen ergonomics).
+    func enqueueArpToggleNote(midi: Int) {
+        let m = UInt32(min(max(midi, 12), 115))
+        let packed: UInt32 = (1 << 19) | (m << 8)
+        let idx = midiWriteHead.wrappingAdd(1, ordering: .acquiringAndReleasing).oldValue
+        midiQueue[Int(idx) & Self.midiQueueMask].store(packed, ordering: .releasing)
+    }
+
+    /// Clears all latched and held arpeggiator notes cleanly.
+    func enqueueArpClear() {
+        let packed: UInt32 = (1 << 20)
+        let idx = midiWriteHead.wrappingAdd(1, ordering: .acquiringAndReleasing).oldValue
+        midiQueue[Int(idx) & Self.midiQueueMask].store(packed, ordering: .releasing)
+    }
+
+    /// Enqueues an incoming external MIDI Real-Time clock command (0xF8/0xFA/0xFB/0xFC) from CoreMIDI thread.
+    func enqueueExternalClock(command: UInt32, measuredBPM: Float? = nil) {
+        if let bpm = measuredBPM {
+            let clamped = min(max(bpm, 56.0), 184.0)
+            extClockBpmBits.store(clamped.bitPattern, ordering: .relaxed)
+        }
+        let idx = extClockWriteHead.wrappingAdd(1, ordering: .acquiringAndReleasing).oldValue
+        extClockQueue[Int(idx) & Self.extClockQueueMask].store(command, ordering: .releasing)
+    }
+
+    /// Lock-free consumer drain for outbound MIDI notes & 24 PPQN clock events.
+    func drainMidiOutEvents(into buffer: inout [UInt32]) -> Int {
+        let writeH = midiOutWriteHead.load(ordering: .acquiring)
+        var readH = midiOutReadHead.load(ordering: .relaxed)
+        if readH >= writeH { return 0 }
+        // If consumer fell far behind, jump to latest window
+        if writeH &- readH > UInt64(Self.midiOutQueueCapacity) {
+            readH = writeH &- UInt64(Self.midiOutQueueCapacity)
+        }
+        var count = 0
+        let maxCount = buffer.count
+        while readH < writeH && count < maxCount {
+            buffer[count] = midiOutQueue[Int(readH) & Self.midiOutQueueMask].load(ordering: .acquiring)
+            readH &+= 1
+            count += 1
+        }
+        midiOutReadHead.store(readH, ordering: .releasing)
+        return count
     }
 
     var currentPlayingStep: Int {
@@ -701,8 +960,30 @@ nonisolated final class KerfDSP: @unchecked Sendable {
         dcX1L = 0; dcY1L = 0; dcX1R = 0; dcY1R = 0
         seqSampleAccum = 0
         seqStepIndex = 0
+        arpSampleAccum = 0
+        arpStepIndex = 0
+        arpNotesLow = 0
+        arpNotesHigh = 0
+        extHeldLow = 0
+        extHeldHigh = 0
+        arpNotesLowAtom.store(0, ordering: .relaxed)
+        arpNotesHighAtom.store(0, ordering: .relaxed)
+        arpPlayingNoteAtom.store(-1, ordering: .relaxed)
+        for i in 0..<Self.maxOutGates {
+            outGateMidi[i] = -1
+            outGateSamples[i] = 0
+        }
+        clockOutAccum = 0
+        clockOutWasRunning = false
+        extClockWatchdog = 0
+        extSeqTickAccum = 0
+        extArpTickAccum = 0
+        extSeqPendingDelay = -1
+        extArpPendingDelay = -1
+        extClockLockedAtom.store(false, ordering: .relaxed)
         currentStepAtom.store(0, ordering: .relaxed)
         midiReadHead = midiWriteHead.load(ordering: .acquiring)
+        extClockReadHead = extClockWriteHead.load(ordering: .acquiring)
     }
 
     // MARK: - Audio Render Thread
@@ -1349,6 +1630,247 @@ nonisolated final class KerfDSP: @unchecked Sendable {
         )
     }
 
+    @inline(__always)
+    private func emitMidiOut(_ packed: UInt32) {
+        let idx = midiOutWriteHead.wrappingAdd(1, ordering: .acquiringAndReleasing).oldValue
+        midiOutQueue[Int(idx) & Self.midiOutQueueMask].store(packed, ordering: .releasing)
+    }
+
+    @inline(__always)
+    private func emitMidiOutNoteOn(midi: Int, velocity: Double, gateSamples: Int) {
+        guard midiOutNotesEnabledAtom.load(ordering: .relaxed) else { return }
+        let m = UInt32(min(max(midi, 0), 127))
+        let v = UInt32(min(max(Int((velocity * 127.0).rounded()), 1), 127))
+        if gateSamples > 0 {
+            // If this note already has an active outgoing gate, retrigger cleanly with Note Off first
+            var freeSlot = -1
+            for i in 0..<Self.maxOutGates {
+                if outGateMidi[i] == midi {
+                    emitMidiOut((Self.midiOutKindNoteOff << 24) | (m << 8))
+                    outGateSamples[i] = gateSamples
+                    emitMidiOut((Self.midiOutKindNoteOn << 24) | (m << 8) | v)
+                    return
+                }
+                if freeSlot < 0 && outGateMidi[i] < 0 {
+                    freeSlot = i
+                }
+            }
+            if freeSlot >= 0 {
+                outGateMidi[freeSlot] = midi
+                outGateSamples[freeSlot] = gateSamples
+            }
+        }
+        emitMidiOut((Self.midiOutKindNoteOn << 24) | (m << 8) | v)
+    }
+
+    @inline(__always)
+    private func emitMidiOutNoteOff(midi: Int) {
+        guard midiOutNotesEnabledAtom.load(ordering: .relaxed) else { return }
+        let m = UInt32(min(max(midi, 0), 127))
+        for i in 0..<Self.maxOutGates where outGateMidi[i] == midi {
+            outGateMidi[i] = -1
+            outGateSamples[i] = 0
+        }
+        emitMidiOut((Self.midiOutKindNoteOff << 24) | (m << 8))
+    }
+
+    @inline(__always)
+    private func flushActiveMidiOutGates() {
+        for i in 0..<Self.maxOutGates where outGateMidi[i] >= 0 {
+            let m = UInt32(min(max(outGateMidi[i], 0), 127))
+            emitMidiOut((Self.midiOutKindNoteOff << 24) | (m << 8))
+            outGateMidi[i] = -1
+            outGateSamples[i] = 0
+        }
+    }
+
+    @inline(__always)
+    private func advanceMidiOutGates() {
+        for i in 0..<Self.maxOutGates where outGateMidi[i] >= 0 {
+            outGateSamples[i] -= 1
+            if outGateSamples[i] <= 0 {
+                let m = UInt32(min(max(outGateMidi[i], 0), 127))
+                emitMidiOut((Self.midiOutKindNoteOff << 24) | (m << 8))
+                outGateMidi[i] = -1
+                outGateSamples[i] = 0
+            }
+        }
+    }
+
+    @inline(__always)
+    private func mirrorArpNotesToAtoms() {
+        arpNotesLowAtom.store(arpNotesLow, ordering: .relaxed)
+        arpNotesHighAtom.store(arpNotesHigh, ordering: .relaxed)
+    }
+
+    @inline(__always)
+    private func setBit(_ midi: Int, low: inout UInt64, high: inout UInt64, on: Bool) {
+        guard (0..<128).contains(midi) else { return }
+        if midi < 64 {
+            let mask: UInt64 = 1 << UInt64(midi)
+            if on { low |= mask } else { low &= ~mask }
+        } else {
+            let mask: UInt64 = 1 << UInt64(midi - 64)
+            if on { high |= mask } else { high &= ~mask }
+        }
+    }
+
+    @inline(__always)
+    private func extractSortedArpNotes() -> Int {
+        var count = 0
+        var lo = arpNotesLow
+        while lo != 0 {
+            let bit = lo.trailingZeroBitCount
+            arpSortedBuf[count] = bit
+            count += 1
+            lo &= lo - 1
+        }
+        var hi = arpNotesHigh
+        while hi != 0 {
+            let bit = hi.trailingZeroBitCount
+            arpSortedBuf[count] = 64 + bit
+            count += 1
+            hi &= hi - 1
+        }
+        return count
+    }
+
+    @inline(__always)
+    private func fireSequencerStep(pIdx: Int, samplesPerStep: Double, swingFrac: Double) -> Double {
+        let steps = Self.cachedPatternSteps[pIdx]
+        let stepCount = max(1, min(steps.count, Self.maxSequenceSteps))
+        let step = seqStepIndex % stepCount
+        currentStepAtom.store(step, ordering: .relaxed)
+        let ev = steps[step]
+
+        // Music Thing Modular Turing Machine: 0 = locked loop, 1..127 = bit-slip probability, 128 = pure random
+        let turingAmt = turingAmountAtom.load(ordering: .relaxed)
+        var mutated = turingMutatedAtom.load(ordering: .relaxed)
+        if turingAmt > 0 {
+            if !mutated {
+                mutated = true
+                turingMutatedAtom.store(true, ordering: .relaxed)
+            }
+            let u = Double(turingAmt) / 128.0
+            let flipProb = turingAmt >= 128 ? 1.0 : (0.015 + u * u * 0.88)
+            let rnd01 = (nextNoise() + 1.0) * 0.5
+            let oldLsb = turingShiftReg & 1
+            let shouldFlip = rnd01 < flipProb
+            if turingAmt >= 128 {
+                let r16 = UInt16(truncatingIfNeeded: Int((nextNoise() + 1.0) * 32767.5))
+                turingShiftReg = r16 == 0 ? 0xACE1 : r16
+            } else {
+                let feedBit: UInt16 = shouldFlip ? (oldLsb ^ 1) : oldLsb
+                turingShiftReg = (turingShiftReg >> 1) | (feedBit << 15)
+            }
+            if shouldFlip {
+                let scalePool = Self.cachedPatternScalePools[pIdx]
+                let isRest = ((turingShiftReg >> 8) & 0x07) == 0
+                let dac = Int(turingShiftReg & 0xFF)
+                let nextNote = isRest ? -1 : scalePool[dac % scalePool.count]
+                turingNotes[step] = nextNote
+                turingSnapNotes[step].store(nextNote, ordering: .relaxed)
+
+                if (step & 3) == 0 && rnd01 < flipProb * 0.65 {
+                    let bassPool = Self.cachedPatternBassPools[pIdx]
+                    let nextBass = ((turingShiftReg >> 11) & 0x03) == 0
+                        ? -1
+                        : bassPool[Int((turingShiftReg >> 4) & 0xFF) % bassPool.count]
+                    turingBass[step] = nextBass
+                    turingSnapBass[step].store(nextBass, ordering: .relaxed)
+                }
+            }
+        }
+
+        let stepDur = (step & 1 == 0)
+            ? samplesPerStep * (1.0 + swingFrac)
+            : samplesPerStep * (1.0 - swingFrac)
+        let gateLen = max(480, Int(stepDur * 0.68))
+
+        let playNote: Int? = mutated ? (turingNotes[step] >= 0 ? turingNotes[step] : nil) : ev.note
+        let playBass: Int? = mutated ? (turingBass[step] >= 0 ? turingBass[step] : nil) : ev.bassNote
+
+        if let note = playNote {
+            triggerMidiNote(
+                midi: note,
+                velocity: Double(ev.velocity),
+                morphBoost: ev.morph ? 0.55 : 0.0,
+                cutActive: ev.cut,
+                heldByMidi: false
+            )
+            emitMidiOutNoteOn(midi: note, velocity: Double(ev.velocity), gateSamples: gateLen)
+        }
+        if let bass = playBass {
+            triggerMidiNote(
+                midi: bass,
+                velocity: Double(ev.velocity) * 0.78,
+                morphBoost: 0.0,
+                cutActive: false,
+                heldByMidi: false
+            )
+            emitMidiOutNoteOn(midi: bass, velocity: Double(ev.velocity) * 0.78, gateSamples: gateLen)
+        }
+
+        seqStepIndex = (step + 1) % stepCount
+        return stepDur
+    }
+
+    @inline(__always)
+    private func fireArpStep(mode: KerfArpMode, noteCount: Int, samplesPerStep: Double, swingFrac: Double) -> Double {
+        let step = arpStepIndex
+        let chosenIdx: Int
+        switch mode {
+        case .off:
+            chosenIdx = 0
+        case .up:
+            chosenIdx = step % noteCount
+        case .down:
+            chosenIdx = (noteCount - 1) - (step % noteCount)
+        case .upDown:
+            if noteCount <= 1 {
+                chosenIdx = 0
+            } else if noteCount == 2 {
+                chosenIdx = step & 1
+            } else {
+                let cycle = 2 * (noteCount - 1)
+                let pos = step % cycle
+                chosenIdx = pos < noteCount ? pos : (cycle - pos)
+            }
+        case .random:
+            if noteCount <= 1 {
+                chosenIdx = 0
+            } else {
+                var r = Int(((nextNoise() + 1.0) * 0.5) * Double(noteCount))
+                if r >= noteCount { r = noteCount - 1 }
+                if r == arpLastRandomIdx {
+                    r = (r + 1) % noteCount
+                }
+                arpLastRandomIdx = r
+                chosenIdx = r
+            }
+        }
+
+        let midi = arpSortedBuf[chosenIdx]
+        let stepDur = (step & 1 == 0)
+            ? samplesPerStep * (1.0 + swingFrac)
+            : samplesPerStep * (1.0 - swingFrac)
+        let gateLen = max(480, Int(stepDur * 0.65))
+        let vel = (step & 3 == 0) ? 0.94 : 0.84
+
+        arpPlayingNoteAtom.store(midi, ordering: .relaxed)
+        triggerMidiNote(
+            midi: midi,
+            velocity: vel,
+            morphBoost: (step & 3 == 0) ? 0.25 : 0.0,
+            cutActive: false,
+            heldByMidi: false
+        )
+        emitMidiOutNoteOn(midi: midi, velocity: vel, gateSamples: gateLen)
+
+        arpStepIndex = (step + 1) & 0xFFFF
+        return stepDur
+    }
+
     /// Renders one stereo sample frame `(left, right)` in `Double` precision (pre-master volume).
     @inline(__always)
     func renderFrame() -> (Double, Double) {
@@ -1363,6 +1885,14 @@ nonisolated final class KerfDSP: @unchecked Sendable {
             updateResonatorsIfNeeded(scale: scale, bore: smoothBore)
         }
 
+        // Handle explicit MIDI Out flush requests & step outgoing note-off gates
+        let flushGen = midiOutFlushGenAtom.load(ordering: .acquiring)
+        if flushGen != lastMidiOutFlushGen {
+            lastMidiOutFlushGen = flushGen
+            flushActiveMidiOutGates()
+        }
+        advanceMidiOutGates()
+
         let targetStrike = Double(Float(bitPattern: strikeBits.load(ordering: .relaxed)))
         let targetBore = Double(Float(bitPattern: boreBits.load(ordering: .relaxed)))
         let targetDrift = Double(Float(bitPattern: driftBits.load(ordering: .relaxed)))
@@ -1375,34 +1905,119 @@ nonisolated final class KerfDSP: @unchecked Sendable {
         let family = KerfWaveFamily(rawValue: waveFamilyRaw.load(ordering: .relaxed)) ?? .bend
         let plaitsEngine = KerfPlaitsEngine(rawValue: plaitsEngineRaw.load(ordering: .relaxed)) ?? .virtualAnalog
         let eightBitEngine = KerfEightBitEngine(rawValue: eightBitEngineRaw.load(ordering: .relaxed)) ?? .nesPulse
+        let arpMode = KerfArpMode(rawValue: arpModeRaw.load(ordering: .relaxed)) ?? .off
+        let arpLatch = arpLatchAtom.load(ordering: .relaxed)
 
-        // Drain lock-free MIDI / keyboard event ring
+        if arpMode.rawValue != lastArpModeRaw {
+            lastArpModeRaw = arpMode.rawValue
+            arpStepIndex = 0
+            arpSampleAccum = 0
+            if arpMode == .off {
+                arpPlayingNoteAtom.store(-1, ordering: .relaxed)
+            }
+        }
+
+        // Drain lock-free MIDI / keyboard / Arpeggiator command ring
         let writeHead = midiWriteHead.load(ordering: .acquiring)
         while midiReadHead < writeHead {
             let packed = midiQueue[Int(midiReadHead) & Self.midiQueueMask].load(ordering: .acquiring)
             midiReadHead &+= 1
+            let isClearArp = (packed & (1 << 20)) != 0
+            if isClearArp {
+                arpNotesLow = 0
+                arpNotesHigh = 0
+                extHeldLow = 0
+                extHeldHigh = 0
+                mirrorArpNotesToAtoms()
+                arpPlayingNoteAtom.store(-1, ordering: .relaxed)
+                arpStepIndex = 0
+                arpSampleAccum = 0
+                flushActiveMidiOutGates()
+                continue
+            }
+            let isArpToggle = (packed & (1 << 19)) != 0
+            let midi = Int((packed >> 8) & 0xFF)
+            if isArpToggle {
+                let wasEmpty = (arpNotesLow == 0 && arpNotesHigh == 0)
+                if midi < 64 {
+                    arpNotesLow ^= (1 << UInt64(midi))
+                } else if midi < 128 {
+                    arpNotesHigh ^= (1 << UInt64(midi - 64))
+                }
+                mirrorArpNotesToAtoms()
+                if wasEmpty && (arpNotesLow != 0 || arpNotesHigh != 0) {
+                    arpStepIndex = 0
+                    arpSampleAccum = 0
+                } else if arpNotesLow == 0 && arpNotesHigh == 0 {
+                    arpPlayingNoteAtom.store(-1, ordering: .relaxed)
+                }
+                continue
+            }
+
             let isNoteOn = (packed & (1 << 16)) != 0
             let sustain = (packed & (1 << 17)) != 0
-            let midi = Int((packed >> 8) & 0xFF)
+            let fromExternal = (packed & (1 << 18)) != 0
             let vel = Double(packed & 0xFF) / 127.0
-            if isNoteOn {
-                triggerMidiNote(
-                    midi: midi,
-                    velocity: max(0.15, vel),
-                    morphBoost: 0.22,
-                    cutActive: false,
-                    heldByMidi: sustain
-                )
+
+            if arpMode != .off {
+                if isNoteOn {
+                    let wasEmpty = (arpNotesLow == 0 && arpNotesHigh == 0)
+                    if fromExternal {
+                        // Juno-style Smart Latch: pressing a new note after releasing all keys replaces latched chord
+                        if extHeldLow == 0 && extHeldHigh == 0 {
+                            arpNotesLow = 0
+                            arpNotesHigh = 0
+                            arpStepIndex = 0
+                            arpSampleAccum = 0
+                        }
+                        setBit(midi, low: &extHeldLow, high: &extHeldHigh, on: true)
+                        setBit(midi, low: &arpNotesLow, high: &arpNotesHigh, on: true)
+                    } else {
+                        setBit(midi, low: &arpNotesLow, high: &arpNotesHigh, on: true)
+                        if wasEmpty {
+                            arpStepIndex = 0
+                            arpSampleAccum = 0
+                        }
+                    }
+                    mirrorArpNotesToAtoms()
+                } else {
+                    if fromExternal {
+                        setBit(midi, low: &extHeldLow, high: &extHeldHigh, on: false)
+                    }
+                    if !arpLatch {
+                        setBit(midi, low: &arpNotesLow, high: &arpNotesHigh, on: false)
+                        mirrorArpNotesToAtoms()
+                        if arpNotesLow == 0 && arpNotesHigh == 0 {
+                            arpPlayingNoteAtom.store(-1, ordering: .relaxed)
+                        }
+                    }
+                }
             } else {
-                for i in 0..<Self.voiceCount {
-                    if voices[i].active && voices[i].midiNote == midi {
-                        voices[i].heldByMidi = false
+                if isNoteOn {
+                    triggerMidiNote(
+                        midi: midi,
+                        velocity: max(0.15, vel),
+                        morphBoost: 0.22,
+                        cutActive: false,
+                        heldByMidi: sustain
+                    )
+                    if !fromExternal {
+                        emitMidiOutNoteOn(midi: midi, velocity: max(0.15, vel), gateSamples: sustain ? 0 : Int(sampleRate * 0.22))
+                    }
+                } else {
+                    for i in 0..<Self.voiceCount {
+                        if voices[i].active && voices[i].midiNote == midi {
+                            voices[i].heldByMidi = false
+                        }
+                    }
+                    if !fromExternal {
+                        emitMidiOutNoteOff(midi: midi)
                     }
                 }
             }
         }
 
-        // Advance 32/64-step melodic pattern sequencer with Swing (0...128) & Music Thing Turing Machine (0...128)
+        // Pattern & Turing Machine reseed synchronization
         let rawPattern = patternRaw.load(ordering: .relaxed)
         let pIdx = (rawPattern >= 0 && rawPattern < Self.cachedPatternSteps.count) ? rawPattern : 0
         let reseedGen = turingReseedAtom.load(ordering: .acquiring)
@@ -1429,88 +2044,138 @@ nonisolated final class KerfDSP: @unchecked Sendable {
             }
             turingMutatedAtom.store(false, ordering: .relaxed)
         }
-        if seqRunning.load(ordering: .relaxed) {
-            let bpm = Double(Float(bitPattern: bpmBits.load(ordering: .relaxed)))
-            let div = Self.cachedPatternDivisions[pIdx]
-            let samplesPerStep = (sampleRate * 60.0) / (max(40.0, bpm) * div)
-            if seqSampleAccum <= 0 {
-                let steps = Self.cachedPatternSteps[pIdx]
-                let stepCount = max(1, min(steps.count, Self.maxSequenceSteps))
-                let step = seqStepIndex % stepCount
-                currentStepAtom.store(step, ordering: .relaxed)
-                let ev = steps[step]
 
-                // Music Thing Modular Turing Machine: 0 = locked loop, 1..127 = bit-slip probability, 128 = pure random
-                let turingAmt = turingAmountAtom.load(ordering: .relaxed)
-                var mutated = turingMutatedAtom.load(ordering: .relaxed)
-                if turingAmt > 0 {
-                    if !mutated {
-                        mutated = true
-                        turingMutatedAtom.store(true, ordering: .relaxed)
-                    }
-                    let u = Double(turingAmt) / 128.0
-                    let flipProb = turingAmt >= 128 ? 1.0 : (0.015 + u * u * 0.88)
-                    let rnd01 = (nextNoise() + 1.0) * 0.5
-                    let oldLsb = turingShiftReg & 1
-                    let shouldFlip = rnd01 < flipProb
-                    if turingAmt >= 128 {
-                        let r16 = UInt16(truncatingIfNeeded: Int((nextNoise() + 1.0) * 32767.5))
-                        turingShiftReg = r16 == 0 ? 0xACE1 : r16
-                    } else {
-                        let feedBit: UInt16 = shouldFlip ? (oldLsb ^ 1) : oldLsb
-                        turingShiftReg = (turingShiftReg >> 1) | (feedBit << 15)
-                    }
-                    if shouldFlip {
-                        let scalePool = Self.cachedPatternScalePools[pIdx]
-                        let isRest = ((turingShiftReg >> 8) & 0x07) == 0
-                        let dac = Int(turingShiftReg & 0xFF)
-                        let nextNote = isRest ? -1 : scalePool[dac % scalePool.count]
-                        turingNotes[step] = nextNote
-                        turingSnapNotes[step].store(nextNote, ordering: .relaxed)
+        let clockMode = KerfMidiClockMode(rawValue: midiClockModeRaw.load(ordering: .relaxed)) ?? .send
+        let swingFrac = (Double(swingAtom.load(ordering: .relaxed)) / 128.0) * 0.42
+        let div = Self.cachedPatternDivisions[pIdx]
+        let arpNoteCount = (arpMode != .off && (arpNotesLow != 0 || arpNotesHigh != 0)) ? extractSortedArpNotes() : 0
 
-                        if (step & 3) == 0 && rnd01 < flipProb * 0.65 {
-                            let bassPool = Self.cachedPatternBassPools[pIdx]
-                            let nextBass = ((turingShiftReg >> 11) & 0x03) == 0
-                                ? -1
-                                : bassPool[Int((turingShiftReg >> 4) & 0xFF) % bassPool.count]
-                            turingBass[step] = nextBass
-                            turingSnapBass[step].store(nextBass, ordering: .relaxed)
-                        }
+        // Drain incoming external MIDI Clock Sync commands (0xF8 / 0xFA / 0xFB / 0xFC)
+        let extW = extClockWriteHead.load(ordering: .acquiring)
+        while extClockReadHead < extW {
+            let cmd = extClockQueue[Int(extClockReadHead) & Self.extClockQueueMask].load(ordering: .acquiring)
+            extClockReadHead &+= 1
+            guard clockMode == .sync else { continue }
+            let extBpm = Double(Float(bitPattern: extClockBpmBits.load(ordering: .relaxed)))
+            let extSeqSpS = (sampleRate * 60.0) / (max(40.0, extBpm) * div)
+            let extArpSpS = (sampleRate * 60.0) / (max(40.0, extBpm) * 4.0)
+
+            switch cmd {
+            case Self.extClockCmdStart:
+                seqStepIndex = 0
+                arpStepIndex = 0
+                extSeqTickAccum = 0
+                extArpTickAccum = 0
+                extClockWatchdog = Int(sampleRate * 1.5)
+                extClockLockedAtom.store(true, ordering: .relaxed)
+                seqRunning.store(true, ordering: .relaxed)
+                extSeqPendingDelay = 0
+                if arpNoteCount > 0 { extArpPendingDelay = 0 }
+
+            case Self.extClockCmdContinue:
+                extClockWatchdog = Int(sampleRate * 1.5)
+                extClockLockedAtom.store(true, ordering: .relaxed)
+                seqRunning.store(true, ordering: .relaxed)
+
+            case Self.extClockCmdStop:
+                seqRunning.store(false, ordering: .relaxed)
+                extSeqPendingDelay = -1
+                extArpPendingDelay = -1
+                flushActiveMidiOutGates()
+
+            case Self.extClockCmdTick:
+                extClockWatchdog = Int(sampleRate * 1.5)
+                extClockLockedAtom.store(true, ordering: .relaxed)
+                if seqRunning.load(ordering: .relaxed) {
+                    extSeqTickAccum += div / 24.0
+                    if extSeqTickAccum >= 1.0 - 1e-9 {
+                        extSeqTickAccum = max(0.0, extSeqTickAccum - 1.0)
+                        extSeqPendingDelay = (seqStepIndex & 1 == 1) ? max(0, Int(extSeqSpS * swingFrac)) : 0
                     }
                 }
-
-                let playNote: Int? = mutated ? (turingNotes[step] >= 0 ? turingNotes[step] : nil) : ev.note
-                let playBass: Int? = mutated ? (turingBass[step] >= 0 ? turingBass[step] : nil) : ev.bassNote
-
-                if let note = playNote {
-                    triggerMidiNote(
-                        midi: note,
-                        velocity: Double(ev.velocity),
-                        morphBoost: ev.morph ? 0.55 : 0.0,
-                        cutActive: ev.cut,
-                        heldByMidi: false
-                    )
+                if arpNoteCount > 0 {
+                    extArpTickAccum += 4.0 / 24.0
+                    if extArpTickAccum >= 1.0 - 1e-9 {
+                        extArpTickAccum = max(0.0, extArpTickAccum - 1.0)
+                        extArpPendingDelay = (arpStepIndex & 1 == 1) ? max(0, Int(extArpSpS * swingFrac)) : 0
+                    }
                 }
-                if let bass = playBass {
-                    triggerMidiNote(
-                        midi: bass,
-                        velocity: Double(ev.velocity) * 0.78,
-                        morphBoost: 0.0,
-                        cutActive: false,
-                        heldByMidi: false
-                    )
-                }
-
-                // Swing 0...128: stretches even steps & pulls odd steps while preserving exact average BPM
-                let swingFrac = (Double(swingAtom.load(ordering: .relaxed)) / 128.0) * 0.42
-                let stepDur = (step & 1 == 0)
-                    ? samplesPerStep * (1.0 + swingFrac)
-                    : samplesPerStep * (1.0 - swingFrac)
-
-                seqStepIndex = (step + 1) % stepCount
-                seqSampleAccum += stepDur
+            default:
+                break
             }
-            seqSampleAccum -= 1.0
+        }
+
+        if clockMode != .sync {
+            extClockWatchdog = 0
+            extSeqPendingDelay = -1
+            extArpPendingDelay = -1
+        } else if extClockWatchdog > 0 {
+            extClockWatchdog -= 1
+            if extClockWatchdog == 0 {
+                extClockLockedAtom.store(false, ordering: .relaxed)
+            }
+        }
+
+        let isExtSynced = (clockMode == .sync && extClockWatchdog > 0)
+        let activeBpm = isExtSynced
+            ? Double(Float(bitPattern: extClockBpmBits.load(ordering: .relaxed)))
+            : Double(Float(bitPattern: bpmBits.load(ordering: .relaxed)))
+        let seqIsRunning = seqRunning.load(ordering: .relaxed)
+        let samplesPerSeqStep = (sampleRate * 60.0) / (max(40.0, activeBpm) * div)
+        let samplesPerArpStep = (sampleRate * 60.0) / (max(40.0, activeBpm) * 4.0)
+
+        if isExtSynced {
+            if seqIsRunning && extSeqPendingDelay >= 0 {
+                if extSeqPendingDelay == 0 {
+                    _ = fireSequencerStep(pIdx: pIdx, samplesPerStep: samplesPerSeqStep, swingFrac: swingFrac)
+                }
+                extSeqPendingDelay -= 1
+            }
+            if arpNoteCount > 0 && extArpPendingDelay >= 0 {
+                if extArpPendingDelay == 0 {
+                    _ = fireArpStep(mode: arpMode, noteCount: arpNoteCount, samplesPerStep: samplesPerArpStep, swingFrac: swingFrac)
+                }
+                extArpPendingDelay -= 1
+            }
+        } else {
+            if seqIsRunning {
+                if seqSampleAccum <= 0 {
+                    let stepDur = fireSequencerStep(pIdx: pIdx, samplesPerStep: samplesPerSeqStep, swingFrac: swingFrac)
+                    seqSampleAccum += stepDur
+                }
+                seqSampleAccum -= 1.0
+            }
+            if arpNoteCount > 0 {
+                if arpSampleAccum <= 0 {
+                    let stepDur = fireArpStep(mode: arpMode, noteCount: arpNoteCount, samplesPerStep: samplesPerArpStep, swingFrac: swingFrac)
+                    arpSampleAccum += stepDur
+                }
+                arpSampleAccum -= 1.0
+            }
+        }
+
+        // Outbound 24 PPQN MIDI Clock + Start/Stop transport when Clock Mode == SEND
+        let transportActive = seqIsRunning || arpNoteCount > 0
+        if clockMode == .send {
+            if transportActive && !clockOutWasRunning {
+                clockOutWasRunning = true
+                clockOutAccum = 0
+                emitMidiOut(Self.midiOutKindStart << 24)
+            }
+            if transportActive {
+                if clockOutAccum <= 0 {
+                    emitMidiOut(Self.midiOutKindClock << 24)
+                    clockOutAccum += (sampleRate * 60.0) / (max(40.0, activeBpm) * 24.0)
+                }
+                clockOutAccum -= 1.0
+            } else if clockOutWasRunning {
+                clockOutWasRunning = false
+                flushActiveMidiOutGates()
+                emitMidiOut(Self.midiOutKindStop << 24)
+            }
+        } else if clockOutWasRunning {
+            clockOutWasRunning = false
+            emitMidiOut(Self.midiOutKindStop << 24)
         }
 
         // Slow organic drift LFO + MIDI pitch bend

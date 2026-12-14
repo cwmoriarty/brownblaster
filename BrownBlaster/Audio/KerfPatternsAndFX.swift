@@ -1837,7 +1837,7 @@ nonisolated enum KerfEightBitEngine: Int, CaseIterable, Identifiable, Sendable {
     }
 }
 
-// MARK: - 8 Reorderable FX Units (3 Knobs Each)
+// MARK: - 11 Reorderable FX Units (4 Knobs Each)
 
 nonisolated enum KerfFXType: Int, CaseIterable, Identifiable, Codable, Sendable {
     case distortion = 0
@@ -1848,45 +1848,57 @@ nonisolated enum KerfFXType: Int, CaseIterable, Identifiable, Codable, Sendable 
     case flanger = 5
     case bitcrush = 6
     case chorus = 7
+    case tape = 8
+    case freeze = 9
+    case harmonicTremolo = 10
 
     var id: Int { rawValue }
 
     var displayName: String {
         switch self {
-        case .distortion:   return "Distortion"
-        case .reverb:       return "Reverb"
-        case .reverseBloom: return "Reverse Bloom"
-        case .delay:        return "Delay"
-        case .phaser:       return "Phaser"
-        case .flanger:      return "Flanger"
-        case .bitcrush:     return "Bitcrush"
-        case .chorus:       return "Chorus"
+        case .distortion:      return "Distortion"
+        case .reverb:          return "Reverb"
+        case .reverseBloom:    return "Reverse Bloom"
+        case .delay:           return "Delay"
+        case .phaser:          return "Phaser"
+        case .flanger:         return "Flanger"
+        case .bitcrush:        return "Bitcrush"
+        case .chorus:          return "Chorus"
+        case .tape:            return "Tape"
+        case .freeze:          return "Granular Freeze"
+        case .harmonicTremolo: return "Harmonic Tremolo"
         }
     }
 
     var shortCode: String {
         switch self {
-        case .distortion:   return "DIST"
-        case .reverb:       return "REVB"
-        case .reverseBloom: return "BLOM"
-        case .delay:        return "DLAY"
-        case .phaser:       return "PHSR"
-        case .flanger:      return "FLNG"
-        case .bitcrush:     return "CRSH"
-        case .chorus:       return "CHOR"
+        case .distortion:      return "DIST"
+        case .reverb:          return "REVB"
+        case .reverseBloom:    return "BLOM"
+        case .delay:           return "DLAY"
+        case .phaser:          return "PHSR"
+        case .flanger:         return "FLNG"
+        case .bitcrush:        return "CRSH"
+        case .chorus:          return "CHOR"
+        case .tape:            return "TAPE"
+        case .freeze:          return "FREZ"
+        case .harmonicTremolo: return "TREM"
         }
     }
 
-    var knobLabels: (String, String, String) {
+    var knobLabels: (String, String, String, String) {
         switch self {
-        case .distortion:   return ("DRIVE", "TONE", "MIX")
-        case .reverb:       return ("DECAY", "DAMP", "MIX")
-        case .reverseBloom: return ("SWELL", "SIZE", "MIX")
-        case .delay:        return ("TIME", "FDBK", "MIX")
-        case .phaser:       return ("RATE", "DEPTH", "FDBK")
-        case .flanger:      return ("RATE", "DEPTH", "FDBK")
-        case .bitcrush:     return ("BITS", "RATE", "MIX")
-        case .chorus:       return ("RATE", "DEPTH", "MIX")
+        case .distortion:      return ("DRIVE", "TONE", "ASYM", "MIX")
+        case .reverb:          return ("DECAY", "DAMP", "PRE", "MIX")
+        case .reverseBloom:    return ("SWELL", "SIZE", "DAMP", "MIX")
+        case .delay:           return ("TIME", "FDBK", "TONE", "MIX")
+        case .phaser:          return ("RATE", "DEPTH", "FDBK", "MIX")
+        case .flanger:         return ("RATE", "DEPTH", "FDBK", "MIX")
+        case .bitcrush:        return ("BITS", "RATE", "JITTER", "MIX")
+        case .chorus:          return ("RATE", "DEPTH", "WIDTH", "MIX")
+        case .tape:            return ("WOW", "DRIVE", "AGE", "MIX")
+        case .freeze:          return ("FREEZE", "SIZE", "SHIMR", "MIX")
+        case .harmonicTremolo: return ("RATE", "DEPTH", "XOVER", "MIX")
         }
     }
 
@@ -1897,16 +1909,19 @@ nonisolated enum KerfFXType: Int, CaseIterable, Identifiable, Codable, Sendable 
         }
     }
 
-    var defaultParams: (Float, Float, Float) {
+    var defaultParams: (Float, Float, Float, Float) {
         switch self {
-        case .distortion:   return (0.45, 0.62, 0.55)
-        case .reverb:       return (0.52, 0.42, 0.34)
-        case .reverseBloom: return (0.62, 0.72, 0.64)
-        case .delay:        return (0.44, 0.45, 0.38)
-        case .phaser:       return (0.34, 0.68, 0.46)
-        case .flanger:      return (0.28, 0.60, 0.42)
-        case .bitcrush:     return (0.42, 0.36, 0.55)
-        case .chorus:       return (0.36, 0.58, 0.48)
+        case .distortion:      return (0.45, 0.62, 0.35, 0.55)
+        case .reverb:          return (0.52, 0.42, 0.25, 0.34)
+        case .reverseBloom:    return (0.62, 0.58, 0.38, 0.64)
+        case .delay:           return (0.44, 0.45, 0.52, 0.38)
+        case .phaser:          return (0.34, 0.68, 0.46, 0.72)
+        case .flanger:         return (0.28, 0.60, 0.42, 0.68)
+        case .bitcrush:        return (0.42, 0.36, 0.22, 0.55)
+        case .chorus:          return (0.36, 0.58, 0.65, 0.48)
+        case .tape:            return (0.42, 0.48, 0.34, 0.72)
+        case .freeze:          return (0.58, 0.52, 0.30, 0.65)
+        case .harmonicTremolo: return (0.38, 0.68, 0.46, 0.78)
         }
     }
 }
@@ -1917,13 +1932,14 @@ nonisolated struct KerfFXSlotState: Identifiable, Equatable, Sendable {
     var p1: Float
     var p2: Float
     var p3: Float
+    var p4: Float
 
     var id: KerfFXType { type }
 
     static func defaults() -> [KerfFXSlotState] {
         KerfFXType.allCases.map { fx in
             let p = fx.defaultParams
-            return KerfFXSlotState(type: fx, isEnabled: fx.defaultEnabled, p1: p.0, p2: p.1, p3: p.2)
+            return KerfFXSlotState(type: fx, isEnabled: fx.defaultEnabled, p1: p.0, p2: p.1, p3: p.2, p4: p.3)
         }
     }
 
@@ -1931,7 +1947,8 @@ nonisolated struct KerfFXSlotState: Identifiable, Equatable, Sendable {
         switch index {
         case 0: return p1
         case 1: return p2
-        default: return p3
+        case 2: return p3
+        default: return p4
         }
     }
 
@@ -1940,15 +1957,16 @@ nonisolated struct KerfFXSlotState: Identifiable, Equatable, Sendable {
         switch index {
         case 0: p1 = clamped
         case 1: p2 = clamped
-        default: p3 = clamped
+        case 2: p3 = clamped
+        default: p4 = clamped
         }
     }
 }
 
-// MARK: - Complete Bluetooth MIDI CC Target Map (All Synth + FX Parameters)
+// MARK: - Complete Bluetooth MIDI CC Target Map (All Synth + 10 FX Parameters)
 
 nonisolated enum KerfMidiTarget: String, CaseIterable, Identifiable, Sendable {
-    // Core Synth (12 targets)
+    // Core Synth (18 targets)
     case volume
     case strike
     case bore
@@ -1965,16 +1983,21 @@ nonisolated enum KerfMidiTarget: String, CaseIterable, Identifiable, Sendable {
     case swing
     case turingMachine
     case eightBitEngine
+    case arpMode
+    case arpLatch
 
-    // 8 FX x (Enable + 3 Knobs) = 32 targets
-    case fxDistortionOn, fxDistortionP1, fxDistortionP2, fxDistortionP3
-    case fxReverbOn, fxReverbP1, fxReverbP2, fxReverbP3
-    case fxReverseBloomOn, fxReverseBloomP1, fxReverseBloomP2, fxReverseBloomP3
-    case fxDelayOn, fxDelayP1, fxDelayP2, fxDelayP3
-    case fxPhaserOn, fxPhaserP1, fxPhaserP2, fxPhaserP3
-    case fxFlangerOn, fxFlangerP1, fxFlangerP2, fxFlangerP3
-    case fxBitcrushOn, fxBitcrushP1, fxBitcrushP2, fxBitcrushP3
-    case fxChorusOn, fxChorusP1, fxChorusP2, fxChorusP3
+    // 10 FX x (Enable + 4 Knobs) = 50 targets
+    case fxDistortionOn, fxDistortionP1, fxDistortionP2, fxDistortionP3, fxDistortionP4
+    case fxReverbOn, fxReverbP1, fxReverbP2, fxReverbP3, fxReverbP4
+    case fxReverseBloomOn, fxReverseBloomP1, fxReverseBloomP2, fxReverseBloomP3, fxReverseBloomP4
+    case fxDelayOn, fxDelayP1, fxDelayP2, fxDelayP3, fxDelayP4
+    case fxPhaserOn, fxPhaserP1, fxPhaserP2, fxPhaserP3, fxPhaserP4
+    case fxFlangerOn, fxFlangerP1, fxFlangerP2, fxFlangerP3, fxFlangerP4
+    case fxBitcrushOn, fxBitcrushP1, fxBitcrushP2, fxBitcrushP3, fxBitcrushP4
+    case fxChorusOn, fxChorusP1, fxChorusP2, fxChorusP3, fxChorusP4
+    case fxTapeOn, fxTapeP1, fxTapeP2, fxTapeP3, fxTapeP4
+    case fxFreezeOn, fxFreezeP1, fxFreezeP2, fxFreezeP3, fxFreezeP4
+    case fxHarmonicTremOn, fxHarmonicTremP1, fxHarmonicTremP2, fxHarmonicTremP3, fxHarmonicTremP4
 
     var id: String { rawValue }
 
@@ -1996,38 +2019,63 @@ nonisolated enum KerfMidiTarget: String, CaseIterable, Identifiable, Sendable {
         case .swing:            return 28
         case .turingMachine:    return 29
         case .eightBitEngine:   return 62
+        case .arpMode:          return 63
+        case .arpLatch:         return 64
         case .fxDistortionOn:   return 30
         case .fxDistortionP1:   return 31
         case .fxDistortionP2:   return 32
         case .fxDistortionP3:   return 33
+        case .fxDistortionP4:   return 75
         case .fxReverbOn:       return 34
         case .fxReverbP1:       return 35
         case .fxReverbP2:       return 36
         case .fxReverbP3:       return 37
+        case .fxReverbP4:       return 76
         case .fxReverseBloomOn: return 38
         case .fxReverseBloomP1: return 39
         case .fxReverseBloomP2: return 40
         case .fxReverseBloomP3: return 41
+        case .fxReverseBloomP4: return 77
         case .fxDelayOn:        return 42
         case .fxDelayP1:        return 43
         case .fxDelayP2:        return 44
         case .fxDelayP3:        return 45
+        case .fxDelayP4:        return 78
         case .fxPhaserOn:       return 46
         case .fxPhaserP1:       return 47
         case .fxPhaserP2:       return 48
         case .fxPhaserP3:       return 49
+        case .fxPhaserP4:       return 79
         case .fxFlangerOn:      return 50
         case .fxFlangerP1:      return 51
         case .fxFlangerP2:      return 52
         case .fxFlangerP3:      return 53
+        case .fxFlangerP4:      return 80
         case .fxBitcrushOn:     return 54
         case .fxBitcrushP1:     return 55
         case .fxBitcrushP2:     return 56
         case .fxBitcrushP3:     return 57
+        case .fxBitcrushP4:     return 81
         case .fxChorusOn:       return 58
         case .fxChorusP1:       return 59
         case .fxChorusP2:       return 60
         case .fxChorusP3:       return 61
+        case .fxChorusP4:       return 82
+        case .fxTapeOn:         return 83
+        case .fxTapeP1:         return 84
+        case .fxTapeP2:         return 85
+        case .fxTapeP3:         return 86
+        case .fxTapeP4:         return 87
+        case .fxFreezeOn:       return 88
+        case .fxFreezeP1:       return 89
+        case .fxFreezeP2:       return 90
+        case .fxFreezeP3:       return 91
+        case .fxFreezeP4:       return 92
+        case .fxHarmonicTremOn: return 93
+        case .fxHarmonicTremP1: return 94
+        case .fxHarmonicTremP2: return 95
+        case .fxHarmonicTremP3: return 96
+        case .fxHarmonicTremP4: return 97
         }
     }
 
@@ -2049,45 +2097,70 @@ nonisolated enum KerfMidiTarget: String, CaseIterable, Identifiable, Sendable {
         case .swing:            return "Sequencer Swing"
         case .turingMachine:    return "Turing Machine"
         case .eightBitEngine:   return "8-Bit Chip Engine"
+        case .arpMode:          return "Arpeggiator Mode"
+        case .arpLatch:         return "Arpeggiator Latch"
         case .fxDistortionOn:   return "Distortion On/Off"
         case .fxDistortionP1:   return "Distortion Drive"
         case .fxDistortionP2:   return "Distortion Tone"
-        case .fxDistortionP3:   return "Distortion Mix"
+        case .fxDistortionP3:   return "Distortion Asym"
+        case .fxDistortionP4:   return "Distortion Mix"
         case .fxReverbOn:       return "Reverb On/Off"
         case .fxReverbP1:       return "Reverb Decay"
         case .fxReverbP2:       return "Reverb Damp"
-        case .fxReverbP3:       return "Reverb Mix"
+        case .fxReverbP3:       return "Reverb Pre-Delay"
+        case .fxReverbP4:       return "Reverb Mix"
         case .fxReverseBloomOn: return "Reverse Bloom On/Off"
         case .fxReverseBloomP1: return "Reverse Bloom Swell"
         case .fxReverseBloomP2: return "Reverse Bloom Size"
-        case .fxReverseBloomP3: return "Reverse Bloom Mix"
+        case .fxReverseBloomP3: return "Reverse Bloom Damp"
+        case .fxReverseBloomP4: return "Reverse Bloom Mix"
         case .fxDelayOn:        return "Delay On/Off"
         case .fxDelayP1:        return "Delay Time"
         case .fxDelayP2:        return "Delay Feedback"
-        case .fxDelayP3:        return "Delay Mix"
+        case .fxDelayP3:        return "Delay Tone"
+        case .fxDelayP4:        return "Delay Mix"
         case .fxPhaserOn:       return "Phaser On/Off"
         case .fxPhaserP1:       return "Phaser Rate"
         case .fxPhaserP2:       return "Phaser Depth"
         case .fxPhaserP3:       return "Phaser Feedback"
+        case .fxPhaserP4:       return "Phaser Mix"
         case .fxFlangerOn:      return "Flanger On/Off"
         case .fxFlangerP1:      return "Flanger Rate"
         case .fxFlangerP2:      return "Flanger Depth"
         case .fxFlangerP3:      return "Flanger Feedback"
+        case .fxFlangerP4:      return "Flanger Mix"
         case .fxBitcrushOn:     return "Bitcrush On/Off"
         case .fxBitcrushP1:     return "Bitcrush Bits"
         case .fxBitcrushP2:     return "Bitcrush Rate"
-        case .fxBitcrushP3:     return "Bitcrush Mix"
+        case .fxBitcrushP3:     return "Bitcrush Jitter"
+        case .fxBitcrushP4:     return "Bitcrush Mix"
         case .fxChorusOn:       return "Chorus On/Off"
         case .fxChorusP1:       return "Chorus Rate"
         case .fxChorusP2:       return "Chorus Depth"
-        case .fxChorusP3:       return "Chorus Mix"
+        case .fxChorusP3:       return "Chorus Width"
+        case .fxChorusP4:       return "Chorus Mix"
+        case .fxTapeOn:         return "Tape On/Off"
+        case .fxTapeP1:         return "Tape Wow"
+        case .fxTapeP2:         return "Tape Drive"
+        case .fxTapeP3:         return "Tape Age"
+        case .fxTapeP4:         return "Tape Mix"
+        case .fxFreezeOn:       return "Freeze On/Off"
+        case .fxFreezeP1:       return "Freeze Hold"
+        case .fxFreezeP2:       return "Freeze Size"
+        case .fxFreezeP3:       return "Freeze Shimmer"
+        case .fxFreezeP4:       return "Freeze Mix"
+        case .fxHarmonicTremOn: return "Harmonic Trem On/Off"
+        case .fxHarmonicTremP1: return "Harmonic Trem Rate"
+        case .fxHarmonicTremP2: return "Harmonic Trem Depth"
+        case .fxHarmonicTremP3: return "Harmonic Trem Xover"
+        case .fxHarmonicTremP4: return "Harmonic Trem Mix"
         }
     }
 
     var isFX: Bool { rawValue.hasPrefix("fx") }
 }
 
-// MARK: - Lock-Free Real-Time 8-FX Stereo Chain Processor
+// MARK: - Lock-Free Real-Time 10-FX Stereo Chain Processor (4 Knobs Each)
 
 nonisolated private struct FXCombFilter {
     private let buf: UnsafeMutablePointer<Double>
@@ -2197,9 +2270,10 @@ nonisolated private struct FXDelayLine {
     }
 }
 
-/// Lock-free 8-slot reorderable stereo FX rack processed directly on the real-time audio thread.
+/// Lock-free 10-slot reorderable stereo FX rack (4 knobs each) processed directly on the real-time audio thread.
 nonisolated final class KerfFXChain: @unchecked Sendable {
     static let fxCount = KerfFXType.allCases.count
+    static let paramsPerFX = 4
 
     let sampleRate: Double
 
@@ -2211,6 +2285,8 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
     private var distToneL: Double = 0
     private var distToneR: Double = 0
 
+    private var revPreL: FXDelayLine
+    private var revPreR: FXDelayLine
     private var revCombsL: [FXCombFilter]
     private var revCombsR: [FXCombFilter]
     private var revApL: [FXAllpassDelay]
@@ -2230,6 +2306,8 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
     private var bloomFbR: Double = 0
     private var bloomLpL: Double = 0
     private var bloomLpR: Double = 0
+    private var bloomHpStateL: Double = 0
+    private var bloomHpStateR: Double = 0
 
     private var delayLineL: FXDelayLine
     private var delayLineR: FXDelayLine
@@ -2254,26 +2332,58 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
     private var chorusLineR: FXDelayLine
     private var chorusPhase: Double = 0
 
+    // Tape FX state (wow/flutter delay, saturation, warm head bump, oxide rolloff & subtle hiss)
+    private var tapeLineL: FXDelayLine
+    private var tapeLineR: FXDelayLine
+    private var tapeWowPhase: Double = 0
+    private var tapeFlutterPhase: Double = 0
+    private var tapeLpL: Double = 0
+    private var tapeLpR: Double = 0
+    private var tapeBumpL: Double = 0
+    private var tapeBumpR: Double = 0
+    private var fxNoiseSeed: UInt64 = 0xD1B5_4A32_D192_ED03
+
+    // Granular Freeze FX state (seamless stereo capture buffer + unison & +1 octave shimmer grains)
+    private let freezeBufL: UnsafeMutablePointer<Double>
+    private let freezeBufR: UnsafeMutablePointer<Double>
+    private let freezeSize: Int
+    private let freezeMask: Int
+    private var freezeWriteIdx: Int = 0
+    private var freezeGrainPhase: Double = 0
+    private var freezeShimPhase: Double = 0
+    private var freezeLpL: Double = 0
+    private var freezeLpR: Double = 0
+
+    // Harmonic Tremolo state (classic dual-band opposing-phase stereo tremolo)
+    private var tremPhase: Double = 0
+    private var tremLpL: Double = 0
+    private var tremLpR: Double = 0
+
     init(sampleRate: Double = 48_000.0) {
         self.sampleRate = sampleRate
         self.orderAtoms = .allocate(capacity: Self.fxCount)
         self.enabledAtoms = .allocate(capacity: Self.fxCount)
-        self.paramAtoms = .allocate(capacity: Self.fxCount * 3)
-        self.smoothParams = [Double](repeating: 0.5, count: Self.fxCount * 3)
+        self.paramAtoms = .allocate(capacity: Self.fxCount * Self.paramsPerFX)
+        self.smoothParams = [Double](repeating: 0.5, count: Self.fxCount * Self.paramsPerFX)
 
         for (idx, fx) in KerfFXType.allCases.enumerated() {
             orderAtoms.advanced(by: idx).initialize(to: Atomic<Int>(fx.rawValue))
             enabledAtoms.advanced(by: idx).initialize(to: Atomic<Bool>(fx.defaultEnabled))
             let p = fx.defaultParams
-            paramAtoms.advanced(by: idx * 3 + 0).initialize(to: Atomic<UInt32>(p.0.bitPattern))
-            paramAtoms.advanced(by: idx * 3 + 1).initialize(to: Atomic<UInt32>(p.1.bitPattern))
-            paramAtoms.advanced(by: idx * 3 + 2).initialize(to: Atomic<UInt32>(p.2.bitPattern))
-            smoothParams[idx * 3 + 0] = Double(p.0)
-            smoothParams[idx * 3 + 1] = Double(p.1)
-            smoothParams[idx * 3 + 2] = Double(p.2)
+            let base = idx * Self.paramsPerFX
+            paramAtoms.advanced(by: base + 0).initialize(to: Atomic<UInt32>(p.0.bitPattern))
+            paramAtoms.advanced(by: base + 1).initialize(to: Atomic<UInt32>(p.1.bitPattern))
+            paramAtoms.advanced(by: base + 2).initialize(to: Atomic<UInt32>(p.2.bitPattern))
+            paramAtoms.advanced(by: base + 3).initialize(to: Atomic<UInt32>(p.3.bitPattern))
+            smoothParams[base + 0] = Double(p.0)
+            smoothParams[base + 1] = Double(p.1)
+            smoothParams[base + 2] = Double(p.2)
+            smoothParams[base + 3] = Double(p.3)
         }
 
         let srScale = sampleRate / 44_100.0
+        self.revPreL = FXDelayLine(minSamples: Int(sampleRate * 0.12))
+        self.revPreR = FXDelayLine(minSamples: Int(sampleRate * 0.12))
         self.revCombsL = [1116, 1188, 1277, 1356].map { FXCombFilter(length: Int(Double($0) * srScale)) }
         self.revCombsR = [1139, 1211, 1300, 1379].map { FXCombFilter(length: Int(Double($0) * srScale)) }
         self.revApL = [556, 441].map { FXAllpassDelay(length: Int(Double($0) * srScale)) }
@@ -2298,6 +2408,17 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
         self.flangerLineR = FXDelayLine(minSamples: Int(sampleRate * 0.03))
         self.chorusLineL = FXDelayLine(minSamples: Int(sampleRate * 0.06))
         self.chorusLineR = FXDelayLine(minSamples: Int(sampleRate * 0.06))
+        self.tapeLineL = FXDelayLine(minSamples: Int(sampleRate * 0.045))
+        self.tapeLineR = FXDelayLine(minSamples: Int(sampleRate * 0.045))
+
+        var fSize = 1024
+        while fSize < Int(sampleRate * 1.6) { fSize <<= 1 }
+        self.freezeSize = fSize
+        self.freezeMask = fSize - 1
+        self.freezeBufL = .allocate(capacity: fSize)
+        self.freezeBufR = .allocate(capacity: fSize)
+        self.freezeBufL.initialize(repeating: 0, count: fSize)
+        self.freezeBufR.initialize(repeating: 0, count: fSize)
     }
 
     deinit {
@@ -2305,8 +2426,10 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
         orderAtoms.deallocate()
         enabledAtoms.deinitialize(count: Self.fxCount)
         enabledAtoms.deallocate()
-        paramAtoms.deinitialize(count: Self.fxCount * 3)
+        paramAtoms.deinitialize(count: Self.fxCount * Self.paramsPerFX)
         paramAtoms.deallocate()
+        revPreL.deallocate()
+        revPreR.deallocate()
         for c in revCombsL { c.deallocate() }
         for c in revCombsR { c.deallocate() }
         for a in revApL { a.deallocate() }
@@ -2325,6 +2448,12 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
         flangerLineR.deallocate()
         chorusLineL.deallocate()
         chorusLineR.deallocate()
+        tapeLineL.deallocate()
+        tapeLineR.deallocate()
+        freezeBufL.deinitialize(count: freezeSize)
+        freezeBufL.deallocate()
+        freezeBufR.deinitialize(count: freezeSize)
+        freezeBufR.deallocate()
     }
 
     func syncSlots(_ slots: [KerfFXSlotState]) {
@@ -2332,11 +2461,13 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
         for i in 0..<count {
             let slot = slots[i]
             let idx = slot.type.rawValue
+            let base = idx * Self.paramsPerFX
             orderAtoms[i].store(idx, ordering: .relaxed)
             enabledAtoms[idx].store(slot.isEnabled, ordering: .relaxed)
-            paramAtoms[idx * 3 + 0].store(min(max(slot.p1, 0), 1).bitPattern, ordering: .relaxed)
-            paramAtoms[idx * 3 + 1].store(min(max(slot.p2, 0), 1).bitPattern, ordering: .relaxed)
-            paramAtoms[idx * 3 + 2].store(min(max(slot.p3, 0), 1).bitPattern, ordering: .relaxed)
+            paramAtoms[base + 0].store(min(max(slot.p1, 0), 1).bitPattern, ordering: .relaxed)
+            paramAtoms[base + 1].store(min(max(slot.p2, 0), 1).bitPattern, ordering: .relaxed)
+            paramAtoms[base + 2].store(min(max(slot.p3, 0), 1).bitPattern, ordering: .relaxed)
+            paramAtoms[base + 3].store(min(max(slot.p4, 0), 1).bitPattern, ordering: .relaxed)
         }
     }
 
@@ -2352,12 +2483,13 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
     }
 
     func setParam(_ type: KerfFXType, knob: Int, value: Float) {
-        guard (0..<3).contains(knob) else { return }
-        paramAtoms[type.rawValue * 3 + knob].store(min(max(value, 0), 1).bitPattern, ordering: .relaxed)
+        guard (0..<Self.paramsPerFX).contains(knob) else { return }
+        paramAtoms[type.rawValue * Self.paramsPerFX + knob].store(min(max(value, 0), 1).bitPattern, ordering: .relaxed)
     }
 
     func clearAudioState() {
         distToneL = 0; distToneR = 0
+        revPreL.clear(); revPreR.clear()
         for i in 0..<revCombsL.count { revCombsL[i].clear() }
         for i in 0..<revCombsR.count { revCombsR[i].clear() }
         for i in 0..<revApL.count { revApL[i].clear() }
@@ -2366,6 +2498,7 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
         bloomBufR.update(repeating: 0, count: bloomSize)
         bloomWriteIdx = 0; bloomGrainPhase = 0
         bloomFbL = 0; bloomFbR = 0; bloomLpL = 0; bloomLpR = 0
+        bloomHpStateL = 0; bloomHpStateR = 0
         for i in 0..<bloomPreApL.count { bloomPreApL[i].clear() }
         for i in 0..<bloomPreApR.count { bloomPreApR[i].clear() }
         for i in 0..<bloomApL.count { bloomApL[i].clear() }
@@ -2378,6 +2511,23 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
         flangerLineL.clear(); flangerLineR.clear()
         crushCounter = 0; crushHoldL = 0; crushHoldR = 0
         chorusLineL.clear(); chorusLineR.clear()
+        tapeLineL.clear(); tapeLineR.clear()
+        tapeWowPhase = 0; tapeFlutterPhase = 0
+        tapeLpL = 0; tapeLpR = 0; tapeBumpL = 0; tapeBumpR = 0
+        freezeBufL.update(repeating: 0, count: freezeSize)
+        freezeBufR.update(repeating: 0, count: freezeSize)
+        freezeWriteIdx = 0; freezeGrainPhase = 0; freezeShimPhase = 0
+        freezeLpL = 0; freezeLpR = 0
+        tremPhase = 0; tremLpL = 0; tremLpR = 0
+    }
+
+    @inline(__always)
+    private func nextFXNoise() -> Double {
+        fxNoiseSeed ^= fxNoiseSeed >> 12
+        fxNoiseSeed ^= fxNoiseSeed << 25
+        fxNoiseSeed ^= fxNoiseSeed >> 27
+        let bits = (fxNoiseSeed &* 0x2545_F491_4F6C_DD1D) >> 40
+        return (Double(bits) * (2.0 / 16_777_216.0)) - 1.0
     }
 
     @inline(__always)
@@ -2390,39 +2540,47 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
             guard fxIdx >= 0 && fxIdx < Self.fxCount else { continue }
             guard enabledAtoms[fxIdx].load(ordering: .relaxed) else { continue }
 
-            let base = fxIdx * 3
+            let base = fxIdx * Self.paramsPerFX
             let t0 = Double(Float(bitPattern: paramAtoms[base + 0].load(ordering: .relaxed)))
             let t1 = Double(Float(bitPattern: paramAtoms[base + 1].load(ordering: .relaxed)))
             let t2 = Double(Float(bitPattern: paramAtoms[base + 2].load(ordering: .relaxed)))
+            let t3 = Double(Float(bitPattern: paramAtoms[base + 3].load(ordering: .relaxed)))
             smoothParams[base + 0] += (t0 - smoothParams[base + 0]) * 0.002
             smoothParams[base + 1] += (t1 - smoothParams[base + 1]) * 0.002
             smoothParams[base + 2] += (t2 - smoothParams[base + 2]) * 0.002
+            smoothParams[base + 3] += (t3 - smoothParams[base + 3]) * 0.002
             let p1 = smoothParams[base + 0]
             let p2 = smoothParams[base + 1]
             let p3 = smoothParams[base + 2]
+            let p4 = smoothParams[base + 3]
 
             switch fxIdx {
             case KerfFXType.distortion.rawValue:
-                // Warm asymmetric overdrive with drive-tracking unity compensation
+                // Warm asymmetric overdrive: DRIVE (p1), TONE (p2), ASYM (p3), MIX (p4)
                 let drive = 1.6 + p1 * 18.0
                 let driveTrim = 0.15 + (0.46 / (1.0 + p1 * 7.5))
-                let shapedL = tanh(l * drive + 0.14 * l * l * drive * 0.25) * driveTrim
-                let shapedR = tanh(r * drive + 0.14 * r * r * drive * 0.25) * driveTrim
+                let bias = p3 * 0.62
+                let biasDC = tanh(bias)
+                let shapedL = (tanh(l * drive + bias + 0.18 * p3 * l * l * drive) - biasDC) * driveTrim
+                let shapedR = (tanh(r * drive + bias + 0.18 * p3 * r * r * drive) - biasDC) * driveTrim
                 let lpCoeff = 0.08 + p2 * p2 * 0.86
                 distToneL += (shapedL - distToneL) * lpCoeff
                 distToneR += (shapedR - distToneR) * lpCoeff
                 let toneMakeup = 1.0 + (1.0 - p2) * 0.45
                 let wetL = distToneL * toneMakeup
                 let wetR = distToneR * toneMakeup
-                l = l * (1.0 - p3) + wetL * p3 * 1.06
-                r = r * (1.0 - p3) + wetR * p3 * 1.06
+                l = l * (1.0 - p4) + wetL * p4 * 1.06
+                r = r * (1.0 - p4) + wetR * p4 * 1.06
 
             case KerfFXType.reverb.rawValue:
-                // Lush stereo Schroeder/Freeverb with unity-calibrated comb gain & equal-power mix
+                // Stereo Schroeder/Freeverb: DECAY (p1), DAMP (p2), PRE-DELAY (p3), MIX (p4)
                 let fb = 0.66 + p1 * 0.29
                 let damp = 0.10 + p2 * 0.66
-                let inRevL = l * 0.72 + r * 0.28
-                let inRevR = r * 0.72 + l * 0.28
+                let preSamples = 1.0 + p3 * 0.095 * sampleRate
+                revPreL.write(l * 0.72 + r * 0.28)
+                revPreR.write(r * 0.72 + l * 0.28)
+                let inRevL = revPreL.read(delaySamples: preSamples)
+                let inRevR = revPreR.read(delaySamples: preSamples)
                 var sumL = 0.0
                 var sumR = 0.0
                 for c in 0..<4 {
@@ -2435,15 +2593,15 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
                     sumL = revApL[a].process(sumL, coeff: 0.54)
                     sumR = revApR[a].process(sumR, coeff: 0.54)
                 }
-                let dryG = cos(p3 * 0.44 * Double.pi)
-                let wetG = sin(p3 * 0.50 * Double.pi) * 1.18
+                let dryG = cos(p4 * 0.44 * Double.pi)
+                let wetG = sin(p4 * 0.50 * Double.pi) * 1.18
                 l = l * dryG + sumL * wetG
                 r = r * dryG + sumR * wetG
 
             case KerfFXType.reverseBloom.rawValue:
-                // Alesis MidiVerb II Bloom / Reverse Gate architecture:
-                // 1) 3-stage front-end allpass diffuser smears attacks into a dense cloud
-                let preDiffG = 0.58 + p2 * 0.16
+                // Tamed Alesis MidiVerb II Bloom / Reverse Gate: SWELL (p1), SIZE (p2), DAMP (p3), MIX (p4)
+                // Energy-normalized tank + feedback HPF + bounded loop gain prevent runaway self-oscillation.
+                let preDiffG = 0.50 + p2 * 0.14
                 var preL = l
                 var preR = r
                 for a in 0..<3 {
@@ -2451,12 +2609,12 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
                     preR = bloomPreApR[a].process(preR, coeff: preDiffG)
                 }
 
-                // 2) Stereo cross-feedback bloom tank
-                let fbGain = 0.34 + p2 * 0.48
-                bloomBufL[bloomWriteIdx] = tanh(preL * 1.05 + bloomFbR * fbGain)
-                bloomBufR[bloomWriteIdx] = tanh(preR * 1.05 + bloomFbL * fbGain)
+                // Smoothly curved, strictly bounded stereo cross-feedback (decays cleanly even at SIZE = 1.0)
+                let fbGain = 0.10 + pow(p2, 1.40) * 0.54
+                bloomBufL[bloomWriteIdx] = tanh(preL * 0.92 + bloomFbR * fbGain)
+                bloomBufR[bloomWriteIdx] = tanh(preR * 0.92 + bloomFbL * fbGain)
 
-                // 3A) 10-tap rising-amplitude MidiVerb II Bloom envelope (quiet early -> loud billowing climax)
+                // 10-tap rising-amplitude MidiVerb II Bloom envelope (RMS-normalized so comb peaks stay < 1.0)
                 let bloomSpan = sampleRate * (0.14 + p1 * 0.64)
                 var tapSumL = 0.0
                 var tapSumR = 0.0
@@ -2486,11 +2644,10 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
                 tapSumR += bloomBufR[(bloomWriteIdx - Int(bloomSpan * 0.82)) & bloomMask] * 0.65
                 tapSumR -= bloomBufR[(bloomWriteIdx - Int(bloomSpan * 0.92)) & bloomMask] * 0.82
                 tapSumR += bloomBufR[(bloomWriteIdx - Int(bloomSpan * 1.00)) & bloomMask] * 1.00
-                tapSumL *= 0.62
-                tapSumR *= 0.62
+                tapSumL *= 0.34
+                tapSumR *= 0.34
 
-                // 3B) True -1.0x reverse grain engine (2x delay advance vs 1x write = true backward playback)
-                //     with constant-power sin(pi*phase) dual overlap (zero volume dipping)
+                // True -1.0x reverse dual-overlap grain engine
                 let grainSamples = sampleRate * (0.16 + p1 * 0.60)
                 bloomGrainPhase += 1.0 / grainSamples
                 if bloomGrainPhase >= 1.0 { bloomGrainPhase -= 1.0 }
@@ -2503,43 +2660,52 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
                 let revGrainL = bloomBufL[idxA] * winA + bloomBufL[idxB] * winB
                 let revGrainR = bloomBufR[idxA] * winA + bloomBufR[idxB] * winB
 
-                // 4) Dense post-diffusion & warm MidiVerb tank smoothing
-                var bloomL = tapSumL * 0.76 + revGrainL * 0.60
-                var bloomR = tapSumR * 0.76 + revGrainR * 0.60
-                let postDiffG = 0.50 + p2 * 0.20
+                // Post-diffusion, tunable HF damping (p3 = DAMP), and feedback HPF to prevent low-end buildup
+                var bloomL = tapSumL * 0.72 + revGrainL * 0.44
+                var bloomR = tapSumR * 0.72 + revGrainR * 0.44
+                let postDiffG = 0.48 + p2 * 0.16
                 for a in 0..<3 {
                     bloomL = bloomApL[a].process(bloomL, coeff: postDiffG)
                     bloomR = bloomApR[a].process(bloomR, coeff: postDiffG)
                 }
-                let bloomCut = 0.44 + (1.0 - p2) * 0.22
+                let bloomCut = 0.78 - p3 * 0.64
                 bloomLpL += (bloomL - bloomLpL) * bloomCut
                 bloomLpR += (bloomR - bloomLpR) * bloomCut
-                bloomFbL = tanh(bloomLpL * 0.82)
-                bloomFbR = tanh(bloomLpR * 0.82)
+
+                let hpL = bloomLpL - bloomHpStateL
+                bloomHpStateL += hpL * 0.014
+                let hpR = bloomLpR - bloomHpStateR
+                bloomHpStateR += hpR * 0.014
+
+                bloomFbL = tanh(hpL * 0.74)
+                bloomFbR = tanh(hpR * 0.74)
                 bloomWriteIdx = (bloomWriteIdx + 1) & bloomMask
 
-                // 5) Equal-power dry/wet up to 100% pure shoegaze bloom with strong MidiVerb presence
-                let dryG = cos(p3 * 0.5 * Double.pi)
-                let wetG = sin(p3 * 0.5 * Double.pi) * 1.62
+                // Post-feedback output makeup preserves big MidiVerb II bloom loudness without tank runaway
+                let dryG = cos(p4 * 0.5 * Double.pi)
+                let wetG = sin(p4 * 0.5 * Double.pi) * 1.88
                 l = l * dryG + bloomLpL * wetG
                 r = r * dryG + bloomLpR * wetG
 
             case KerfFXType.delay.rawValue:
+                // Stereo ping-pong delay: TIME (p1), FDBK (p2), TONE (p3), MIX (p4)
                 let delaySecL = 0.045 + p1 * 0.775
                 let delaySecR = delaySecL * 0.75
                 let tapL = delayLineL.read(delaySamples: delaySecL * sampleRate)
                 let tapR = delayLineR.read(delaySamples: delaySecR * sampleRate)
-                delayLpL += (tapL - delayLpL) * 0.46
-                delayLpR += (tapR - delayLpR) * 0.46
+                let toneCut = 0.08 + p3 * p3 * 0.84
+                delayLpL += (tapL - delayLpL) * toneCut
+                delayLpR += (tapR - delayLpR) * toneCut
                 let fb = p2 * 0.80
                 delayLineL.write(tanh(l + delayLpR * fb))
                 delayLineR.write(tanh(r + delayLpL * fb))
-                let dryG = cos(p3 * 0.36 * Double.pi)
-                let wetG = sin(p3 * 0.50 * Double.pi) * 1.24
-                l = l * dryG + tapL * wetG
-                r = r * dryG + tapR * wetG
+                let dryG = cos(p4 * 0.36 * Double.pi)
+                let wetG = sin(p4 * 0.50 * Double.pi) * 1.24
+                l = l * dryG + delayLpL * wetG
+                r = r * dryG + delayLpR * wetG
 
             case KerfFXType.phaser.rawValue:
+                // 6-stage stereo allpass phaser: RATE (p1), DEPTH (p2), FDBK (p3), MIX (p4)
                 let rateHz = 0.08 + p1 * p1 * 5.4
                 phaserPhase += rateHz / sampleRate
                 if phaserPhase >= 1.0 { phaserPhase -= 1.0 }
@@ -2551,7 +2717,7 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
                 let tR = tan(Double.pi * min(fR / sampleRate, 0.42))
                 let kL = (tL - 1.0) / (tL + 1.0)
                 let kR = (tR - 1.0) / (tR + 1.0)
-                let fb = p3 * 0.72
+                let fb = p3 * 0.74
                 var yL = tanh(l + phaserFbL * fb)
                 var yR = tanh(r + phaserFbR * fb)
                 for s in 0..<6 {
@@ -2565,13 +2731,12 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
                 }
                 phaserFbL = yL
                 phaserFbR = yR
-                // Unity-compensated allpass notch mix (recovers notch energy loss cleanly)
-                let depthMix = 0.35 + p2 * 0.55
-                let makeup = 1.0 + depthMix * 0.12
-                l = (l * (1.0 - depthMix * 0.25) + yL * depthMix * 0.68) * makeup
-                r = (r * (1.0 - depthMix * 0.25) + yR * depthMix * 0.68) * makeup
+                let makeup = 1.0 + p4 * 0.14
+                l = (l * (1.0 - p4 * 0.30) + yL * p4 * 0.74) * makeup
+                r = (r * (1.0 - p4 * 0.30) + yR * p4 * 0.74) * makeup
 
             case KerfFXType.flanger.rawValue:
+                // Stereo quadrature jet flanger: RATE (p1), DEPTH (p2), FDBK (p3), MIX (p4)
                 let rateHz = 0.06 + p1 * p1 * 4.2
                 flangerPhase += rateHz / sampleRate
                 if flangerPhase >= 1.0 { flangerPhase -= 1.0 }
@@ -2582,39 +2747,183 @@ nonisolated final class KerfFXChain: @unchecked Sendable {
                 let fb = (p3 * 1.44) - 0.72
                 flangerLineL.write(tanh(l + tapL * fb))
                 flangerLineR.write(tanh(r + tapR * fb))
-                // Unity-compensated jet-flange comb mix
-                l = (l * 0.76 + tapL * 0.64) * 1.02
-                r = (r * 0.76 + tapR * 0.64) * 1.02
+                let dryW = 1.0 - p4 * 0.32
+                let wetW = p4 * 0.88
+                l = (l * dryW + tapL * wetW) * 1.02
+                r = (r * dryW + tapR * wetW) * 1.02
 
             case KerfFXType.bitcrush.rawValue:
-                let holdPeriod = 1.0 + p2 * p2 * 35.0
+                // DAC Bitcrush & clock jitter: BITS (p1), RATE (p2), JITTER (p3), MIX (p4)
+                let basePeriod = 1.0 + p2 * p2 * 35.0
+                let jitterAmt = p3 * basePeriod * 0.55
+                let holdPeriod = max(1.0, basePeriod + nextFXNoise() * jitterAmt)
                 crushCounter += 1.0
                 if crushCounter >= holdPeriod {
-                    crushCounter -= holdPeriod
+                    crushCounter = 0
                     let bits = 16.0 - p1 * 13.5
                     let levels = pow(2.0, bits) * 0.5
-                    // Pre-boost before quantization so moderate synth signals don't quantize to 0
                     let pre = 2.0
                     crushHoldL = floor(l * pre * levels + 0.5) / (levels * pre)
                     crushHoldR = floor(r * pre * levels + 0.5) / (levels * pre)
                 }
-                l = l * (1.0 - p3) + crushHoldL * p3 * 1.08
-                r = r * (1.0 - p3) + crushHoldR * p3 * 1.08
+                l = l * (1.0 - p4) + crushHoldL * p4 * 1.08
+                r = r * (1.0 - p4) + crushHoldR * p4 * 1.08
 
             case KerfFXType.chorus.rawValue:
+                // Stereo dimension chorus: RATE (p1), DEPTH (p2), WIDTH (p3), MIX (p4)
                 let rateHz = 0.15 + p1 * 3.8
                 chorusPhase += rateHz / sampleRate
                 if chorusPhase >= 1.0 { chorusPhase -= 1.0 }
+                let stereoOffset = p3 * 0.35 // 0 (mono) .. 126 deg (wide stereo)
                 let lfoL = 0.5 + 0.5 * sin(chorusPhase * 2.0 * Double.pi)
-                let lfoR = 0.5 + 0.5 * cos(chorusPhase * 2.0 * Double.pi)
+                let lfoR = 0.5 + 0.5 * sin((chorusPhase + stereoOffset) * 2.0 * Double.pi)
                 let tapL = chorusLineL.read(delaySamples: (0.008 + lfoL * p2 * 0.014) * sampleRate)
-                let tapR = chorusLineR.read(delaySamples: (0.009 + lfoR * p2 * 0.014) * sampleRate)
+                let tapR = chorusLineR.read(delaySamples: (0.008 + p3 * 0.003 + lfoR * p2 * 0.014) * sampleRate)
                 chorusLineL.write(l)
                 chorusLineR.write(r)
-                let dryG = cos(p3 * 0.40 * Double.pi)
-                let wetG = sin(p3 * 0.50 * Double.pi) * 1.08
-                l = l * dryG + tapL * wetG
-                r = r * dryG + tapR * wetG
+                let mid = (tapL + tapR) * 0.5
+                let side = (tapL - tapR) * 0.5 * (0.4 + p3 * 1.2)
+                let wideL = mid + side
+                let wideR = mid - side
+                let dryG = cos(p4 * 0.40 * Double.pi)
+                let wetG = sin(p4 * 0.50 * Double.pi) * 1.08
+                l = l * dryG + wideL * wetG
+                r = r * dryG + wideR * wetG
+
+            case KerfFXType.tape.rawValue:
+                // Analog Tape machine: WOW (p1), DRIVE (p2), AGE (p3), MIX (p4)
+                let wowHz = 0.55 + p1 * 1.35
+                let flutterHz = 5.4 + p1 * 3.6
+                tapeWowPhase += wowHz / sampleRate
+                if tapeWowPhase >= 1.0 { tapeWowPhase -= 1.0 }
+                tapeFlutterPhase += flutterHz / sampleRate
+                if tapeFlutterPhase >= 1.0 { tapeFlutterPhase -= 1.0 }
+                let twoPi = 2.0 * Double.pi
+                let wowL = sin(tapeWowPhase * twoPi) * 0.72 + sin(tapeFlutterPhase * twoPi) * 0.28
+                let wowR = sin((tapeWowPhase + 0.14) * twoPi) * 0.72 + sin((tapeFlutterPhase + 0.22) * twoPi) * 0.28
+                let modDepth = p1 * p1 * 0.0075
+                let delayL = (0.009 + (wowL * 0.5 + 0.5) * modDepth) * sampleRate
+                let delayR = (0.0095 + (wowR * 0.5 + 0.5) * modDepth) * sampleRate
+                tapeLineL.write(l)
+                tapeLineR.write(r)
+                var tL = tapeLineL.read(delaySamples: delayL)
+                var tR = tapeLineR.read(delaySamples: delayR)
+
+                // Soft analog hysteresis saturation + warm low-mid head bump (unity calibrated)
+                let tapeGain = 1.0 + p2 * 3.8
+                let tapeTrim = 1.06 / (1.0 + p2 * 2.35)
+                tL = tanh(tL * tapeGain + 0.06 * p2 * tL * tL * tapeGain) * tapeTrim
+                tR = tanh(tR * tapeGain + 0.06 * p2 * tR * tR * tapeGain) * tapeTrim
+                tapeBumpL += (tL - tapeBumpL) * 0.025
+                tapeBumpR += (tR - tapeBumpR) * 0.025
+                tL += tapeBumpL * (0.10 + p2 * 0.16)
+                tR += tapeBumpR * (0.10 + p2 * 0.16)
+
+                // Oxide HF rolloff & subtle cassette hiss controlled by AGE (p3)
+                let ageCut = 0.88 - p3 * 0.74
+                tapeLpL += (tL - tapeLpL) * ageCut
+                tapeLpR += (tR - tapeLpR) * ageCut
+                let hiss = p3 * p3 * 0.010
+                let wetL = tapeLpL + nextFXNoise() * hiss
+                let wetR = tapeLpR + nextFXNoise() * hiss
+
+                let dryG = cos(p4 * 0.5 * Double.pi)
+                let wetG = sin(p4 * 0.5 * Double.pi) * 1.06
+                l = l * dryG + wetL * wetG
+                r = r * dryG + wetR * wetG
+
+            case KerfFXType.freeze.rawValue:
+                // Granular Freeze pad: FREEZE (p1 >= 0.48 locks), SIZE (p2), SHIMR (p3), MIX (p4)
+                let isFrozen = p1 >= 0.48
+                if !isFrozen {
+                    // Live granular smear capture (slower overwrite as p1 approaches 0.48)
+                    let writeBlend = 1.0 - (p1 / 0.48) * 0.72
+                    freezeBufL[freezeWriteIdx] = freezeBufL[freezeWriteIdx] * (1.0 - writeBlend) + l * writeBlend
+                    freezeBufR[freezeWriteIdx] = freezeBufR[freezeWriteIdx] * (1.0 - writeBlend) + r * writeBlend
+                    freezeWriteIdx = (freezeWriteIdx + 1) & freezeMask
+                }
+
+                // Dual constant-power Hann/sine overlapping grains for seamless zero-click infinite pad
+                let grainLen = sampleRate * (0.032 + p2 * 0.288)
+                freezeGrainPhase += 1.0 / grainLen
+                if freezeGrainPhase >= 1.0 { freezeGrainPhase -= 1.0 }
+                let gA = freezeGrainPhase
+                let gB = gA >= 0.5 ? (gA - 0.5) : (gA + 0.5)
+                let driftSpread = isFrozen ? (p1 - 0.48) * 0.55 * grainLen : 0.0
+
+                let basePos = Double(freezeWriteIdx) - grainLen - 16.0 - driftSpread
+                let readAL = basePos + gA * grainLen
+                let readBL = basePos + gB * grainLen
+                let readAR = basePos + gA * grainLen - grainLen * 0.17
+                let readBR = basePos + gB * grainLen - grainLen * 0.17
+
+                @inline(__always) func sampleFreeze(_ buf: UnsafeMutablePointer<Double>, _ pos: Double) -> Double {
+                    let i0 = Int(floor(pos)) & freezeMask
+                    let i1 = (i0 + 1) & freezeMask
+                    let frac = pos - floor(pos)
+                    return buf[i0] * (1.0 - frac) + buf[i1] * frac
+                }
+
+                let wA = sin(gA * Double.pi)
+                let wB = sin(gB * Double.pi)
+                var padL = sampleFreeze(freezeBufL, readAL) * wA + sampleFreeze(freezeBufL, readBL) * wB
+                var padR = sampleFreeze(freezeBufR, readAR) * wA + sampleFreeze(freezeBufR, readBR) * wB
+
+                // +1 octave (2.0x speed) crystal shimmer grain layer controlled by SHIMR (p3)
+                if p3 > 0.01 {
+                    freezeShimPhase += 2.0 / grainLen
+                    if freezeShimPhase >= 1.0 { freezeShimPhase -= 1.0 }
+                    let sA = freezeShimPhase
+                    let sB = sA >= 0.5 ? (sA - 0.5) : (sA + 0.5)
+                    let swA = sin(sA * Double.pi)
+                    let swB = sin(sB * Double.pi)
+                    let shimBase = Double(freezeWriteIdx) - grainLen - 16.0
+                    let sL = sampleFreeze(freezeBufL, shimBase + sA * grainLen) * swA
+                        + sampleFreeze(freezeBufL, shimBase + sB * grainLen) * swB
+                    let sR = sampleFreeze(freezeBufR, shimBase + sA * grainLen - grainLen * 0.23) * swA
+                        + sampleFreeze(freezeBufR, shimBase + sB * grainLen - grainLen * 0.23) * swB
+                    padL = padL * (1.0 - p3 * 0.35) + sL * (p3 * 0.72)
+                    padR = padR * (1.0 - p3 * 0.35) + sR * (p3 * 0.72)
+                }
+
+                // Gentle smoothing filter keeps frozen pads warm and silky
+                let fCut = 0.22 + (1.0 - p2 * 0.45) * 0.55
+                freezeLpL += (padL - freezeLpL) * fCut
+                freezeLpR += (padR - freezeLpR) * fCut
+
+                let dryG = cos(p4 * 0.5 * Double.pi)
+                let wetG = sin(p4 * 0.5 * Double.pi) * 1.32
+                l = l * dryG + freezeLpL * wetG
+                r = r * dryG + freezeLpR * wetG
+
+            case KerfFXType.harmonicTremolo.rawValue:
+                // Classic dual-band opposing-phase Harmonic Tremolo: RATE (p1), DEPTH (p2), XOVER (p3), MIX (p4)
+                let rateHz = 0.35 + p1 * p1 * 11.65
+                tremPhase += rateHz / sampleRate
+                if tremPhase >= 1.0 { tremPhase -= 1.0 }
+                let twoPi = 2.0 * Double.pi
+                let sL = sin(tremPhase * twoPi)
+                let sR = sin((tremPhase + 0.25) * twoPi)
+
+                let xoverHz = 180.0 * pow(16.0, p3) // 180 Hz .. 2880 Hz complementary crossover
+                let alpha = 1.0 - exp(-twoPi * min(xoverHz, sampleRate * 0.35) / sampleRate)
+                tremLpL += (l - tremLpL) * alpha
+                tremLpR += (r - tremLpR) * alpha
+                let lowL = tremLpL
+                let highL = l - tremLpL
+                let lowR = tremLpR
+                let highR = r - tremLpR
+
+                let gLowL = 1.0 - p2 * (0.5 - 0.5 * sL)
+                let gHighL = 1.0 - p2 * (0.5 + 0.5 * sL)
+                let gLowR = 1.0 - p2 * (0.5 - 0.5 * sR)
+                let gHighR = 1.0 - p2 * (0.5 + 0.5 * sR)
+                let makeup = 1.0 / (1.0 - 0.36 * p2)
+
+                let wetL = (lowL * gLowL + highL * gHighL) * makeup
+                let wetR = (lowR * gLowR + highR * gHighR) * makeup
+                l = l * (1.0 - p4) + wetL * p4
+                r = r * (1.0 - p4) + wetR * p4
 
             default:
                 break

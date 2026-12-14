@@ -82,6 +82,10 @@ data class BrownBlasterUiState(
     val kerfTuringAmount: Int = 0, // 0 (locked) .. 128 (pure randomness)
     val kerfTuringLockedLoop: Boolean = false,
     val kerfTuringDisplaySteps: List<Pair<Int?, Int?>>? = null,
+    val kerfArpMode: KerfArpMode = KerfArpMode.OFF,
+    val kerfArpLatch: Boolean = true,
+    val kerfArpLatchedNotes: Set<Int> = emptySet(),
+    val kerfArpPlayingNote: Int = -1,
     val kerfGestureLoopEnabled: Boolean = false,
     val kerfGestureTrail: List<KerfGesturePoint> = emptyList(),
     val kerfGestureCursor: Pair<Float, Float>? = null,
@@ -231,6 +235,9 @@ class BrownNoiseEngine(context: Context) {
     fun stop(fadeDurationSec: Double = 0.15) {
         clearSleepTimer()
         isSleepFadingOut = false
+        if (_uiState.value.isKerfMode) {
+            midiManager.sendAllNotesOffAndStop(sendStop = true)
+        }
         _uiState.update { it.copy(isPlaying = false) }
         pushCastState()
         rampFade(target = 0.0f, durationSec = fadeDurationSec, stopOnZero = true)
@@ -375,6 +382,8 @@ class BrownNoiseEngine(context: Context) {
         dsp.kerfDsp.setBpm(st.kerfBpm)
         dsp.kerfDsp.setSwing(st.kerfSwing)
         dsp.kerfDsp.setTuringAmount(st.kerfTuringAmount)
+        dsp.kerfDsp.setArpMode(st.kerfArpMode)
+        dsp.kerfDsp.setArpLatch(st.kerfArpLatch)
         dsp.kerfDsp.setPattern(st.kerfPattern)
         dsp.kerfDsp.setSequencerRunning(st.kerfSequencerRunning)
         dsp.kerfDsp.fxChain.syncSlots(st.kerfFXSlots)
@@ -392,6 +401,7 @@ class BrownNoiseEngine(context: Context) {
 
     fun exitKerfMode() {
         if (!_uiState.value.isKerfMode) return
+        midiManager.sendAllNotesOffAndStop(sendStop = true)
         stop(fadeDurationSec = 0.15)
         kerfTickJob?.cancel()
         kerfTickJob = null
@@ -405,6 +415,8 @@ class BrownNoiseEngine(context: Context) {
                 kerfStatusFlash = null,
                 kerfStatusUnit = null,
                 kerfGestureCursor = null,
+                kerfArpLatchedNotes = emptySet(),
+                kerfArpPlayingNote = -1,
             )
         }
     }
@@ -661,7 +673,78 @@ class BrownNoiseEngine(context: Context) {
     }
 
     fun releaseKerfMidiNote(midi: Int) {
-        dsp.kerfDsp.enqueueMidiNoteOff(midi = midi)
+        dsp.kerfDsp.enqueueMidiNoteOff(midi = midi, fromExternalMidi = false)
+    }
+
+    fun cycleKerfArpMode() {
+        val st = _uiState.value
+        val wasOff = st.kerfArpMode == KerfArpMode.OFF
+        val next = st.kerfArpMode.next()
+        var nextLatch = st.kerfArpLatch
+        var nextSeqRun = st.kerfSequencerRunning
+        if (wasOff && next != KerfArpMode.OFF) {
+            if (!nextLatch) {
+                nextLatch = true
+                dsp.kerfDsp.setArpLatch(true)
+            }
+            if (nextSeqRun) {
+                nextSeqRun = false
+                dsp.kerfDsp.setSequencerRunning(false)
+            }
+        }
+        dsp.kerfDsp.setArpMode(next)
+        _uiState.update {
+            it.copy(
+                kerfArpMode = next,
+                kerfArpLatch = nextLatch,
+                kerfSequencerRunning = nextSeqRun,
+                kerfArpPlayingNote = if (next == KerfArpMode.OFF) -1 else it.kerfArpPlayingNote,
+            )
+        }
+        flashKerfLcd(next.lcdCode, unit = "ARP")
+    }
+
+    fun disableKerfArp() {
+        dsp.kerfDsp.setArpMode(KerfArpMode.OFF)
+        dsp.kerfDsp.enqueueArpClear()
+        _uiState.update {
+            it.copy(
+                kerfArpMode = KerfArpMode.OFF,
+                kerfArpLatchedNotes = emptySet(),
+                kerfArpPlayingNote = -1,
+            )
+        }
+        flashKerfLcd("OFF", unit = "ARP")
+    }
+
+    fun toggleKerfArpHoldOrClear() {
+        val st = _uiState.value
+        if (st.kerfArpLatchedNotes.isNotEmpty()) {
+            clearKerfArpNotes()
+        } else {
+            val next = !st.kerfArpLatch
+            dsp.kerfDsp.setArpLatch(next)
+            _uiState.update { it.copy(kerfArpLatch = next) }
+            flashKerfLcd(if (next) "HoLd" else "FrEE", unit = "ARP")
+        }
+    }
+
+    fun toggleKerfArpNote(midi: Int) {
+        if (!_uiState.value.isPlaying) {
+            start()
+        }
+        dsp.kerfDsp.enqueueArpToggleNote(midi)
+        _uiState.update { cur ->
+            val updated = cur.kerfArpLatchedNotes.toMutableSet()
+            if (!updated.add(midi)) updated.remove(midi)
+            cur.copy(kerfArpLatchedNotes = updated)
+        }
+    }
+
+    fun clearKerfArpNotes() {
+        dsp.kerfDsp.enqueueArpClear()
+        _uiState.update { it.copy(kerfArpLatchedNotes = emptySet(), kerfArpPlayingNote = -1) }
+        flashKerfLcd("CLr", unit = "ARP")
     }
 
     fun toggleKerfFX(type: KerfFXType) {
@@ -723,6 +806,25 @@ class BrownNoiseEngine(context: Context) {
         midiManager.onControlChange = { target, value ->
             applyMidiControl(target, value)
         }
+        midiManager.onExternalClockBpm = { extBpm ->
+            val rounded = extBpm.roundToInt().toFloat()
+            if (kotlin.math.abs(_uiState.value.kerfBpm - rounded) >= 0.5f) {
+                setKerfBpm(rounded)
+            }
+        }
+        midiManager.onExternalTransport = { running ->
+            if (running) {
+                if (!_uiState.value.isKerfMode) {
+                    enterKerfMode()
+                } else if (!_uiState.value.isPlaying) {
+                    start()
+                }
+            }
+            if (_uiState.value.kerfSequencerRunning != running) {
+                dsp.kerfDsp.setSequencerRunning(running)
+                _uiState.update { it.copy(kerfSequencerRunning = running) }
+            }
+        }
     }
 
     private fun applyMidiControl(target: KerfMidiTarget, value: Float) {
@@ -779,39 +881,80 @@ class BrownNoiseEngine(context: Context) {
                 _uiState.update { it.copy(kerfWaveFamily = KerfWaveFamily.EIGHT_BIT, kerfEightBitEngine = targetEng) }
                 flashKerfLcd(targetEng.lcdCode)
             }
+            KerfMidiTarget.ARP_MODE -> {
+                val all = KerfArpMode.entries
+                val idx = (value * all.size).toInt().coerceIn(0, all.lastIndex)
+                val mode = all[idx]
+                if (_uiState.value.kerfArpMode != mode) {
+                    dsp.kerfDsp.setArpMode(mode)
+                    _uiState.update { it.copy(kerfArpMode = mode) }
+                    flashKerfLcd(mode.lcdCode, unit = "ARP")
+                }
+            }
+            KerfMidiTarget.ARP_LATCH -> {
+                val latch = value >= 0.5f
+                if (_uiState.value.kerfArpLatch != latch) {
+                    dsp.kerfDsp.setArpLatch(latch)
+                    _uiState.update { it.copy(kerfArpLatch = latch) }
+                    flashKerfLcd(if (latch) "HoLd" else "FrEE", unit = "ARP")
+                }
+            }
 
             KerfMidiTarget.FX_DISTORTION_ON -> setKerfFXEnabled(KerfFXType.DISTORTION, value >= 0.5f)
             KerfMidiTarget.FX_DISTORTION_P1 -> setKerfFXParam(KerfFXType.DISTORTION, 0, value)
             KerfMidiTarget.FX_DISTORTION_P2 -> setKerfFXParam(KerfFXType.DISTORTION, 1, value)
             KerfMidiTarget.FX_DISTORTION_P3 -> setKerfFXParam(KerfFXType.DISTORTION, 2, value)
+            KerfMidiTarget.FX_DISTORTION_P4 -> setKerfFXParam(KerfFXType.DISTORTION, 3, value)
             KerfMidiTarget.FX_REVERB_ON -> setKerfFXEnabled(KerfFXType.REVERB, value >= 0.5f)
             KerfMidiTarget.FX_REVERB_P1 -> setKerfFXParam(KerfFXType.REVERB, 0, value)
             KerfMidiTarget.FX_REVERB_P2 -> setKerfFXParam(KerfFXType.REVERB, 1, value)
             KerfMidiTarget.FX_REVERB_P3 -> setKerfFXParam(KerfFXType.REVERB, 2, value)
+            KerfMidiTarget.FX_REVERB_P4 -> setKerfFXParam(KerfFXType.REVERB, 3, value)
             KerfMidiTarget.FX_REVERSE_BLOOM_ON -> setKerfFXEnabled(KerfFXType.REVERSE_BLOOM, value >= 0.5f)
             KerfMidiTarget.FX_REVERSE_BLOOM_P1 -> setKerfFXParam(KerfFXType.REVERSE_BLOOM, 0, value)
             KerfMidiTarget.FX_REVERSE_BLOOM_P2 -> setKerfFXParam(KerfFXType.REVERSE_BLOOM, 1, value)
             KerfMidiTarget.FX_REVERSE_BLOOM_P3 -> setKerfFXParam(KerfFXType.REVERSE_BLOOM, 2, value)
+            KerfMidiTarget.FX_REVERSE_BLOOM_P4 -> setKerfFXParam(KerfFXType.REVERSE_BLOOM, 3, value)
             KerfMidiTarget.FX_DELAY_ON -> setKerfFXEnabled(KerfFXType.DELAY, value >= 0.5f)
             KerfMidiTarget.FX_DELAY_P1 -> setKerfFXParam(KerfFXType.DELAY, 0, value)
             KerfMidiTarget.FX_DELAY_P2 -> setKerfFXParam(KerfFXType.DELAY, 1, value)
             KerfMidiTarget.FX_DELAY_P3 -> setKerfFXParam(KerfFXType.DELAY, 2, value)
+            KerfMidiTarget.FX_DELAY_P4 -> setKerfFXParam(KerfFXType.DELAY, 3, value)
             KerfMidiTarget.FX_PHASER_ON -> setKerfFXEnabled(KerfFXType.PHASER, value >= 0.5f)
             KerfMidiTarget.FX_PHASER_P1 -> setKerfFXParam(KerfFXType.PHASER, 0, value)
             KerfMidiTarget.FX_PHASER_P2 -> setKerfFXParam(KerfFXType.PHASER, 1, value)
             KerfMidiTarget.FX_PHASER_P3 -> setKerfFXParam(KerfFXType.PHASER, 2, value)
+            KerfMidiTarget.FX_PHASER_P4 -> setKerfFXParam(KerfFXType.PHASER, 3, value)
             KerfMidiTarget.FX_FLANGER_ON -> setKerfFXEnabled(KerfFXType.FLANGER, value >= 0.5f)
             KerfMidiTarget.FX_FLANGER_P1 -> setKerfFXParam(KerfFXType.FLANGER, 0, value)
             KerfMidiTarget.FX_FLANGER_P2 -> setKerfFXParam(KerfFXType.FLANGER, 1, value)
             KerfMidiTarget.FX_FLANGER_P3 -> setKerfFXParam(KerfFXType.FLANGER, 2, value)
+            KerfMidiTarget.FX_FLANGER_P4 -> setKerfFXParam(KerfFXType.FLANGER, 3, value)
             KerfMidiTarget.FX_BITCRUSH_ON -> setKerfFXEnabled(KerfFXType.BITCRUSH, value >= 0.5f)
             KerfMidiTarget.FX_BITCRUSH_P1 -> setKerfFXParam(KerfFXType.BITCRUSH, 0, value)
             KerfMidiTarget.FX_BITCRUSH_P2 -> setKerfFXParam(KerfFXType.BITCRUSH, 1, value)
             KerfMidiTarget.FX_BITCRUSH_P3 -> setKerfFXParam(KerfFXType.BITCRUSH, 2, value)
+            KerfMidiTarget.FX_BITCRUSH_P4 -> setKerfFXParam(KerfFXType.BITCRUSH, 3, value)
             KerfMidiTarget.FX_CHORUS_ON -> setKerfFXEnabled(KerfFXType.CHORUS, value >= 0.5f)
             KerfMidiTarget.FX_CHORUS_P1 -> setKerfFXParam(KerfFXType.CHORUS, 0, value)
             KerfMidiTarget.FX_CHORUS_P2 -> setKerfFXParam(KerfFXType.CHORUS, 1, value)
             KerfMidiTarget.FX_CHORUS_P3 -> setKerfFXParam(KerfFXType.CHORUS, 2, value)
+            KerfMidiTarget.FX_CHORUS_P4 -> setKerfFXParam(KerfFXType.CHORUS, 3, value)
+            KerfMidiTarget.FX_TAPE_ON -> setKerfFXEnabled(KerfFXType.TAPE, value >= 0.5f)
+            KerfMidiTarget.FX_TAPE_P1 -> setKerfFXParam(KerfFXType.TAPE, 0, value)
+            KerfMidiTarget.FX_TAPE_P2 -> setKerfFXParam(KerfFXType.TAPE, 1, value)
+            KerfMidiTarget.FX_TAPE_P3 -> setKerfFXParam(KerfFXType.TAPE, 2, value)
+            KerfMidiTarget.FX_TAPE_P4 -> setKerfFXParam(KerfFXType.TAPE, 3, value)
+            KerfMidiTarget.FX_FREEZE_ON -> setKerfFXEnabled(KerfFXType.FREEZE, value >= 0.5f)
+            KerfMidiTarget.FX_FREEZE_P1 -> setKerfFXParam(KerfFXType.FREEZE, 0, value)
+            KerfMidiTarget.FX_FREEZE_P2 -> setKerfFXParam(KerfFXType.FREEZE, 1, value)
+            KerfMidiTarget.FX_FREEZE_P3 -> setKerfFXParam(KerfFXType.FREEZE, 2, value)
+            KerfMidiTarget.FX_FREEZE_P4 -> setKerfFXParam(KerfFXType.FREEZE, 3, value)
+            KerfMidiTarget.FX_HARMONIC_TREM_ON -> setKerfFXEnabled(KerfFXType.HARMONIC_TREMOLO, value >= 0.5f)
+            KerfMidiTarget.FX_HARMONIC_TREM_P1 -> setKerfFXParam(KerfFXType.HARMONIC_TREMOLO, 0, value)
+            KerfMidiTarget.FX_HARMONIC_TREM_P2 -> setKerfFXParam(KerfFXType.HARMONIC_TREMOLO, 1, value)
+            KerfMidiTarget.FX_HARMONIC_TREM_P3 -> setKerfFXParam(KerfFXType.HARMONIC_TREMOLO, 2, value)
+            KerfMidiTarget.FX_HARMONIC_TREM_P4 -> setKerfFXParam(KerfFXType.HARMONIC_TREMOLO, 3, value)
         }
     }
 
@@ -869,10 +1012,16 @@ class BrownNoiseEngine(context: Context) {
                     updatedCursor = pt.u to pt.v
                 }
 
+                val arpLatched = dsp.kerfDsp.snapshotArpLatchedNotes()
+                val arpNote = dsp.kerfDsp.currentArpPlayingNote
+                midiManager.updateExternalClockLockState()
+
                 if (
                     st.kerfCurrentStep != step ||
                     st.kerfTuringLockedLoop != mutated ||
                     st.kerfTuringDisplaySteps != turingSteps ||
+                    st.kerfArpLatchedNotes != arpLatched ||
+                    st.kerfArpPlayingNote != arpNote ||
                     updatedBlockList != null
                 ) {
                     _uiState.update { cur ->
@@ -880,6 +1029,8 @@ class BrownNoiseEngine(context: Context) {
                             kerfCurrentStep = step,
                             kerfTuringLockedLoop = mutated,
                             kerfTuringDisplaySteps = turingSteps,
+                            kerfArpLatchedNotes = arpLatched,
+                            kerfArpPlayingNote = arpNote,
                             kerfBlock = updatedBlockList ?: cur.kerfBlock,
                             kerfGestureCursor = updatedCursor ?: cur.kerfGestureCursor,
                         )

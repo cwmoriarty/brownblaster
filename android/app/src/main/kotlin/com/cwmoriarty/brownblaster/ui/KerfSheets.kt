@@ -58,9 +58,11 @@ import com.cwmoriarty.brownblaster.audio.CastState
 import com.cwmoriarty.brownblaster.audio.DiscoveredBleMidiDevice
 import com.cwmoriarty.brownblaster.audio.KerfFXSlotState
 import com.cwmoriarty.brownblaster.audio.KerfFXType
+import com.cwmoriarty.brownblaster.audio.KerfMidiClockMode
 import com.cwmoriarty.brownblaster.audio.KerfMidiTarget
 import com.cwmoriarty.brownblaster.audio.KerfMidiUiState
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 data class KerfMidiActions(
     val onRefreshDevices: () -> Unit = {},
@@ -70,6 +72,9 @@ data class KerfMidiActions(
     val onBeginLearn: (KerfMidiTarget) -> Unit = {},
     val onClearLearn: () -> Unit = {},
     val onResetCCDefaults: () -> Unit = {},
+    val onSetMidiOutNotes: (Boolean) -> Unit = {},
+    val onSetMidiClockMode: (KerfMidiClockMode) -> Unit = {},
+    val onSetMidiOutChannel: (Int) -> Unit = {},
     val hasBlePermissions: () -> Boolean = { false },
 )
 
@@ -417,12 +422,12 @@ private fun KerfFXUnitCard(
                 }
             }
 
-            // 3 tactile Braun rotary knobs for every FX unit
+            // 4 tactile Braun rotary knobs for every FX unit
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .alpha(if (slot.isEnabled) 1f else 0.56f),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 FXKnobCell(
                     label = slot.type.knob1,
@@ -443,6 +448,13 @@ private fun KerfFXUnitCard(
                     value = slot.p3,
                     fullLabel = "${slot.type.displayName} ${slot.type.knob3}",
                     onChange = { onChangeKnob(2, it) },
+                    modifier = Modifier.weight(1f),
+                )
+                FXKnobCell(
+                    label = slot.type.knob4,
+                    value = slot.p4,
+                    fullLabel = "${slot.type.displayName} ${slot.type.knob4}",
+                    onChange = { onChangeKnob(3, it) },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -471,17 +483,19 @@ private fun FXKnobCell(
             label = fullLabel,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(58.dp),
+                .height(50.dp),
         )
         Text(
             text = label,
             style = TextStyle(
-                fontSize = 8.2.sp,
+                fontSize = 7.8.sp,
                 fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.6.sp,
+                letterSpacing = 0.45.sp,
                 color = palette.mutedLabel,
             ),
             maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
         )
     }
 }
@@ -493,6 +507,7 @@ fun KerfBluetoothMidiSheetContent(
     midiState: KerfMidiUiState,
     actions: KerfMidiActions,
     onDismiss: () -> Unit,
+    currentBpm: Float = 94f,
 ) {
     val palette = LocalBraunColors.current
     val haptic = LocalHapticFeedback.current
@@ -596,12 +611,26 @@ fun KerfBluetoothMidiSheetContent(
                                 color = palette.mutedLabel,
                             ),
                         )
+                        if (midiState.isExternalClockLocked) {
+                            Text(
+                                text = "EXT CLK",
+                                style = TextStyle(
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.orange,
+                                ),
+                                modifier = Modifier
+                                    .background(palette.orange.copy(alpha = 0.14f), androidx.compose.foundation.shape.RoundedCornerShape(3.5.dp))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
+                        }
                     }
+                    val allConnected = (midiState.connectedDevices + midiState.connectedOutputs).distinct()
                     Text(
-                        text = if (midiState.connectedDevices.isEmpty()) {
+                        text = if (allConnected.isEmpty()) {
                             "No Device Connected"
                         } else {
-                            midiState.connectedDevices.joinToString(", ")
+                            allConnected.joinToString(", ")
                         },
                         style = TextStyle(
                             fontSize = 15.sp,
@@ -629,6 +658,195 @@ fun KerfBluetoothMidiSheetContent(
                         color = palette.charcoal,
                         modifier = Modifier.size(13.dp),
                     )
+                }
+            }
+        }
+
+        // MIDI Out & 24 PPQN Clock Sync
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "MIDI OUT & CLOCK SYNC",
+                style = TextStyle(
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.7.sp,
+                    color = palette.mutedLabel,
+                ),
+            )
+            BraunPanel(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "MIDI Out Notes",
+                                style = TextStyle(
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.charcoal,
+                                ),
+                            )
+                            Text(
+                                text = if (midiState.connectedOutputs.isEmpty()) {
+                                    "Connect BLE/USB MIDI synth"
+                                } else {
+                                    midiState.connectedOutputs.joinToString(", ")
+                                },
+                                style = TextStyle(fontSize = 11.sp, color = palette.mutedLabel),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            BraunKeycap(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    val prev = if (midiState.midiOutChannel > 1) midiState.midiOutChannel - 1 else 16
+                                    actions.onSetMidiOutChannel(prev)
+                                },
+                                cornerRadius = 5.dp,
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .semantics { contentDescription = "Previous MIDI channel" },
+                            ) {
+                                Text(
+                                    text = "-",
+                                    style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold, color = palette.charcoal),
+                                )
+                            }
+                            Text(
+                                text = "CH ${midiState.midiOutChannel}",
+                                style = TextStyle(
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = "tnum",
+                                    color = palette.charcoal,
+                                ),
+                                modifier = Modifier.width(34.dp),
+                            )
+                            BraunKeycap(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    val next = if (midiState.midiOutChannel < 16) midiState.midiOutChannel + 1 else 1
+                                    actions.onSetMidiOutChannel(next)
+                                },
+                                cornerRadius = 5.dp,
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .semantics { contentDescription = "Next MIDI channel" },
+                            ) {
+                                Text(
+                                    text = "+",
+                                    style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold, color = palette.charcoal),
+                                )
+                            }
+                        }
+
+                        BraunKeycap(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                actions.onSetMidiOutNotes(!midiState.midiOutNotesEnabled)
+                            },
+                            cornerRadius = 5.5.dp,
+                            isActive = midiState.midiOutNotesEnabled,
+                            modifier = Modifier
+                                .size(width = 44.dp, height = 24.dp)
+                                .semantics {
+                                    contentDescription = "MIDI Out notes"
+                                    stateDescription = if (midiState.midiOutNotesEnabled) "On" else "Off"
+                                    role = Role.Switch
+                                },
+                        ) {
+                            Text(
+                                text = if (midiState.midiOutNotesEnabled) "ON" else "OFF",
+                                style = TextStyle(
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (midiState.midiOutNotesEnabled) palette.orange else palette.mutedLabel,
+                                ),
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(0.6.dp)
+                            .background(palette.border.copy(alpha = 0.6f)),
+                    )
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Clock Sync (24 PPQN)",
+                                style = TextStyle(
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.charcoal,
+                                ),
+                            )
+                            Text(
+                                text = if (midiState.isExternalClockLocked) {
+                                    "Locked ${currentBpm.roundToInt()} BPM"
+                                } else {
+                                    midiState.midiClockMode.summary
+                                },
+                                style = TextStyle(
+                                    fontSize = 11.sp,
+                                    color = if (midiState.isExternalClockLocked) palette.orange else palette.mutedLabel,
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            for (mode in KerfMidiClockMode.entries) {
+                                val active = midiState.midiClockMode == mode
+                                BraunKeycap(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        actions.onSetMidiClockMode(mode)
+                                    },
+                                    cornerRadius = 5.5.dp,
+                                    isActive = active,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(28.dp)
+                                        .semantics { contentDescription = "MIDI Clock ${mode.label}" },
+                                ) {
+                                    Text(
+                                        text = mode.label,
+                                        style = TextStyle(
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 0.4.sp,
+                                            color = if (active) palette.orange else palette.charcoal,
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -777,6 +995,9 @@ fun KerfBluetoothMidiSheetContent(
                 )
             }
 
+            val synthCount = remember { KerfMidiTarget.entries.count { !it.isFx } }
+            val fxCount = remember { KerfMidiTarget.entries.count { it.isFx } }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -788,7 +1009,7 @@ fun KerfBluetoothMidiSheetContent(
                     modifier = Modifier.weight(1f).height(30.dp),
                 ) {
                     Text(
-                        text = "SYNTH (16)",
+                        text = "SYNTH ($synthCount)",
                         style = TextStyle(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
@@ -803,7 +1024,7 @@ fun KerfBluetoothMidiSheetContent(
                     modifier = Modifier.weight(1f).height(30.dp),
                 ) {
                     Text(
-                        text = "FX RACK (32)",
+                        text = "FX RACK ($fxCount)",
                         style = TextStyle(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,

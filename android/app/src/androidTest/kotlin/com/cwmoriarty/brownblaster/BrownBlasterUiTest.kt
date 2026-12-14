@@ -277,21 +277,45 @@ class BrownBlasterUiTest {
         grille.performClick()
         composeRule.waitForIdle()
 
-        // Open FX & Output sheet via "FX/OUT" and verify 8-FX rack + Connect to a Device
+        // Verify ARP / HLD latching arpeggiator button next to keyboard
+        val arpBtn = composeRule.onNodeWithContentDescription("Arpeggiator mode")
+        arpBtn.assertIsDisplayed()
+        arpBtn.performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("UP").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Latching arpeggiator keyboard").assertIsDisplayed()
+        // Cycle back to OFF (UP -> DN -> U-D -> RND -> OFF)
+        repeat(4) {
+            arpBtn.performClick()
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithContentDescription("In-key synthesizer keyboard").assertIsDisplayed()
+
+        // Open FX & Output sheet via "FX/OUT" and verify 11-FX rack (with 4 knobs each) + Connect to a Device
         composeRule.onNodeWithText("FX/OUT").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("FX rack and audio output").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("FX & Output").assertIsDisplayed()
         composeRule.onNodeWithText("Distortion").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Distortion ASYM").assertIsDisplayed()
         composeRule.onNodeWithText("Reverb").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Reverb PRE").assertIsDisplayed()
+        composeRule.onNodeWithText("Tape").assertExists()
+        composeRule.onNodeWithText("Granular Freeze").assertExists()
+        composeRule.onNodeWithText("Harmonic Tremolo").assertExists()
+        composeRule.onNodeWithContentDescription("Harmonic Tremolo XOVER").assertExists()
         composeRule.onNodeWithText("Done").performClick()
         composeRule.waitForIdle()
 
-        // Open Bluetooth MIDI sheet and verify 16 synth CC targets (including 8-bit chip engine, Swing & Turing)
+        // Open Bluetooth MIDI sheet and verify MIDI Out & Clock Sync + 18 synth / 55 FX CC targets
         composeRule.onNodeWithContentDescription("Bluetooth MIDI").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Bluetooth MIDI").assertIsDisplayed()
-        composeRule.onNodeWithText("SYNTH (16)").assertIsDisplayed()
+        composeRule.onNodeWithText("MIDI OUT & CLOCK SYNC").assertIsDisplayed()
+        composeRule.onNodeWithText("SEND").assertIsDisplayed()
+        composeRule.onNodeWithText("SYNC").assertIsDisplayed()
+        composeRule.onNodeWithText("SYNTH (18)").assertIsDisplayed()
+        composeRule.onNodeWithText("FX RACK (55)").assertIsDisplayed()
         composeRule.onNodeWithText("Done").performClick()
         composeRule.waitForIdle()
 

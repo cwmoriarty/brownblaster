@@ -747,6 +747,23 @@ final class BrownNoiseEngine {
     private(set) var kerfTuringAmount: Int = 0 // 0 (locked) ... 128 (pure randomness)
     private(set) var kerfTuringLockedLoop: Bool = false
     private(set) var kerfTuringDisplaySteps: [(note: Int?, bass: Int?)]? = nil
+    var kerfArpMode: KerfArpMode = .off {
+        didSet {
+            dspStorage.kerfDSP.setArpMode(kerfArpMode)
+            if kerfArpMode == .off {
+                kerfArpPlayingNote = -1
+            }
+            flashKerfLCD(kerfArpMode.lcdCode, unit: "ARP")
+        }
+    }
+    var kerfArpLatch: Bool = true {
+        didSet {
+            dspStorage.kerfDSP.setArpLatch(kerfArpLatch)
+            flashKerfLCD(kerfArpLatch ? "HoLd" : "FrEE", unit: "ARP")
+        }
+    }
+    private(set) var kerfArpLatchedNotes: Set<Int> = []
+    private(set) var kerfArpPlayingNote: Int = -1
     var kerfGestureLoopEnabled: Bool = false
     private(set) var kerfGestureTrail: [KerfGesturePoint] = []
     private(set) var kerfGestureCursor: (u: Float, v: Float)? = nil
@@ -900,6 +917,9 @@ final class BrownNoiseEngine {
         clearSleepTimer()
         isSleepFadingOut = false
         isPlaying = false
+        if isKerfMode {
+            midiManager.sendAllNotesOffAndStop(sendStop: true)
+        }
         updateNowPlayingInfo()
         rampFade(to: 0.0, duration: fadeDuration, pauseOnZero: true)
     }
@@ -974,6 +994,8 @@ final class BrownNoiseEngine {
         dspStorage.kerfDSP.setBPM(kerfBPM)
         dspStorage.kerfDSP.setSwing(kerfSwing)
         dspStorage.kerfDSP.setTuringAmount(kerfTuringAmount)
+        dspStorage.kerfDSP.setArpMode(kerfArpMode)
+        dspStorage.kerfDSP.setArpLatch(kerfArpLatch)
         dspStorage.kerfDSP.setPattern(kerfPattern)
         dspStorage.kerfDSP.setSequencerRunning(kerfSequencerRunning)
         dspStorage.kerfDSP.fxChain.syncSlots(kerfFXSlots)
@@ -990,6 +1012,7 @@ final class BrownNoiseEngine {
 
     func exitKerfMode() {
         guard isKerfMode else { return }
+        midiManager.sendAllNotesOffAndStop(sendStop: true)
         stop(fadeDuration: 0.15)
         kerfTickTask?.cancel()
         kerfTickTask = nil
@@ -998,6 +1021,8 @@ final class BrownNoiseEngine {
         kerfStatusFlash = nil
         kerfStatusUnit = nil
         kerfGestureCursor = nil
+        kerfArpLatchedNotes = []
+        kerfArpPlayingNote = -1
         isKerfMode = false
         dspStorage.setKerfEnabled(false)
         dspStorage.kerfDSP.resetAudioState()
@@ -1136,7 +1161,49 @@ final class BrownNoiseEngine {
     }
 
     func releaseKerfMidiNote(_ midi: Int) {
-        dspStorage.kerfDSP.enqueueMidiNoteOff(midi: midi)
+        dspStorage.kerfDSP.enqueueMidiNoteOff(midi: midi, fromExternalMidi: false)
+    }
+
+    func cycleKerfArpMode() {
+        let wasOff = (kerfArpMode == .off)
+        let next = kerfArpMode.next()
+        if wasOff && next != .off {
+            if !kerfArpLatch { kerfArpLatch = true }
+            if kerfSequencerRunning { kerfSequencerRunning = false }
+        }
+        kerfArpMode = next
+    }
+
+    func disableKerfArp() {
+        kerfArpMode = .off
+        clearKerfArpNotes()
+    }
+
+    func toggleKerfArpHoldOrClear() {
+        if !kerfArpLatchedNotes.isEmpty {
+            clearKerfArpNotes()
+        } else {
+            kerfArpLatch.toggle()
+        }
+    }
+
+    func toggleKerfArpNote(_ midi: Int) {
+        if !isPlaying {
+            start()
+        }
+        if kerfArpLatchedNotes.contains(midi) {
+            kerfArpLatchedNotes.remove(midi)
+        } else {
+            kerfArpLatchedNotes.insert(midi)
+        }
+        dspStorage.kerfDSP.enqueueArpToggleNote(midi: midi)
+    }
+
+    func clearKerfArpNotes() {
+        kerfArpLatchedNotes = []
+        kerfArpPlayingNote = -1
+        dspStorage.kerfDSP.enqueueArpClear()
+        flashKerfLCD("CLr", unit: "ARP")
     }
 
     func toggleKerfFX(_ type: KerfFXType) {
@@ -1191,6 +1258,26 @@ final class BrownNoiseEngine {
             guard let self else { return }
             self.applyMidiControl(target: target, value: value)
         }
+        midiManager.onExternalClockBPM = { [weak self] extBpm in
+            guard let self else { return }
+            let rounded = extBpm.rounded()
+            if abs(self.kerfBPM - rounded) >= 0.5 {
+                self.kerfBPM = rounded
+            }
+        }
+        midiManager.onExternalTransport = { [weak self] running in
+            guard let self else { return }
+            if running {
+                if !self.isKerfMode {
+                    self.enterKerfMode()
+                } else if !self.isPlaying {
+                    self.start()
+                }
+            }
+            if self.kerfSequencerRunning != running {
+                self.kerfSequencerRunning = running
+            }
+        }
     }
 
     private func applyMidiControl(target: KerfMidiTarget, value: Float) {
@@ -1235,39 +1322,69 @@ final class BrownNoiseEngine {
             let idx = min(all.count - 1, Int(value * Float(all.count)))
             if kerfWaveFamily != .eightBit { kerfWaveFamily = .eightBit }
             if kerfEightBitEngine != all[idx] { kerfEightBitEngine = all[idx] }
+        case .arpMode:
+            let all = KerfArpMode.allCases
+            let idx = min(all.count - 1, Int(value * Float(all.count)))
+            if kerfArpMode != all[idx] { kerfArpMode = all[idx] }
+        case .arpLatch:
+            let shouldLatch = value >= 0.5
+            if kerfArpLatch != shouldLatch { kerfArpLatch = shouldLatch }
 
         case .fxDistortionOn:   setKerfFXEnabled(.distortion, enabled: value >= 0.5)
         case .fxDistortionP1:   setKerfFXParam(.distortion, knob: 0, value: value)
         case .fxDistortionP2:   setKerfFXParam(.distortion, knob: 1, value: value)
         case .fxDistortionP3:   setKerfFXParam(.distortion, knob: 2, value: value)
+        case .fxDistortionP4:   setKerfFXParam(.distortion, knob: 3, value: value)
         case .fxReverbOn:       setKerfFXEnabled(.reverb, enabled: value >= 0.5)
         case .fxReverbP1:       setKerfFXParam(.reverb, knob: 0, value: value)
         case .fxReverbP2:       setKerfFXParam(.reverb, knob: 1, value: value)
         case .fxReverbP3:       setKerfFXParam(.reverb, knob: 2, value: value)
+        case .fxReverbP4:       setKerfFXParam(.reverb, knob: 3, value: value)
         case .fxReverseBloomOn: setKerfFXEnabled(.reverseBloom, enabled: value >= 0.5)
         case .fxReverseBloomP1: setKerfFXParam(.reverseBloom, knob: 0, value: value)
         case .fxReverseBloomP2: setKerfFXParam(.reverseBloom, knob: 1, value: value)
         case .fxReverseBloomP3: setKerfFXParam(.reverseBloom, knob: 2, value: value)
+        case .fxReverseBloomP4: setKerfFXParam(.reverseBloom, knob: 3, value: value)
         case .fxDelayOn:        setKerfFXEnabled(.delay, enabled: value >= 0.5)
         case .fxDelayP1:        setKerfFXParam(.delay, knob: 0, value: value)
         case .fxDelayP2:        setKerfFXParam(.delay, knob: 1, value: value)
         case .fxDelayP3:        setKerfFXParam(.delay, knob: 2, value: value)
+        case .fxDelayP4:        setKerfFXParam(.delay, knob: 3, value: value)
         case .fxPhaserOn:       setKerfFXEnabled(.phaser, enabled: value >= 0.5)
         case .fxPhaserP1:       setKerfFXParam(.phaser, knob: 0, value: value)
         case .fxPhaserP2:       setKerfFXParam(.phaser, knob: 1, value: value)
         case .fxPhaserP3:       setKerfFXParam(.phaser, knob: 2, value: value)
+        case .fxPhaserP4:       setKerfFXParam(.phaser, knob: 3, value: value)
         case .fxFlangerOn:      setKerfFXEnabled(.flanger, enabled: value >= 0.5)
         case .fxFlangerP1:      setKerfFXParam(.flanger, knob: 0, value: value)
         case .fxFlangerP2:      setKerfFXParam(.flanger, knob: 1, value: value)
         case .fxFlangerP3:      setKerfFXParam(.flanger, knob: 2, value: value)
+        case .fxFlangerP4:      setKerfFXParam(.flanger, knob: 3, value: value)
         case .fxBitcrushOn:     setKerfFXEnabled(.bitcrush, enabled: value >= 0.5)
         case .fxBitcrushP1:     setKerfFXParam(.bitcrush, knob: 0, value: value)
         case .fxBitcrushP2:     setKerfFXParam(.bitcrush, knob: 1, value: value)
         case .fxBitcrushP3:     setKerfFXParam(.bitcrush, knob: 2, value: value)
+        case .fxBitcrushP4:     setKerfFXParam(.bitcrush, knob: 3, value: value)
         case .fxChorusOn:       setKerfFXEnabled(.chorus, enabled: value >= 0.5)
         case .fxChorusP1:       setKerfFXParam(.chorus, knob: 0, value: value)
         case .fxChorusP2:       setKerfFXParam(.chorus, knob: 1, value: value)
         case .fxChorusP3:       setKerfFXParam(.chorus, knob: 2, value: value)
+        case .fxChorusP4:       setKerfFXParam(.chorus, knob: 3, value: value)
+        case .fxTapeOn:         setKerfFXEnabled(.tape, enabled: value >= 0.5)
+        case .fxTapeP1:         setKerfFXParam(.tape, knob: 0, value: value)
+        case .fxTapeP2:         setKerfFXParam(.tape, knob: 1, value: value)
+        case .fxTapeP3:         setKerfFXParam(.tape, knob: 2, value: value)
+        case .fxTapeP4:         setKerfFXParam(.tape, knob: 3, value: value)
+        case .fxFreezeOn:       setKerfFXEnabled(.freeze, enabled: value >= 0.5)
+        case .fxFreezeP1:       setKerfFXParam(.freeze, knob: 0, value: value)
+        case .fxFreezeP2:       setKerfFXParam(.freeze, knob: 1, value: value)
+        case .fxFreezeP3:       setKerfFXParam(.freeze, knob: 2, value: value)
+        case .fxFreezeP4:       setKerfFXParam(.freeze, knob: 3, value: value)
+        case .fxHarmonicTremOn: setKerfFXEnabled(.harmonicTremolo, enabled: value >= 0.5)
+        case .fxHarmonicTremP1: setKerfFXParam(.harmonicTremolo, knob: 0, value: value)
+        case .fxHarmonicTremP2: setKerfFXParam(.harmonicTremolo, knob: 1, value: value)
+        case .fxHarmonicTremP3: setKerfFXParam(.harmonicTremolo, knob: 2, value: value)
+        case .fxHarmonicTremP4: setKerfFXParam(.harmonicTremolo, knob: 3, value: value)
         }
     }
 
@@ -1319,6 +1436,15 @@ final class BrownNoiseEngine {
                 } else if self.kerfTuringDisplaySteps != nil {
                     self.kerfTuringDisplaySteps = nil
                 }
+                let arpLatched = self.dspStorage.kerfDSP.snapshotArpLatchedNotes()
+                if self.kerfArpLatchedNotes != arpLatched {
+                    self.kerfArpLatchedNotes = arpLatched
+                }
+                let arpNote = self.dspStorage.kerfDSP.currentArpPlayingNote
+                if self.kerfArpPlayingNote != arpNote {
+                    self.kerfArpPlayingNote = arpNote
+                }
+                self.midiManager.updateExternalClockLockState()
                 if self.kerfGestureLoopEnabled && !self.kerfGestureTrail.isEmpty && self.isPlaying {
                     let pt = self.kerfGestureTrail[self.kerfGesturePlaybackIndex % self.kerfGestureTrail.count]
                     self.kerfGesturePlaybackIndex = (self.kerfGesturePlaybackIndex + 1) % self.kerfGestureTrail.count

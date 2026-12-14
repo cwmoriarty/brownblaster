@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import com.cwmoriarty.brownblaster.audio.AppThemeMode
 import com.cwmoriarty.brownblaster.audio.AudioRouteState
 import com.cwmoriarty.brownblaster.audio.BrownBlasterUiState
+import com.cwmoriarty.brownblaster.audio.KerfArpMode
 import com.cwmoriarty.brownblaster.audio.KerfFXType
 import com.cwmoriarty.brownblaster.audio.KerfGesturePoint
 import com.cwmoriarty.brownblaster.audio.KerfPatternCategory
@@ -117,6 +118,10 @@ data class KerfActions(
     val onStepPlaitsEngine: (Int) -> Unit = {},
     val onSelectOrCycleEightBit: () -> Unit = {},
     val onStepEightBitEngine: (Int) -> Unit = {},
+    val onCycleArpMode: () -> Unit = {},
+    val onDisableArp: () -> Unit = {},
+    val onToggleArpHoldOrClear: () -> Unit = {},
+    val onToggleArpNote: (Int) -> Unit = {},
     val onToggleFX: (KerfFXType) -> Unit = {},
     val onSetFXParam: (KerfFXType, Int, Float) -> Unit = { _, _, _ -> },
     val onMoveFX: (Int, Int) -> Unit = { _, _ -> },
@@ -132,6 +137,7 @@ fun KerfSynthScreen(
     uiState: BrownBlasterUiState,
     routeState: AudioRouteState,
     isMidiConnected: Boolean = false,
+    isExternalClockLocked: Boolean = false,
     widthDp: Float,
     heightDp: Float,
     isWide: Boolean,
@@ -160,6 +166,7 @@ fun KerfSynthScreen(
                 uiState = uiState,
                 routeState = routeState,
                 isMidiConnected = isMidiConnected,
+                isExternalClockLocked = isExternalClockLocked,
                 isSequencerView = isSequencerView,
                 selectedCategory = selectedCategory,
                 onSelectCategory = { cat ->
@@ -186,6 +193,7 @@ fun KerfSynthScreen(
                 uiState = uiState,
                 routeState = routeState,
                 isMidiConnected = isMidiConnected,
+                isExternalClockLocked = isExternalClockLocked,
                 isSequencerView = isSequencerView,
                 selectedCategory = selectedCategory,
                 onSelectCategory = { cat ->
@@ -216,6 +224,7 @@ private fun KerfLandscapeLayout(
     uiState: BrownBlasterUiState,
     routeState: AudioRouteState,
     isMidiConnected: Boolean,
+    isExternalClockLocked: Boolean,
     isSequencerView: Boolean,
     selectedCategory: KerfPatternCategory,
     onSelectCategory: (KerfPatternCategory) -> Unit,
@@ -296,6 +305,7 @@ private fun KerfLandscapeLayout(
                 stacked = false,
                 scale = scale,
                 actions = actions,
+                isExternalClockLocked = isExternalClockLocked,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(seqH.dp),
@@ -325,6 +335,7 @@ private fun KerfPortraitLayout(
     uiState: BrownBlasterUiState,
     routeState: AudioRouteState,
     isMidiConnected: Boolean,
+    isExternalClockLocked: Boolean,
     isSequencerView: Boolean,
     selectedCategory: KerfPatternCategory,
     onSelectCategory: (KerfPatternCategory) -> Unit,
@@ -400,6 +411,7 @@ private fun KerfPortraitLayout(
                 stacked = true,
                 scale = scale,
                 actions = actions,
+                isExternalClockLocked = isExternalClockLocked,
                 modifier = Modifier
                     .width(leftMidW.dp)
                     .fillMaxHeight(),
@@ -974,16 +986,174 @@ private fun KerfBlockViewport(
             )
         }
 
-        // Strictly in-sequence / in-scale Braun keyboard with raised dark accidentals above
-        KerfInScaleKeyboard(
-            activePitchClasses = activePitchClasses,
-            scale = scale,
-            onNoteOn = { midi -> actions.onTriggerMidiNote(midi, 0.92f, true) },
-            onNoteOff = { midi -> actions.onReleaseMidiNote(midi) },
+        // Latching Arpeggiator column + In-sequence / in-scale Braun keyboard
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(keyboardH),
-        )
+            horizontalArrangement = Arrangement.spacedBy((5f * scale).dp),
+        ) {
+            KerfArpControlColumn(
+                arpMode = uiState.kerfArpMode,
+                arpLatch = uiState.kerfArpLatch,
+                latchedCount = uiState.kerfArpLatchedNotes.size,
+                compact = compact,
+                scale = scale,
+                onCycleArpMode = actions.onCycleArpMode,
+                onDisableArp = actions.onDisableArp,
+                onToggleHoldOrClear = actions.onToggleArpHoldOrClear,
+                modifier = Modifier
+                    .width(((if (compact) 38f else 44f) * scale).dp)
+                    .fillMaxHeight(),
+            )
+
+            KerfInScaleKeyboard(
+                activePitchClasses = activePitchClasses,
+                isArpLatchMode = uiState.kerfArpMode != KerfArpMode.OFF && uiState.kerfArpLatch,
+                latchedNotes = uiState.kerfArpLatchedNotes,
+                arpPlayingNote = uiState.kerfArpPlayingNote,
+                scale = scale,
+                onNoteOn = { midi -> actions.onTriggerMidiNote(midi, 0.92f, true) },
+                onNoteOff = { midi -> actions.onReleaseMidiNote(midi) },
+                onToggleArpNote = actions.onToggleArpNote,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun KerfArpControlColumn(
+    arpMode: KerfArpMode,
+    arpLatch: Boolean,
+    latchedCount: Int,
+    compact: Boolean,
+    scale: Float,
+    onCycleArpMode: () -> Unit,
+    onDisableArp: () -> Unit,
+    onToggleHoldOrClear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalBraunColors.current
+    val haptic = LocalHapticFeedback.current
+    val arpActive = arpMode != KerfArpMode.OFF
+    val hasLatched = latchedCount > 0
+    val holdLabel = if (hasLatched) "CLR" else if (arpLatch) "HLD" else "MOM"
+    val currentCycle by rememberUpdatedState(onCycleArpMode)
+    val currentDisable by rememberUpdatedState(onDisableArp)
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy((4f * scale).dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        val releasedBeforeHold = withTimeoutOrNull(450L) {
+                            while (true) {
+                                val ev = awaitPointerEvent()
+                                val ch = ev.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull true
+                                if (!ch.pressed) {
+                                    ch.consume()
+                                    return@withTimeoutOrNull true
+                                }
+                                ch.consume()
+                            }
+                        }
+                        if (releasedBeforeHold == true) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            currentCycle()
+                        } else {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            currentDisable()
+                            while (true) {
+                                val ev = awaitPointerEvent()
+                                val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!ch.pressed) break
+                                ch.consume()
+                            }
+                        }
+                    }
+                }
+                .semantics {
+                    contentDescription = "Arpeggiator mode"
+                    stateDescription = arpMode.displayName
+                    role = Role.Button
+                    onClick {
+                        currentCycle()
+                        true
+                    }
+                },
+        ) {
+            BraunKeycapSurface(
+                isPressed = false,
+                isActive = arpActive,
+                cornerRadius = (5f * scale).dp,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                Text(
+                    text = arpMode.shortLabel,
+                    style = TextStyle(
+                        fontSize = ((if (compact) 7.2f else 7.8f) * scale).sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.3.sp,
+                        color = if (arpActive) palette.orange else palette.charcoal.copy(alpha = 0.84f),
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                if (arpActive) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding((3f * scale).dp)
+                            .size((4.2f * scale).dp)
+                            .clip(CircleShape)
+                            .background(palette.amberLED),
+                    )
+                }
+            }
+        }
+
+        BraunKeycap(
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onToggleHoldOrClear()
+            },
+            cornerRadius = (5f * scale).dp,
+            isActive = hasLatched || (arpActive && arpLatch),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .semantics {
+                    contentDescription = if (hasLatched) "Clear latched arpeggiator notes" else "Arpeggiator latch hold"
+                    stateDescription = if (hasLatched) "$latchedCount notes latched" else if (arpLatch) "Hold on" else "Momentary"
+                    role = Role.Button
+                },
+        ) {
+            Text(
+                text = holdLabel,
+                style = TextStyle(
+                    fontSize = ((if (compact) 6.8f else 7.4f) * scale).sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.25.sp,
+                    color = when {
+                        hasLatched -> palette.orange
+                        arpLatch && arpActive -> palette.charcoal
+                        else -> palette.mutedLabel
+                    },
+                ),
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 
@@ -1248,6 +1418,7 @@ private fun KerfControlModule(
     stacked: Boolean,
     scale: Float,
     actions: KerfActions,
+    isExternalClockLocked: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalBraunColors.current
@@ -1255,7 +1426,11 @@ private fun KerfControlModule(
     val currentBpm by rememberUpdatedState(uiState.kerfBpm)
     val currentSetBpm by rememberUpdatedState(actions.onSetBpm)
     val readoutText = uiState.kerfStatusFlash ?: String.format(Locale.US, "%3d", uiState.kerfBpm.roundToInt())
-    val unitLabel = if (uiState.kerfStatusFlash != null) uiState.kerfStatusUnit else "BPM"
+    val unitLabel = when {
+        uiState.kerfStatusFlash != null -> uiState.kerfStatusUnit
+        isExternalClockLocked -> "EXT"
+        else -> "BPM"
+    }
 
     val bpmLcd: @Composable (Modifier) -> Unit = { lcdModifier ->
         SevenSegmentClockView(
@@ -2270,15 +2445,21 @@ private fun buildInKeyKeyboardLayout(
 @Composable
 private fun KerfInScaleKeyboard(
     activePitchClasses: Set<Int>,
+    isArpLatchMode: Boolean,
+    latchedNotes: Set<Int>,
+    arpPlayingNote: Int,
     scale: Float,
     onNoteOn: (Int) -> Unit,
     onNoteOff: (Int) -> Unit,
+    onToggleArpNote: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalBraunColors.current
     val haptic = LocalHapticFeedback.current
     val currentNoteOn by rememberUpdatedState(onNoteOn)
     val currentNoteOff by rememberUpdatedState(onNoteOff)
+    val currentToggleArp by rememberUpdatedState(onToggleArpNote)
+    val currentArpLatchMode by rememberUpdatedState(isArpLatchMode)
     val layout = remember(activePitchClasses) { buildInKeyKeyboardLayout(activePitchClasses) }
     val naturals = layout.first
     val accidentals = layout.second
@@ -2291,6 +2472,7 @@ private fun KerfInScaleKeyboard(
             .pointerInput(scale) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    var lastToggled = -1
 
                     fun resolveMidi(pos: Offset): Int {
                         val nats = currentNaturals
@@ -2319,7 +2501,14 @@ private fun KerfInScaleKeyboard(
 
                     fun updateAt(pos: Offset) {
                         val hit = resolveMidi(pos)
-                        if (activeMidi != hit) {
+                        if (currentArpLatchMode) {
+                            if (lastToggled != hit) {
+                                lastToggled = hit
+                                activeMidi = hit
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                currentToggleArp(hit)
+                            }
+                        } else if (activeMidi != hit) {
                             if (activeMidi >= 0) currentNoteOff(activeMidi)
                             activeMidi = hit
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -2337,12 +2526,14 @@ private fun KerfInScaleKeyboard(
                         updateAt(change.position)
                         change.consume()
                     }
-                    if (activeMidi >= 0) currentNoteOff(activeMidi)
+                    if (!currentArpLatchMode && activeMidi >= 0) {
+                        currentNoteOff(activeMidi)
+                    }
                     activeMidi = -1
                 }
             }
             .semantics {
-                contentDescription = "In-key synthesizer keyboard"
+                contentDescription = if (isArpLatchMode) "Latching arpeggiator keyboard" else "In-key synthesizer keyboard"
             },
     ) {
         val totalWDp = max(1f, maxWidth.value)
@@ -2357,29 +2548,44 @@ private fun KerfInScaleKeyboard(
             horizontalArrangement = Arrangement.spacedBy((3f * scale).dp),
         ) {
             for (key in naturals) {
-                val pressed = activeMidi == key.midi
+                val isLatched = key.midi in latchedNotes
+                val isSounding = arpPlayingNote == key.midi
+                val pressed = activeMidi == key.midi || isSounding
                 BraunKeycapSurface(
                     isPressed = pressed,
-                    isActive = pressed,
+                    isActive = pressed || isLatched,
                     cornerRadius = (5f * scale).dp,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight(),
                 ) {
-                    Text(
-                        text = key.label,
-                        style = TextStyle(
-                            fontSize = (7.8f * scale).sp,
-                            fontWeight = if (pressed) FontWeight.Bold else FontWeight.SemiBold,
-                            fontFeatureSettings = "tnum",
-                            color = if (pressed) palette.orange else palette.charcoal.copy(alpha = 0.84f),
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy((1.5f * scale).dp),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(bottom = (4f * scale).dp),
-                    )
+                    ) {
+                        if (isLatched) {
+                            Box(
+                                modifier = Modifier
+                                    .size((4f * scale).dp)
+                                    .clip(CircleShape)
+                                    .background(if (isSounding) palette.orange else palette.amberLED),
+                            )
+                        }
+                        Text(
+                            text = key.label,
+                            style = TextStyle(
+                                fontSize = (7.8f * scale).sp,
+                                fontWeight = if (pressed || isLatched) FontWeight.Bold else FontWeight.SemiBold,
+                                fontFeatureSettings = "tnum",
+                                color = if (pressed || isLatched) palette.orange else palette.charcoal.copy(alpha = 0.84f),
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
                 }
             }
         }
@@ -2388,7 +2594,9 @@ private fun KerfInScaleKeyboard(
         val accCorner = (4.2f * scale).dp
         val accShape = RoundedCornerShape(accCorner)
         for (acc in accidentals) {
-            val pressed = activeMidi == acc.midi
+            val isLatched = acc.midi in latchedNotes
+            val isSounding = arpPlayingNote == acc.midi
+            val pressed = activeMidi == acc.midi || isSounding
             val centerX = (acc.seamIndex * colWDp).coerceIn(accWDp * 0.52f, totalWDp - accWDp * 0.52f)
             val leftDp = centerX - (accWDp * 0.5f)
             val yOffDp = if (pressed) 1.0f else 0f
@@ -2415,8 +2623,8 @@ private fun KerfInScaleKeyboard(
                         ),
                     )
                     .border(
-                        width = if (pressed) 1.15.dp else 0.7.dp,
-                        color = if (pressed) palette.orange else Color.White.copy(alpha = 0.18f),
+                        width = if (pressed || isLatched) 1.25.dp else 0.7.dp,
+                        color = if (pressed || isLatched) palette.orange else Color.White.copy(alpha = 0.18f),
                         shape = accShape,
                     ),
                 contentAlignment = Alignment.Center,
@@ -2426,7 +2634,7 @@ private fun KerfInScaleKeyboard(
                     style = TextStyle(
                         fontSize = (6.4f * scale).sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (pressed) palette.orangeBright else Color.White.copy(alpha = 0.78f),
+                        color = if (pressed || isLatched) palette.orangeBright else Color.White.copy(alpha = 0.78f),
                     ),
                     maxLines = 1,
                     softWrap = false,

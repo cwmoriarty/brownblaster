@@ -227,15 +227,16 @@ private struct KerfFXUnitCard: View {
                     .accessibilityValue(slot.isEnabled ? "On" : "Off")
                 }
 
-                // 3 tactile Braun rotary knobs for every FX unit
-                HStack(spacing: 8) {
+                // 4 tactile Braun rotary knobs for every FX unit
+                HStack(spacing: 4) {
                     fxKnob(label: labels.0, knobIndex: 0, value: slot.p1)
                     fxKnob(label: labels.1, knobIndex: 1, value: slot.p2)
                     fxKnob(label: labels.2, knobIndex: 2, value: slot.p3)
+                    fxKnob(label: labels.3, knobIndex: 3, value: slot.p4)
                 }
                 .opacity(slot.isEnabled ? 1.0 : 0.56)
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 10)
             .padding(.vertical, 10)
         }
     }
@@ -247,12 +248,13 @@ private struct KerfFXUnitCard: View {
         )
         return VStack(spacing: 2) {
             BraunRotaryKnob(volume: binding, showScaleNumbers: false)
-                .frame(height: 58)
+                .frame(height: 50)
             Text(label)
-                .font(BraunTypography.moduleTitle(size: 8.2))
-                .tracking(0.6)
+                .font(BraunTypography.moduleTitle(size: 7.8))
+                .tracking(0.45)
                 .foregroundStyle(BraunPalette.mutedLabel)
                 .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity)
         .accessibilityLabel("\(slot.type.displayName) \(label)")
@@ -296,6 +298,7 @@ struct KerfBluetoothMIDISheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     statusCard(midi: midi)
+                    midiOutAndClockSection(midi: midi)
                     btCentralSection(midi: midi)
                     ccMapSection(midi: midi, targets: filteredTargets)
                 }
@@ -348,9 +351,22 @@ struct KerfBluetoothMIDISheet: View {
                             .font(BraunTypography.moduleTitle(size: 10))
                             .tracking(0.6)
                             .foregroundStyle(BraunPalette.mutedLabel)
+
+                        if midi.isExternalClockLocked {
+                            Text("EXT CLK")
+                                .font(BraunTypography.keycap(size: 8, weight: .bold))
+                                .foregroundStyle(BraunPalette.orange)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1.5)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                                        .fill(BraunPalette.orange.opacity(0.14))
+                                )
+                        }
                     }
 
-                    Text(midi.connectedSources.isEmpty ? "No Device Connected" : midi.connectedSources.joined(separator: ", "))
+                    let allConnected = Array(NSOrderedSet(array: midi.connectedSources + midi.connectedDestinations)) as? [String] ?? (midi.connectedSources + midi.connectedDestinations)
+                    Text(allConnected.isEmpty ? "Virtual Out Ready" : allConnected.joined(separator: ", "))
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(BraunPalette.charcoal)
 
@@ -375,6 +391,125 @@ struct KerfBluetoothMIDISheet: View {
                 .accessibilityLabel("Refresh MIDI devices")
             }
             .padding(14)
+        }
+    }
+
+    private func midiOutAndClockSection(midi: KerfMIDIManager) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("MIDI OUT & CLOCK SYNC")
+                .font(BraunTypography.moduleTitle(size: 10))
+                .tracking(0.7)
+                .foregroundStyle(BraunPalette.mutedLabel)
+
+            BraunPanel {
+                VStack(spacing: 10) {
+                    // Row 1: MIDI Notes Out toggle + Channel 1..16 stepper
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("MIDI Out Notes")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(BraunPalette.charcoal)
+                            Text(
+                                midi.connectedDestinations.isEmpty
+                                    ? "BraunPflaster virtual port"
+                                    : midi.connectedDestinations.joined(separator: ", ")
+                            )
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(BraunPalette.mutedLabel)
+                            .lineLimit(1)
+                        }
+
+                        Spacer()
+
+                        // Output MIDI Channel 1..16
+                        HStack(spacing: 4) {
+                            Button {
+                                feedback.impactOccurred(intensity: 0.45)
+                                midi.midiOutChannel = midi.midiOutChannel > 1 ? midi.midiOutChannel - 1 : 16
+                            } label: {
+                                Image(systemName: "minus")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(BraunPalette.charcoal)
+                                    .frame(width: 24, height: 24)
+                            }
+                            .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5))
+                            .accessibilityLabel("Previous MIDI channel")
+
+                            Text("CH \(midi.midiOutChannel)")
+                                .font(BraunTypography.scaleLabel(size: 10, weight: .bold))
+                                .monospacedDigit()
+                                .foregroundStyle(BraunPalette.charcoal)
+                                .frame(width: 36, alignment: .center)
+
+                            Button {
+                                feedback.impactOccurred(intensity: 0.45)
+                                midi.midiOutChannel = midi.midiOutChannel < 16 ? midi.midiOutChannel + 1 : 1
+                            } label: {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(BraunPalette.charcoal)
+                                    .frame(width: 24, height: 24)
+                            }
+                            .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5))
+                            .accessibilityLabel("Next MIDI channel")
+                        }
+
+                        Button {
+                            feedback.impactOccurred(intensity: 0.5)
+                            midi.midiOutNotesEnabled.toggle()
+                        } label: {
+                            Text(midi.midiOutNotesEnabled ? "ON" : "OFF")
+                                .font(BraunTypography.keycap(size: 9.5, weight: .bold))
+                                .foregroundStyle(midi.midiOutNotesEnabled ? BraunPalette.orange : BraunPalette.mutedLabel)
+                                .frame(width: 44, height: 24)
+                        }
+                        .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5.5, isActive: midi.midiOutNotesEnabled))
+                        .accessibilityLabel("MIDI Out notes")
+                        .accessibilityValue(midi.midiOutNotesEnabled ? "On" : "Off")
+                    }
+
+                    Divider()
+                        .overlay(BraunPalette.border.opacity(0.6))
+
+                    // Row 2: Clock Sync 3-way selector (OFF | SEND | SYNC)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Clock Sync (24 PPQN)")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(BraunPalette.charcoal)
+                            Spacer()
+                            Text(
+                                midi.isExternalClockLocked
+                                    ? "Locked \(Int(engine.kerfBPM.rounded())) BPM"
+                                    : midi.midiClockMode.summary
+                            )
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(midi.isExternalClockLocked ? BraunPalette.orange : BraunPalette.mutedLabel)
+                            .lineLimit(1)
+                        }
+
+                        HStack(spacing: 6) {
+                            ForEach(KerfMidiClockMode.allCases) { mode in
+                                let active = midi.midiClockMode == mode
+                                Button {
+                                    feedback.impactOccurred(intensity: 0.5)
+                                    midi.midiClockMode = mode
+                                } label: {
+                                    Text(mode.label)
+                                        .font(BraunTypography.keycap(size: 9.5, weight: .bold))
+                                        .tracking(0.4)
+                                        .foregroundStyle(active ? BraunPalette.orange : BraunPalette.charcoal)
+                                        .frame(maxWidth: .infinity)
+                                        .frame(height: 28)
+                                }
+                                .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5.5, isActive: active))
+                                .accessibilityLabel("MIDI Clock \(mode.label)")
+                            }
+                        }
+                    }
+                }
+                .padding(12)
+            }
         }
     }
 
@@ -416,11 +551,14 @@ struct KerfBluetoothMIDISheet: View {
                 .buttonStyle(.plain)
             }
 
+            let synthCount = KerfMidiTarget.allCases.filter { !$0.isFX }.count
+            let fxCount = KerfMidiTarget.allCases.filter { $0.isFX }.count
+
             HStack(spacing: 6) {
                 Button {
                     showFXTargets = false
                 } label: {
-                    Text("SYNTH (16)")
+                    Text("SYNTH (\(synthCount))")
                         .font(BraunTypography.keycap(size: 10, weight: .bold))
                         .foregroundStyle(!showFXTargets ? BraunPalette.orange : BraunPalette.charcoal)
                         .frame(maxWidth: .infinity)
@@ -431,7 +569,7 @@ struct KerfBluetoothMIDISheet: View {
                 Button {
                     showFXTargets = true
                 } label: {
-                    Text("FX RACK (32)")
+                    Text("FX RACK (\(fxCount))")
                         .font(BraunTypography.keycap(size: 10, weight: .bold))
                         .foregroundStyle(showFXTargets ? BraunPalette.orange : BraunPalette.charcoal)
                         .frame(maxWidth: .infinity)

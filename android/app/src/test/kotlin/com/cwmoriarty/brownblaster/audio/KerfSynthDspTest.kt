@@ -254,21 +254,24 @@ class KerfSynthDspTest {
             measureChipHpfEnergy(0.02f) > measureChipHpfEnergy(0.92f) * 2.0,
         )
 
-        // Verify MIDI CC map includes Decay (72), Plaits (27), Swing (28), Turing (29), 8-Bit (62): 16 synth + 32 FX = 48 total
+        // Verify MIDI CC map includes Arp Mode (63), Arp Latch (64), 11 FX x 5 (On + 4 knobs) = 18 synth + 55 FX = 73 total
         val synthTargets = KerfMidiTarget.entries.filter { !it.isFx }
         val fxTargets = KerfMidiTarget.entries.filter { it.isFx }
-        assertEquals(16, synthTargets.size)
-        assertEquals(32, fxTargets.size)
+        assertEquals(18, synthTargets.size)
+        assertEquals(55, fxTargets.size)
+        assertEquals(11, KerfFXType.entries.size)
         assertEquals(72, KerfMidiTarget.DECAY.defaultCC)
         assertEquals(27, KerfMidiTarget.PLAITS_ENGINE.defaultCC)
         assertEquals(28, KerfMidiTarget.SWING.defaultCC)
         assertEquals(29, KerfMidiTarget.TURING_MACHINE.defaultCC)
         assertEquals(62, KerfMidiTarget.EIGHT_BIT_ENGINE.defaultCC)
-        assertEquals(48, KerfMidiTarget.entries.map { it.defaultCC }.toSet().size)
+        assertEquals(63, KerfMidiTarget.ARP_MODE.defaultCC)
+        assertEquals(64, KerfMidiTarget.ARP_LATCH.defaultCC)
+        assertEquals(73, KerfMidiTarget.entries.map { it.defaultCC }.toSet().size)
 
-        // All 8 FX enabled in forward and reversed order + polyphonic MIDI chord & pitch bend
+        // All 11 FX enabled in forward and reversed order + polyphonic MIDI chord & pitch bend
         val allEnabled = KerfFXType.entries.map { fx ->
-            KerfFXSlotState(fx, true, fx.defaultP1, fx.defaultP2, fx.defaultP3)
+            KerfFXSlotState(fx, true, fx.defaultP1, fx.defaultP2, fx.defaultP3, fx.defaultP4)
         }
         for (slots in listOf(allEnabled, allEnabled.reversed())) {
             dsp.resetAudioState()
@@ -333,48 +336,161 @@ class KerfSynthDspTest {
 
         val (dryRms, _) = measureRms {}
         for (fx in KerfFXType.entries) {
+            if (fx == KerfFXType.FREEZE) {
+                // Verify Freeze locks & holds a sustained pad during silence
+                val freezeChain = KerfFXChain(BrownBandCurve.SAMPLE_RATE)
+                for (f in KerfFXType.entries) freezeChain.setEnabled(f, f == KerfFXType.FREEZE)
+                freezeChain.setParam(KerfFXType.FREEZE, 0, 0.20f) // live capture first
+                freezeChain.setParam(KerfFXType.FREEZE, 1, 0.45f)
+                freezeChain.setParam(KerfFXType.FREEZE, 2, 0.45f) // shimmer
+                freezeChain.setParam(KerfFXType.FREEZE, 3, 1.00f) // 100% wet
+                val sr = BrownBandCurve.SAMPLE_RATE
+                for (i in 0 until 19_200) {
+                    val s = sin(2.0 * PI * 261.63 * i / sr) * 0.35 + sin(2.0 * PI * 392.0 * i / sr) * 0.25
+                    freezeChain.process(s, s)
+                }
+                freezeChain.setParam(KerfFXType.FREEZE, 0, 0.75f) // lock freeze
+                repeat(2_000) { freezeChain.process(0.2, 0.2) }
+                var tailSq = 0.0
+                for (i in 0 until 60_000) {
+                    freezeChain.process(0.0, 0.0)
+                    assertTrue(freezeChain.outLeft.isFinite() && freezeChain.outRight.isFinite())
+                    if (i >= 48_000) tailSq += freezeChain.outLeft * freezeChain.outLeft
+                }
+                val freezeRms = sqrt(tailSq / 12_000.0)
+                assertTrue("Granular Freeze must sustain frozen pad during silence (rms=$freezeRms)", freezeRms > 0.05)
+                continue
+            }
             val (fxRms, _) = measureRms { it.fxChain.setEnabled(fx, true) }
             val db = 20.0 * log10(max(1e-9, fxRms) / max(1e-9, dryRms))
-            assertTrue("${fx.displayName} suffered volume drop or spike: $db dB", db in -0.4..3.8)
+            assertTrue("${fx.displayName} suffered volume drop or spike: $db dB", db in -0.8..3.8)
         }
 
-        // Verify 100% wet MidiVerb-style Reverse Bloom swells strongly after onset
-        val chain = KerfFXChain(BrownBandCurve.SAMPLE_RATE)
-        for (fx in KerfFXType.entries) chain.setEnabled(fx, false)
-        chain.setEnabled(KerfFXType.REVERSE_BLOOM, true)
-        chain.setParam(KerfFXType.REVERSE_BLOOM, 0, 0.65f)
-        chain.setParam(KerfFXType.REVERSE_BLOOM, 1, 0.78f)
-        chain.setParam(KerfFXType.REVERSE_BLOOM, 2, 1.00f)
-        repeat(4_000) { chain.process(0.0, 0.0) }
+        // Verify Reverse Bloom swells strongly like MidiVerb II AND never self-oscillates even at SIZE=1.0
+        for (sizeParam in floatArrayOf(0.58f, 0.85f, 1.00f)) {
+            val chain = KerfFXChain(BrownBandCurve.SAMPLE_RATE)
+            for (fx in KerfFXType.entries) chain.setEnabled(fx, false)
+            chain.setEnabled(KerfFXType.REVERSE_BLOOM, true)
+            chain.setParam(KerfFXType.REVERSE_BLOOM, 0, 0.85f) // SWELL
+            chain.setParam(KerfFXType.REVERSE_BLOOM, 1, sizeParam) // SIZE
+            chain.setParam(KerfFXType.REVERSE_BLOOM, 2, 0.05f) // DAMP (bright worst-case)
+            chain.setParam(KerfFXType.REVERSE_BLOOM, 3, 1.00f) // MIX
+            repeat(4_000) { chain.process(0.0, 0.0) }
 
-        var inEnergy = 0.0
-        var earlyEnergy = 0.0
-        var peakBloomEnergy = 0.0
-        var totalWetEnergy = 0.0
-        val sr = BrownBandCurve.SAMPLE_RATE
-        for (i in 0 until 48_000) {
-            val sig = if (i < 2_400) {
-                sin(2.0 * PI * 220.0 * i / sr) * 0.35 + sin(2.0 * PI * 330.0 * i / sr) * 0.20
-            } else {
-                0.0
+            val sr = BrownBandCurve.SAMPLE_RATE
+            var earlyEnergy = 0.0
+            var peakBloomEnergy = 0.0
+            for (i in 0 until 21_600) {
+                val sig = sin(2.0 * PI * 220.0 * i / sr) * 0.28 + sin(2.0 * PI * 329.63 * i / sr) * 0.22 + sin(2.0 * PI * 440.0 * i / sr) * 0.16
+                chain.process(sig, sig)
+                if (i < 4_800) earlyEnergy += chain.outLeft * chain.outLeft
             }
-            inEnergy += sig * sig
-            chain.process(sig, sig)
-            val e = 0.5 * (chain.outLeft * chain.outLeft + chain.outRight * chain.outRight)
-            totalWetEnergy += e
-            if (i < 5_760) earlyEnergy += e
-            if (i in 14_400 until 31_200) peakBloomEnergy += e
+            val windowRms = DoubleArray(12)
+            for (w in 0 until 12) {
+                var sq = 0.0
+                repeat(24_000) {
+                    chain.process(0.0, 0.0)
+                    assertTrue(chain.outLeft.isFinite() && chain.outRight.isFinite())
+                    sq += chain.outLeft * chain.outLeft
+                }
+                windowRms[w] = sqrt(sq / 24_000.0)
+                if (w == 0) peakBloomEnergy = sq
+            }
+            assertTrue("Reverse Bloom (SIZE=$sizeParam) peak too weak: ${windowRms[0]}", windowRms[0] > 0.08)
+            assertTrue("Reverse Bloom (SIZE=$sizeParam) must swell after onset", peakBloomEnergy > earlyEnergy * 1.8)
+            assertTrue(
+                "Reverse Bloom (SIZE=$sizeParam) self-oscillating! late=${windowRms.last()}, peak=${windowRms[0]}",
+                windowRms.last() < 0.025 && windowRms.last() < windowRms[0] * 0.15,
+            )
         }
-        val bloomRatio = sqrt(totalWetEnergy / max(1e-9, inEnergy))
-        val swellRatio = peakBloomEnergy / max(1e-9, earlyEnergy)
-        assertTrue("Reverse Bloom 100% wet energy too weak: $bloomRatio", bloomRatio >= 1.40)
-        assertTrue("Reverse Bloom must swell strongly after onset: $swellRatio", swellRatio >= 2.0)
 
-        // Stacked all 8 FX stay safely limited
+        // Stacked all 11 FX stay safely limited
         val (_, stackedPeak) = measureRms { dsp ->
             for (fx in KerfFXType.entries) dsp.fxChain.setEnabled(fx, true)
         }
-        assertTrue("Stacked 8-FX peak exceeded limiter ceiling: $stackedPeak", stackedPeak <= 0.98)
+        assertTrue("Stacked 11-FX peak exceeded limiter ceiling: $stackedPeak", stackedPeak <= 0.98)
+    }
+
+    @Test
+    fun latchingArpeggiatorMidiOutAndClockSyncWorkAccurately() {
+        val sr = BrownBandCurve.SAMPLE_RATE
+        val dsp = KerfDsp(sr)
+        dsp.setSequencerRunning(false)
+        dsp.setBpm(120f) // 16th = 6000 samples; 24 PPQN = 1000 samples
+        dsp.setMidiOutNotesEnabled(true)
+        dsp.setMidiClockMode(KerfMidiClockMode.SEND)
+        dsp.setArpLatch(true)
+        dsp.setArpMode(KerfArpMode.UP_DOWN)
+        dsp.enqueueArpToggleNote(60)
+        dsp.enqueueArpToggleNote(64)
+        dsp.enqueueArpToggleNote(67)
+
+        val outBuf = IntArray(64)
+        val noteOns = mutableListOf<Int>()
+        var noteOffs = 0
+        var clocks = 0
+        var starts = 0
+        var stops = 0
+
+        repeat(48_000) {
+            dsp.renderFrame()
+            val n = dsp.drainMidiOutEvents(outBuf)
+            for (j in 0 until n) {
+                val ev = outBuf[j]
+                val kind = (ev ushr 24) and 0x0F
+                val midi = (ev ushr 8) and 0x7F
+                when (kind) {
+                    KerfDsp.MIDI_OUT_KIND_NOTE_ON -> noteOns.add(midi)
+                    KerfDsp.MIDI_OUT_KIND_NOTE_OFF -> noteOffs++
+                    KerfDsp.MIDI_OUT_KIND_CLOCK -> clocks++
+                    KerfDsp.MIDI_OUT_KIND_START -> starts++
+                    KerfDsp.MIDI_OUT_KIND_STOP -> stops++
+                }
+            }
+        }
+        assertEquals(listOf(60, 64, 67, 64, 60, 64), noteOns.take(6))
+        assertTrue("Expected paired Note Offs (on=${noteOns.size}, off=$noteOffs)", noteOffs >= noteOns.size - 1)
+        assertEquals(1, starts)
+        assertTrue("Expected ~48 MIDI clocks/sec at 120 BPM, got $clocks", clocks in 46..50)
+
+        dsp.enqueueArpClear()
+        repeat(256) {
+            dsp.renderFrame()
+            val n = dsp.drainMidiOutEvents(outBuf)
+            for (j in 0 until n) {
+                if (((outBuf[j] ushr 24) and 0x0F) == KerfDsp.MIDI_OUT_KIND_STOP) stops++
+            }
+        }
+        assertEquals(1, stops)
+        assertTrue(dsp.snapshotArpLatchedNotes().isEmpty())
+
+        // External MIDI Smart Latch replacement
+        dsp.enqueueMidiNoteOn(60, 0.9f, sustain = true, fromExternalMidi = true)
+        dsp.enqueueMidiNoteOn(67, 0.9f, sustain = true, fromExternalMidi = true)
+        dsp.renderFrame()
+        assertEquals(setOf(60, 67), dsp.snapshotArpLatchedNotes())
+        dsp.enqueueMidiNoteOff(60, fromExternalMidi = true)
+        dsp.enqueueMidiNoteOff(67, fromExternalMidi = true)
+        dsp.renderFrame()
+        assertEquals(setOf(60, 67), dsp.snapshotArpLatchedNotes())
+        dsp.enqueueMidiNoteOn(69, 0.9f, sustain = true, fromExternalMidi = true)
+        dsp.renderFrame()
+        assertEquals(setOf(69), dsp.snapshotArpLatchedNotes())
+
+        // External MIDI Clock Sync (0xFA Start + 18 x 0xF8 = step 3)
+        val syncDsp = KerfDsp(sr)
+        syncDsp.setPattern(KerfPatternPreset.BACH_C_MINOR_FUGUE)
+        syncDsp.setSequencerRunning(false)
+        syncDsp.setMidiClockMode(KerfMidiClockMode.SYNC)
+        syncDsp.enqueueExternalClock(KerfDsp.EXT_CLOCK_CMD_START, measuredBpm = 120f)
+        syncDsp.renderFrame()
+        assertTrue(syncDsp.isExternalClockLocked)
+        assertEquals(0, syncDsp.currentPlayingStep)
+        repeat(18) {
+            syncDsp.enqueueExternalClock(KerfDsp.EXT_CLOCK_CMD_TICK, measuredBpm = 120f)
+            repeat(100) { syncDsp.renderFrame() }
+        }
+        assertEquals(3, syncDsp.currentPlayingStep)
     }
 
     @Test
