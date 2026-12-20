@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      document.querySelector('meta[name="color-scheme"]').content =
+        localStorage.getItem('color-scheme') ?? 'light dark';
+    } catch {}
+  </script>
+  <title>BrownBlaster32</title>
+  <meta name="description" content="Brown noise generator with 12-band equalizer, live spectrum analyzer, and hidden BraunPflaster synthesizer.">
+  <link rel="icon" type="image/png" href="./icon.png">
+  <link rel="apple-touch-icon" href="./icon.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main class="chassis" id="app" data-mode="brown">
+    <!-- Top Header Strip -->
+    <header class="module header-bar">
+      <h1 class="wordmark" id="wordmark">BrownBlaster32</h1>
+      <button type="button" class="speaker-grille" id="grille-btn" aria-label="Toggle spectrum analyzer" title="Toggle spectrum analyzer">
+        <canvas id="grille-canvas" width="420" height="44" aria-hidden="true"></canvas>
+      </button>
+      <div class="header-actions">
+        <button type="button" class="icon-key" id="reset-btn" aria-label="Reset equalizer" title="Reset equalizer">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+            <path d="M3 3v5h5"/>
+          </svg>
+        </button>
+        <button type="button" class="icon-key" id="theme-btn" aria-label="Toggle color theme" title="Toggle color theme">
+          <svg class="theme-icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+          <svg class="theme-icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+          <span class="sr-only">Toggle theme</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- BROWNBLASTER32 DECK -->
+    <section class="deck brown-deck" id="brown-deck" aria-label="BrownBlaster32 Equalizer">
+      <!-- 12-Band EQ + Live Spectrum Analyzer -->
+      <div class="module eq-module" id="eq-module">
+        <div class="eq-bay" id="eq-bay">
+          <canvas id="spectrum-canvas" class="spectrum-canvas" aria-hidden="true"></canvas>
+          <div class="fader-bank" id="fader-bank" role="group" aria-label="12-band equalizer"></div>
+        </div>
+      </div>
+
+      <!-- Right Side Controls (Landscape) / Bottom Controls (Portrait) -->
+      <div class="control-column">
+        <!-- Volume Dial Module -->
+        <div class="module volume-module">
+          <div class="dial-wrap" id="volume-dial-wrap">
+            <div class="dial-ticks" id="volume-ticks" aria-hidden="true"></div>
+            <div
+              class="rotary-knob main-volume-knob"
+              id="volume-knob"
+              role="slider"
+              tabindex="0"
+              aria-label="Volume and Power"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="72"
+              title="Tap to toggle power, drag to adjust volume"
+            >
+              <span class="knob-indicator"></span>
+            </div>
+          </div>
+          <span class="module-label">VOLUME</span>
+        </div>
+
+        <!-- Sleep Timer Module -->
+        <div class="module timer-module">
+          <div class="timer-row">
+            <div class="lcd-well" id="timer-lcd" aria-live="polite" aria-label="Sleep timer">
+              <svg class="seven-seg-svg" id="timer-seg-svg" viewBox="0 0 164 46" aria-hidden="true"></svg>
+            </div>
+            <div class="timer-grid" id="timer-buttons">
+              <button type="button" class="tactile-key" data-min="15">15</button>
+              <button type="button" class="tactile-key" data-min="30">30</button>
+              <button type="button" class="tactile-key" data-min="45">45</button>
+              <button type="button" class="tactile-key" data-min="60">60</button>
+            </div>
+          </div>
+          <span class="module-label">SLEEP TIMER</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- BRAUNPFLASTER (KERF) SYNTH DECK -->
+    <section class="deck synth-deck" id="synth-deck" hidden aria-label="BraunPflaster Synthesizer">
+      <!-- Top Row: Scope LCD + 7-Seg BPM + Volume -->
+      <div class="synth-top-row">
+        <div class="module synth-lcd-module">
+          <div class="lcd-well synth-lcd-well">
+            <canvas id="synth-scope-canvas" width="280" height="62" aria-hidden="true"></canvas>
+            <div class="synth-lcd-meta">
+              <span class="lcd-badge" id="synth-engine-badge">KERF</span>
+              <span class="lcd-engine-name" id="synth-engine-name">BraunPflaster</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="module synth-bpm-module">
+          <div class="lcd-well synth-seg-well" id="synth-bpm-drag" title="Drag up/down to adjust BPM">
+            <svg class="seven-seg-svg" id="synth-seg-svg" viewBox="0 0 140 46" aria-hidden="true"></svg>
+            <span class="lcd-unit" id="synth-lcd-unit">BPM</span>
+          </div>
+          <div class="bpm-step-row">
+            <button type="button" class="tactile-key mini-key" id="bpm-down" aria-label="Decrease BPM">−</button>
+            <button type="button" class="tactile-key mini-key" id="bpm-up" aria-label="Increase BPM">+</button>
+          </div>
+        </div>
+
+        <div class="module synth-vol-module">
+          <div class="dial-wrap small-dial">
+            <div
+              class="rotary-knob small-knob"
+              id="synth-volume-knob"
+              role="slider"
+              tabindex="0"
+              aria-label="Synth Volume and Power"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="72"
+            >
+              <span class="knob-indicator"></span>
+            </div>
+          </div>
+          <span class="module-label">VOL</span>
+        </div>
+      </div>
+
+      <!-- 4 Main Synth Knobs -->
+      <div class="module synth-knobs-module">
+        <div class="synth-knob-row" id="synth-knob-row"></div>
+      </div>
+
+      <!-- Transport, Engines & Pattern Browser -->
+      <div class="module synth-controls-module">
+        <div class="synth-action-row">
+          <button type="button" class="tactile-key action-key" id="seq-btn" title="Tap to play/stop; hold and drag up/down for Swing (0-128)">SEQ</button>
+          <button type="button" class="tactile-key action-key" id="rnd-btn" title="Tap to randomize melody; hold and drag up/down for Turing Machine (0-128)">RND</button>
+          <button type="button" class="tactile-key action-key hair-key" id="hair-btn" title="Cycle 16 Mutable Plaits synth engines">HAIR</button>
+          <button type="button" class="tactile-key action-key" id="eightbit-btn" title="Cycle 10 8-bit video game sound generators">8BIT</button>
+          <button type="button" class="tactile-key action-key" id="fx-out-btn">FX/OUT</button>
+          <button type="button" class="tactile-key action-key exit-synth-btn" id="exit-synth-btn" title="Return to BrownBlaster32">EQ</button>
+        </div>
+
+        <div class="pattern-bar">
+          <div class="cat-tabs" id="cat-tabs" role="tablist" aria-label="Melody categories"></div>
+          <div class="pattern-nav">
+            <button type="button" class="tactile-key mini-key" id="pat-prev" aria-label="Previous melody">‹</button>
+            <select id="pattern-select" class="pattern-select" aria-label="Select melody"></select>
+            <button type="button" class="tactile-key mini-key" id="pat-next" aria-label="Next melody">›</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Playable Keyboard + Latching Arpeggiator -->
+      <div class="module keyboard-module">
+        <div class="arp-column">
+          <button type="button" class="tactile-key arp-key" id="arp-btn">ARP<span class="arp-sub" id="arp-mode-label">OFF</span></button>
+          <button type="button" class="tactile-key arp-key" id="arp-hold-btn">HLD</button>
+          <button type="button" class="tactile-key arp-key" id="arp-clr-btn">CLR</button>
+        </div>
+        <div class="piano-wrap" id="piano-wrap" role="group" aria-label="Synthesizer keyboard"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Native Modal Dialog: 11 Reorderable FX Rack + Web MIDI Out & Clock Sync -->
+  <dialog id="fx-dialog" class="braun-dialog" closedby="any" aria-labelledby="fx-dialog-title">
+    <div class="dialog-header">
+      <h1 id="fx-dialog-title" class="dialog-title">FX / OUT</h1>
+      <form method="dialog">
+        <button type="submit" class="tactile-key dialog-close-btn" autofocus>DONE</button>
+      </form>
+    </div>
+
+    <div class="dialog-body">
+      <section class="dialog-section">
+        <h2 class="section-heading">FX RACK</h2>
+        <div class="fx-list" id="fx-list"></div>
+      </section>
+
+      <section class="dialog-section midi-section">
+        <h2 class="section-heading">MIDI</h2>
+        <div class="midi-controls">
+          <button type="button" class="tactile-key" id="midi-connect-btn">ENABLE WEB MIDI</button>
+          <span class="midi-status" id="midi-status">Not connected</span>
+        </div>
+        <div class="midi-row">
+          <label class="midi-label" for="midi-out-select">OUTPUT</label>
+          <select id="midi-out-select" class="pattern-select" disabled>
+            <option value="">No MIDI outputs</option>
+          </select>
+          <button type="button" class="tactile-key mini-toggle" id="midi-out-toggle">OUT OFF</button>
+        </div>
+        <div class="midi-row">
+          <span class="midi-label">CLOCK</span>
+          <div class="clock-seg" id="clock-seg" role="group" aria-label="MIDI clock sync">
+            <button type="button" class="tactile-key active" data-clock="0">OFF</button>
+            <button type="button" class="tactile-key" data-clock="1">SEND</button>
+            <button type="button" class="tactile-key" data-clock="2">EXT</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </dialog>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
