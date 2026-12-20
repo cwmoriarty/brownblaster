@@ -15,6 +15,7 @@ const grilleBtn = document.getElementById('grille-btn');
 const grilleCanvas = document.getElementById('grille-canvas');
 const resetBtn = document.getElementById('reset-btn');
 const themeBtn = document.getElementById('theme-btn');
+const modeToggleBtn = document.getElementById('mode-toggle-btn');
 
 const brownDeck = document.getElementById('brown-deck');
 const synthDeck = document.getElementById('synth-deck');
@@ -269,6 +270,9 @@ function syncFadersFromEngine() {
 }
 
 resetBtn.addEventListener('click', () => engine.resetBands());
+modeToggleBtn.addEventListener('click', () => {
+  engine.setMode(engine.mode === 'brown' ? 'synth' : 'brown');
+});
 
 // ---------- 6. Rotary Knobs (Volume + Synth + FX) ----------
 function buildVolumeTicks() {
@@ -880,9 +884,13 @@ function updateAllUI() {
   const isSynth = engine.mode === 'synth';
   appEl.dataset.mode = engine.mode;
   wordmarkEl.textContent = isSynth ? 'BraunPflaster' : 'BrownBlaster32';
+  document.title = isSynth ? 'BraunPflaster' : 'BrownBlaster32';
   brownDeck.hidden = isSynth;
   synthDeck.hidden = !isSynth;
   resetBtn.hidden = isSynth;
+  modeToggleBtn.textContent = isSynth ? 'EQ' : 'SYNTH';
+  modeToggleBtn.classList.toggle('active', isSynth);
+  modeToggleBtn.setAttribute('aria-label', isSynth ? 'Switch to BrownBlaster32 equalizer' : 'Switch to BraunPflaster synthesizer');
 
   const displayVol = engine.powerOn ? engine.volume : 0;
   setKnobAngle(volumeKnob, displayVol, !engine.powerOn);
@@ -973,5 +981,12 @@ buildCategoryTabs();
 populatePatternSelect();
 buildPiano();
 drawSpeakerGrille();
+
+// Default to BraunPflaster synth mode on bp32.* or ?mode=synth
+const params = new URLSearchParams(window.location.search);
+if (window.location.hostname.toLowerCase().startsWith('bp32.') || params.get('mode') === 'synth') {
+  engine.mode = 'synth';
+}
+
 updateAllUI();
 requestAnimationFrame(renderVisuals);

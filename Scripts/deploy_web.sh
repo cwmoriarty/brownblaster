@@ -1,20 +1,32 @@
 #!/usr/bin/env bash
-# Deploy BrownBlaster web app to https://brownblaster.cwmoriarty.com via cwmoriarty/brownblaster-web GitHub Pages.
+# Deploy BrownBlaster32 / BraunPflaster web app to both:
+#   - https://brownblaster.cwmoriarty.com (cwmoriarty/brownblaster-web)
+#   - https://bp32.cwmoriarty.com         (cwmoriarty/bp32-web)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-TMP_DIR="$(mktemp -d)"
-trap 'rm -rf "$TMP_DIR"' EXIT
 
-cp -R "$ROOT/web/." "$TMP_DIR/"
-printf "brownblaster.cwmoriarty.com\n" > "$TMP_DIR/CNAME"
-touch "$TMP_DIR/.nojekyll"
+deploy_target() {
+  local repo="$1"
+  local cname="$2"
+  local tmp_dir
+  tmp_dir="$(mktemp -d)"
 
-cd "$TMP_DIR"
-git init -b main
-git add -A
-git commit -m "Deploy BrownBlaster web app to brownblaster.cwmoriarty.com"
-git remote add origin "https://github.com/cwmoriarty/brownblaster-web.git"
-git push --force origin main
+  cp -R "$ROOT/web/." "$tmp_dir/"
+  printf "%s\n" "$cname" > "$tmp_dir/CNAME"
+  touch "$tmp_dir/.nojekyll"
 
-echo "Deployed to https://brownblaster.cwmoriarty.com (and https://cwmoriarty.github.io/brownblaster-web/)"
+  (
+    cd "$tmp_dir"
+    git init -b main
+    git add -A
+    git commit -m "Deploy web app to $cname"
+    git remote add origin "https://github.com/cwmoriarty/${repo}.git"
+    git push --force origin main
+  )
+  rm -rf "$tmp_dir"
+  echo "Deployed to https://${cname}"
+}
+
+deploy_target "brownblaster-web" "brownblaster.cwmoriarty.com"
+deploy_target "bp32-web" "bp32.cwmoriarty.com"

@@ -198,7 +198,15 @@ body {
 
 .header-actions {
   display: flex;
+  align-items: center;
   gap: 6px;
+}
+
+.mode-toggle-btn {
+  min-height: 34px;
+  padding: 0 10px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
 }
 
 /* Tactile Braun Hardware Keycaps */
