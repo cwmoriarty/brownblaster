@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Hidden Braun-styled synthesizer ("BraunPflaster") unlocked by setting all 12 EQ sliders
+/// Hidden vintage-styled synthesizer ("BP32") unlocked by setting all 12 EQ sliders
 /// to OFF and holding `60`, or by simultaneously holding `15` and `60`.
 struct KerfSynthView: View {
     @Bindable var engine: BrownNoiseEngine
@@ -129,7 +129,7 @@ struct KerfSynthView: View {
     private func headerPanel(showGrille: Bool) -> some View {
         BraunPanel(cornerRadius: 11 * scale) {
             HStack(spacing: 9 * scale) {
-                Text("BraunPflaster")
+                Text("BP32")
                     .font(BraunTypography.wordmark(size: 16 * scale))
                     .tracking(-0.35)
                     .foregroundStyle(BraunPalette.charcoal)
@@ -901,7 +901,7 @@ struct KerfSynthView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 5.5 * scale))
-        .accessibilityLabel("Exit BraunPflaster synthesizer")
+        .accessibilityLabel("Exit BP32 synthesizer")
         .accessibilityHint("Returns to BrownBlaster noise generator")
     }
 

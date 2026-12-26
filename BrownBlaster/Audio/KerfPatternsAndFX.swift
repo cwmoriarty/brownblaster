@@ -3,24 +3,24 @@ import Synchronization
 
 // All real-time audio types opt out of the module's default MainActor isolation.
 
-// MARK: - Sequencer Pattern Library (32 Bach BWV + 16 IDM/Techno + 27 VGM/Atari + 16 PC + 9 TV = 100)
+// MARK: - Sequencer Pattern Library (32 PD Bach BWV + 16 PD Classical + 16 Original IDM/Techno + 24 Original Chiptune/PD Folk + 12 Original Cinema = 100)
 
 nonisolated enum KerfPatternCategory: Int, CaseIterable, Identifiable, Sendable {
     case bach = 0
-    case idm = 1
-    case games = 2
-    case pc = 3
-    case tv = 4
+    case classical = 1
+    case idm = 2
+    case chip = 3
+    case cinema = 4
 
     var id: Int { rawValue }
 
     var label: String {
         switch self {
-        case .bach:  return "BACH"
-        case .idm:   return "IDM·TEC"
-        case .games: return "VGM"
-        case .pc:    return "PC"
-        case .tv:    return "TV"
+        case .bach: return "BACH"
+        case .classical: return "CLASS"
+        case .idm: return "IDM·TEC"
+        case .chip: return "CHIP"
+        case .cinema: return "CINEMA"
         }
     }
 }
@@ -48,7 +48,6 @@ nonisolated struct KerfMelodyStep: Sendable {
 }
 
 nonisolated enum KerfPatternPreset: Int, CaseIterable, Identifiable, Sendable {
-    // 32 Johann Sebastian Bach BWV Melodies
     case bachCMinorFugue = 0
     case bachLittleGMinor = 1
     case bachDMinorToccata = 2
@@ -81,92 +80,84 @@ nonisolated enum KerfPatternPreset: Int, CaseIterable, Identifiable, Sendable {
     case bachGreatGMinor = 29
     case bachIchRufZuDir = 30
     case bachMinuetG = 31
-
-    // 16 Classic IDM & Techno Melodies (Aphex Twin, Kraftwerk, Zombie Nation, BoC, Techno Classics)
-    case aphexAvril = 32
-    case aphexXtal = 33
-    case aphexAlberto = 34
-    case aphexFlim = 35
-    case aphexHeliosphan = 36
-    case kraftwerkModel = 37
-    case kraftwerkComputerLove = 38
-    case kraftwerkTransEurope = 39
-    case kraftwerkTourDeFrance = 40
-    case zombieNationKernkraft = 41
-    case bocRoygbiv = 42
-    case newOrderBlueMonday = 43
-    case moroderIFeelLove = 44
-    case orbitalHalcyon = 45
-    case underworldBornSlippy = 46
-    case daftPunkDaFunk = 47
-
-    // 27 Classic Video Game & Atari Melodies (VGM)
-    case gameMarioOverworld = 48
-    case gameAtariPitfall2 = 49
-    case gameAtariFrogger = 50
-    case gameAtariMoonPatrol = 51
-    case gameAtariDigDug = 52
-    case gameAtariPaperboy = 53
-    case gameAtariMarbleMadness = 54
-    case gameAtariGauntlet = 55
-    case gameAtariPolePosition = 56
-    case gameMarioUnderground = 57
-    case gameZeldaOverworld = 58
-    case gameZeldaLostWoods = 59
-    case gameTetris = 60
-    case gamePacMan = 61
-    case gameSonicGreenHill = 62
-    case gameMetroidBrinstar = 63
-    case gameCastlevania = 64
-    case gameMegaManWily = 65
-    case gameFinalFantasy = 66
-    case gameChronoTrigger = 67
-    case gameLavenderTown = 68
-    case gameMinecraftSweden = 69
-    case gameMortalKombat = 70
-    case gameGuileTheme = 71
-    case gameHaloChant = 72
-    case gameMegalovania = 73
-    case gameKirbyGreens = 74
-
-    // 16 Classic PC, Apogee / DOS & Commodore 64 Melodies (PC)
-    case pcDoomE1M1 = 75
-    case pcKeen4Shadowlands = 76
-    case pcDukeNukemGrabbag = 77
-    case pcWolfenstein3D = 78
-    case pcRiseOfTheTriad = 79
-    case pcRaptorApogee = 80
-    case pcCosmoApogee = 81
-    case pcCrystalCavesApogee = 82
-    case pcJazzJackrabbit = 83
-    case pcMonkeyIsland = 84
-    case pcLastNinja2C64 = 85
-    case pcCommandoC64 = 86
-    case pcMontyOnTheRunC64 = 87
-    case pcGianaSistersC64 = 88
-    case pcTurrican2C64 = 89
-    case pcIntlKarateC64 = 90
-
-    // 9 Classic TV Show Melodies
-    case tvTwinPeaks = 91
-    case tvStrangerThings = 92
-    case tvXFiles = 93
-    case tvDoctorWho = 94
-    case tvSimpsons = 95
-    case tvSuccession = 96
-    case tvPinkPanther = 97
-    case tvMissionImpossible = 98
-    case tvKnightRider = 99
+    case pdMozartTurca = 32
+    case pdMozartK525 = 33
+    case pdMozartSym40 = 34
+    case pdBeethovenElise = 35
+    case pdBeethovenMoonlight = 36
+    case pdBeethovenOde = 37
+    case pdBeethovenSym5 = 38
+    case pdSatieGymno1 = 39
+    case pdSatieGnos1 = 40
+    case pdChopinNocturne = 41
+    case pdChopinPrel4 = 42
+    case pdScarlattiK141 = 43
+    case pdPaganiniCap24 = 44
+    case pdPachelbelCanon = 45
+    case pdVivaldiWinter = 46
+    case pdDebussyClair = 47
+    case origAcid303 = 48
+    case origBerlin132 = 49
+    case origIdmClock = 50
+    case origIdmGlass = 51
+    case origElectroWalk = 52
+    case origDubEcho = 53
+    case origDetroitArp = 54
+    case origMinimal16 = 55
+    case origTapeDrift = 56
+    case origPolyBreak = 57
+    case origSynth84 = 58
+    case origHypno16 = 59
+    case origMusicBox = 60
+    case origVocoder = 61
+    case origSilverSlide = 62
+    case origSubHorizon = 63
+    case chipOverworld = 64
+    case chipDungeon = 65
+    case chipBoss = 66
+    case chipSkyCastle = 67
+    case chipStarlight = 68
+    case chipWarp = 69
+    case c64SidArp = 70
+    case c64Ninja = 71
+    case c64March = 72
+    case c64Cyber = 73
+    case arcMaze = 74
+    case arcSpace = 75
+    case arcCanyon = 76
+    case arcRacer = 77
+    case dosMetal = 78
+    case dosCommander = 79
+    case dosCave = 80
+    case dosPirate = 81
+    case dosJetpack = 82
+    case pdKorobeiniki = 83
+    case pdGreensleeves = 84
+    case pdMountainKing = 85
+    case chipWaltz = 86
+    case chipFanfare = 87
+    case cinNoirFog = 88
+    case cinAnalogPulse = 89
+    case cinMidnight = 90
+    case cinGallop = 91
+    case cinOddMeter = 92
+    case cinSneak = 93
+    case cinSpy54 = 94
+    case cinHighway = 95
+    case cinStrings = 96
+    case cinMusicBox = 97
+    case cinOrbit = 98
+    case cinRainAlley = 99
 
     var id: Int { rawValue }
 
     var category: KerfPatternCategory {
         switch rawValue {
         case 0...31:  return .bach
-        case 32...47: return .idm
-        case 48...74: return .games
-        case 75...90: return .pc
-        default:      return .tv
+        case 32...47: return .classical
+        case 48...63: return .idm
+        case 64...87: return .chip
+        default:      return .cinema
         }
     }
 
@@ -176,344 +167,332 @@ nonisolated enum KerfPatternPreset: Int, CaseIterable, Identifiable, Sendable {
 
     var name: String {
         switch self {
-        case .bachCMinorFugue:       return "Bach · C Min Fugue"
-        case .bachLittleGMinor:      return "Bach · Little G Min"
-        case .bachDMinorToccata:     return "Bach · D Min Fugue"
-        case .bachInvention13:       return "Bach · Inv. 13 A Min"
-        case .bachCMajorFugue:       return "Bach · C Maj BWV 846"
-        case .bachGMinorWtc:         return "Bach · G Min BWV 861"
-        case .bachArtOfFugue:        return "Bach · Art of Fugue"
-        case .bachEMinorFugue:       return "Bach · E Min BWV 855"
-        case .bachCelloSuite1:       return "Bach · Cello Suite 1"
-        case .bachBadinerie:         return "Bach · Badinerie"
-        case .bachAirGString:        return "Bach · Air on G String"
-        case .bachJesuJoy:           return "Bach · Jesu, Joy"
-        case .bachGoldbergAria:      return "Bach · Goldberg Aria"
-        case .bachInvention1:        return "Bach · Inv. 1 C Maj"
-        case .bachInvention4:        return "Bach · Inv. 4 D Min"
-        case .bachInvention8:        return "Bach · Inv. 8 F Maj"
-        case .bachWtc1DMinor:        return "Bach · D Min BWV 851"
-        case .bachWtc1FMinor:        return "Bach · F Min BWV 857"
-        case .bachWtc1BbMinor:       return "Bach · Bb Min BWV 867"
-        case .bachWtc2CMinor:        return "Bach · C Min BWV 871"
-        case .bachWtc2FMinor:        return "Bach · F Min BWV 881"
-        case .bachChaconne:          return "Bach · Chaconne D Min"
-        case .bachPartita3Preludio:  return "Bach · Partita 3 E Maj"
-        case .bachDoubleViolin:      return "Bach · Double Violin"
-        case .bachBrandenburg3:      return "Bach · Brandenburg 3"
-        case .bachBrandenburg5:      return "Bach · Brandenburg 5"
-        case .bachHarpsichordDMin:   return "Bach · Concerto D Min"
-        case .bachMusicalOffering:   return "Bach · Musical Offering"
-        case .bachPassacaglia:       return "Bach · Passacaglia C Min"
-        case .bachGreatGMinor:       return "Bach · Great G Min"
-        case .bachIchRufZuDir:       return "Bach · Ich ruf zu dir"
-        case .bachMinuetG:           return "Bach · Minuet in G"
-
-        case .aphexAvril:            return "IDM · Avril 14th"
-        case .aphexXtal:             return "IDM · Xtal"
-        case .aphexAlberto:          return "IDM · Alberto"
-        case .aphexFlim:             return "IDM · Flim"
-        case .aphexHeliosphan:       return "IDM · Heliosphan"
-        case .kraftwerkModel:        return "Kraftwerk · The Model"
-        case .kraftwerkComputerLove: return "Kraftwerk · Computer Love"
-        case .kraftwerkTransEurope:  return "Kraftwerk · Trans-Europe"
-        case .kraftwerkTourDeFrance: return "Kraftwerk · Tour de France"
-        case .zombieNationKernkraft: return "Zombie Nation · Kernkraft 400"
-        case .bocRoygbiv:            return "BoC · Roygbiv"
-        case .newOrderBlueMonday:    return "New Order · Blue Monday"
-        case .moroderIFeelLove:      return "Moroder · I Feel Love"
-        case .orbitalHalcyon:        return "Orbital · Halcyon"
-        case .underworldBornSlippy:  return "Underworld · Born Slippy"
-        case .daftPunkDaFunk:        return "Daft Punk · Da Funk"
-
-        case .gameMarioOverworld:     return "Mario · Overworld"
-        case .gameAtariPitfall2:      return "Atari · Pitfall II"
-        case .gameAtariFrogger:       return "Atari · Frogger"
-        case .gameAtariMoonPatrol:    return "Atari · Moon Patrol"
-        case .gameAtariDigDug:        return "Atari · Dig Dug"
-        case .gameAtariPaperboy:      return "Atari · Paperboy"
-        case .gameAtariMarbleMadness: return "Atari · Marble Madness"
-        case .gameAtariGauntlet:      return "Atari · Gauntlet"
-        case .gameAtariPolePosition:  return "Atari · Pole Position"
-        case .gameMarioUnderground:   return "Mario · Underground"
-        case .gameZeldaOverworld:     return "Zelda · Overworld"
-        case .gameZeldaLostWoods:     return "Zelda · Lost Woods"
-        case .gameTetris:             return "Tetris · Korobeiniki"
-        case .gamePacMan:             return "Pac-Man · Theme"
-        case .gameSonicGreenHill:     return "Sonic · Green Hill"
-        case .gameMetroidBrinstar:    return "Metroid · Brinstar"
-        case .gameCastlevania:        return "Castlevania · Vampire"
-        case .gameMegaManWily:        return "Mega Man · Dr. Wily"
-        case .gameFinalFantasy:       return "Final Fantasy · Prelude"
-        case .gameChronoTrigger:      return "Chrono · Corridors"
-        case .gameLavenderTown:       return "Pokemon · Lavender"
-        case .gameMinecraftSweden:    return "Minecraft · Sweden"
-        case .gameMortalKombat:       return "Mortal Kombat · Theme"
-        case .gameGuileTheme:         return "Street Fighter · Guile"
-        case .gameHaloChant:          return "Halo · Main Theme"
-        case .gameMegalovania:        return "Undertale · Megalovania"
-        case .gameKirbyGreens:        return "Kirby · Green Greens"
-
-        case .pcDoomE1M1:             return "DOOM · E1M1 Gate"
-        case .pcKeen4Shadowlands:     return "Commander Keen 4"
-        case .pcDukeNukemGrabbag:     return "Duke Nukem 3D · Grabbag"
-        case .pcWolfenstein3D:        return "Wolfenstein 3D"
-        case .pcRiseOfTheTriad:       return "Apogee · Rise of the Triad"
-        case .pcRaptorApogee:         return "Apogee · Raptor"
-        case .pcCosmoApogee:          return "Apogee · Cosmo's Cosmic"
-        case .pcCrystalCavesApogee:   return "Apogee · Crystal Caves"
-        case .pcJazzJackrabbit:       return "Jazz Jackrabbit"
-        case .pcMonkeyIsland:         return "Monkey Island · Theme"
-        case .pcLastNinja2C64:        return "C64 · Last Ninja 2"
-        case .pcCommandoC64:          return "C64 · Commando"
-        case .pcMontyOnTheRunC64:     return "C64 · Monty on the Run"
-        case .pcGianaSistersC64:      return "C64 · Giana Sisters"
-        case .pcTurrican2C64:         return "C64 · Turrican II"
-        case .pcIntlKarateC64:        return "C64 · Intl Karate"
-
-        case .tvTwinPeaks:           return "Twin Peaks · Main"
-        case .tvStrangerThings:      return "Stranger Things"
-        case .tvXFiles:              return "The X-Files"
-        case .tvDoctorWho:           return "Doctor Who"
-        case .tvSimpsons:            return "The Simpsons"
-        case .tvSuccession:          return "Succession · Main"
-        case .tvPinkPanther:         return "Pink Panther"
-        case .tvMissionImpossible:   return "Mission Impossible"
-        case .tvKnightRider:         return "Knight Rider"
+        case .bachCMinorFugue: return "Bach · C Min Fugue"
+        case .bachLittleGMinor: return "Bach · Little G Min"
+        case .bachDMinorToccata: return "Bach · D Min Fugue"
+        case .bachInvention13: return "Bach · Inv. 13 A Min"
+        case .bachCMajorFugue: return "Bach · C Maj BWV 846"
+        case .bachGMinorWtc: return "Bach · G Min BWV 861"
+        case .bachArtOfFugue: return "Bach · Art of Fugue"
+        case .bachEMinorFugue: return "Bach · E Min BWV 855"
+        case .bachCelloSuite1: return "Bach · Cello Suite 1"
+        case .bachBadinerie: return "Bach · Badinerie"
+        case .bachAirGString: return "Bach · Air on G String"
+        case .bachJesuJoy: return "Bach · Jesu, Joy"
+        case .bachGoldbergAria: return "Bach · Goldberg Aria"
+        case .bachInvention1: return "Bach · Inv. 1 C Maj"
+        case .bachInvention4: return "Bach · Inv. 4 D Min"
+        case .bachInvention8: return "Bach · Inv. 8 F Maj"
+        case .bachWtc1DMinor: return "Bach · D Min BWV 851"
+        case .bachWtc1FMinor: return "Bach · F Min BWV 857"
+        case .bachWtc1BbMinor: return "Bach · Bb Min BWV 867"
+        case .bachWtc2CMinor: return "Bach · C Min BWV 871"
+        case .bachWtc2FMinor: return "Bach · F Min BWV 881"
+        case .bachChaconne: return "Bach · Chaconne D Min"
+        case .bachPartita3Preludio: return "Bach · Partita 3 E Maj"
+        case .bachDoubleViolin: return "Bach · Double Violin"
+        case .bachBrandenburg3: return "Bach · Brandenburg 3"
+        case .bachBrandenburg5: return "Bach · Brandenburg 5"
+        case .bachHarpsichordDMin: return "Bach · Concerto D Min"
+        case .bachMusicalOffering: return "Bach · Musical Offering"
+        case .bachPassacaglia: return "Bach · Passacaglia C Min"
+        case .bachGreatGMinor: return "Bach · Great G Min"
+        case .bachIchRufZuDir: return "Bach · Ich ruf zu dir"
+        case .bachMinuetG: return "Bach · Minuet in G"
+        case .pdMozartTurca: return "Mozart · Alla Turca"
+        case .pdMozartK525: return "Mozart · Eine Kleine"
+        case .pdMozartSym40: return "Mozart · Sym. 40 G Min"
+        case .pdBeethovenElise: return "Beethoven · Für Elise"
+        case .pdBeethovenMoonlight: return "Beethoven · Moonlight"
+        case .pdBeethovenOde: return "Beethoven · Ode to Joy"
+        case .pdBeethovenSym5: return "Beethoven · Sym. 5 C Min"
+        case .pdSatieGymno1: return "Satie · Gymnopédie 1"
+        case .pdSatieGnos1: return "Satie · Gnossienne 1"
+        case .pdChopinNocturne: return "Chopin · Nocturne Eb"
+        case .pdChopinPrel4: return "Chopin · Prelude E Min"
+        case .pdScarlattiK141: return "Scarlatti · Sonata K.141"
+        case .pdPaganiniCap24: return "Paganini · Caprice 24"
+        case .pdPachelbelCanon: return "Pachelbel · Canon in D"
+        case .pdVivaldiWinter: return "Vivaldi · Winter Allegro"
+        case .pdDebussyClair: return "Debussy · Clair de Lune"
+        case .origAcid303: return "Acid · 303 Squelch"
+        case .origBerlin132: return "Berlin · Warehouse 132"
+        case .origIdmClock: return "IDM · Broken Clock"
+        case .origIdmGlass: return "IDM · Glass Rain"
+        case .origElectroWalk: return "Electro · Robotic Walk"
+        case .origDubEcho: return "Dub · Chord Echo"
+        case .origDetroitArp: return "Detroit · Motor Arp"
+        case .origMinimal16: return "Minimal · Micro Pulse"
+        case .origTapeDrift: return "Ambient · Tape Drift"
+        case .origPolyBreak: return "IDM · Polyrhythm 5/16"
+        case .origSynth84: return "Synth · Arpeggio 84"
+        case .origHypno16: return "Techno · Hypnotic 16"
+        case .origMusicBox: return "IDM · Toy Piano"
+        case .origVocoder: return "Electro · Vocoder Line"
+        case .origSilverSlide: return "Acid · Silver Slide"
+        case .origSubHorizon: return "Ambient · Sub Horizon"
+        case .chipOverworld: return "8-Bit · Overworld Run"
+        case .chipDungeon: return "8-Bit · Dungeon Crawl"
+        case .chipBoss: return "8-Bit · Boss Phase"
+        case .chipSkyCastle: return "8-Bit · Sky Castle"
+        case .chipStarlight: return "8-Bit · Starlight Stage"
+        case .chipWarp: return "8-Bit · Warp Zone"
+        case .c64SidArp: return "C64 · SID Arpeggio"
+        case .c64Ninja: return "C64 · Shadow Alley"
+        case .c64March: return "C64 · Pixel March"
+        case .c64Cyber: return "C64 · Cyber Runner"
+        case .arcMaze: return "Arcade · Maze Chase"
+        case .arcSpace: return "Arcade · Lunar Patrol"
+        case .arcCanyon: return "Arcade · Canyon Jump"
+        case .arcRacer: return "Arcade · Neon Racer"
+        case .dosMetal: return "DOS · Heavy Riff"
+        case .dosCommander: return "DOS · Mars Explorer"
+        case .dosCave: return "DOS · Crystal Cavern"
+        case .dosPirate: return "DOS · Harbor Jig"
+        case .dosJetpack: return "DOS · Sky Fortress"
+        case .pdKorobeiniki: return "Folk · Korobeiniki (PD)"
+        case .pdGreensleeves: return "Folk · Greensleeves (PD)"
+        case .pdMountainKing: return "Grieg · Mountain King (PD)"
+        case .chipWaltz: return "Chip · Underwater Waltz"
+        case .chipFanfare: return "Chip · Victory Fanfare"
+        case .cinNoirFog: return "Noir · Pine Fog"
+        case .cinAnalogPulse: return "Sci-Fi · Analog Pulse"
+        case .cinMidnight: return "Mystery · Midnight Signal"
+        case .cinGallop: return "Time · Galloping Bass"
+        case .cinOddMeter: return "Tension · Odd Meter"
+        case .cinSneak: return "Heist · Chromatic Sneak"
+        case .cinSpy54: return "Spy · 5/4 Pulse"
+        case .cinHighway: return "Synth · Highway Night"
+        case .cinStrings: return "Drama · Minor Strings"
+        case .cinMusicBox: return "Suspense · Music Box"
+        case .cinOrbit: return "Space · Deep Orbit"
+        case .cinRainAlley: return "Noir · Rainy Alley"
         }
     }
 
     var shortLabel: String {
         switch self {
-        case .bachCMinorFugue:       return "BWV 847"
-        case .bachLittleGMinor:      return "BWV 578"
-        case .bachDMinorToccata:     return "BWV 565"
-        case .bachInvention13:       return "BWV 784"
-        case .bachCMajorFugue:       return "BWV 846"
-        case .bachGMinorWtc:         return "BWV 861"
-        case .bachArtOfFugue:        return "BWV 1080"
-        case .bachEMinorFugue:       return "BWV 855"
-        case .bachCelloSuite1:       return "BWV 1007"
-        case .bachBadinerie:         return "BWV 1067"
-        case .bachAirGString:        return "BWV 1068"
-        case .bachJesuJoy:           return "BWV 147"
-        case .bachGoldbergAria:      return "BWV 988"
-        case .bachInvention1:        return "BWV 772"
-        case .bachInvention4:        return "BWV 775"
-        case .bachInvention8:        return "BWV 779"
-        case .bachWtc1DMinor:        return "BWV 851"
-        case .bachWtc1FMinor:        return "BWV 857"
-        case .bachWtc1BbMinor:       return "BWV 867"
-        case .bachWtc2CMinor:        return "BWV 871"
-        case .bachWtc2FMinor:        return "BWV 881"
-        case .bachChaconne:          return "BWV 1004"
-        case .bachPartita3Preludio:  return "BWV 1006"
-        case .bachDoubleViolin:      return "BWV 1043"
-        case .bachBrandenburg3:      return "BWV 1048"
-        case .bachBrandenburg5:      return "BWV 1050"
-        case .bachHarpsichordDMin:   return "BWV 1052"
-        case .bachMusicalOffering:   return "BWV 1079"
-        case .bachPassacaglia:       return "BWV 582"
-        case .bachGreatGMinor:       return "BWV 542"
-        case .bachIchRufZuDir:       return "BWV 639"
-        case .bachMinuetG:           return "BWV 114"
-
-        case .aphexAvril:            return "AVRIL"
-        case .aphexXtal:             return "XTAL"
-        case .aphexAlberto:          return "ALBERTO"
-        case .aphexFlim:             return "FLIM"
-        case .aphexHeliosphan:       return "HELIOS"
-        case .kraftwerkModel:        return "MODEL"
-        case .kraftwerkComputerLove: return "COMP LUV"
-        case .kraftwerkTransEurope:  return "TRANS-EU"
-        case .kraftwerkTourDeFrance: return "TOUR FR"
-        case .zombieNationKernkraft: return "KERNKRFT"
-        case .bocRoygbiv:            return "ROYGBIV"
-        case .newOrderBlueMonday:    return "BLUE MON"
-        case .moroderIFeelLove:      return "MORODER"
-        case .orbitalHalcyon:        return "HALCYON"
-        case .underworldBornSlippy:  return "SLIPPY"
-        case .daftPunkDaFunk:        return "DA FUNK"
-
-        case .gameMarioOverworld:     return "MARIO"
-        case .gameAtariPitfall2:      return "PITFALL2"
-        case .gameAtariFrogger:       return "FROGGER"
-        case .gameAtariMoonPatrol:    return "MOON PTR"
-        case .gameAtariDigDug:        return "DIG DUG"
-        case .gameAtariPaperboy:      return "PAPERBOY"
-        case .gameAtariMarbleMadness: return "MARBLE M"
-        case .gameAtariGauntlet:      return "GAUNTLET"
-        case .gameAtariPolePosition:  return "POLE POS"
-        case .gameMarioUnderground:   return "UNDERGRD"
-        case .gameZeldaOverworld:     return "ZELDA"
-        case .gameZeldaLostWoods:     return "LOST WDS"
-        case .gameTetris:             return "TETRIS"
-        case .gamePacMan:             return "PAC-MAN"
-        case .gameSonicGreenHill:     return "SONIC"
-        case .gameMetroidBrinstar:    return "METROID"
-        case .gameCastlevania:        return "VAMPIRE"
-        case .gameMegaManWily:        return "WILY"
-        case .gameFinalFantasy:       return "FF HARP"
-        case .gameChronoTrigger:      return "CHRONO"
-        case .gameLavenderTown:       return "LAVENDER"
-        case .gameMinecraftSweden:    return "SWEDEN"
-        case .gameMortalKombat:       return "KOMBAT"
-        case .gameGuileTheme:         return "GUILE"
-        case .gameHaloChant:          return "HALO"
-        case .gameMegalovania:        return "MEGALO"
-        case .gameKirbyGreens:        return "KIRBY"
-
-        case .pcDoomE1M1:             return "DOOM"
-        case .pcKeen4Shadowlands:     return "KEEN 4"
-        case .pcDukeNukemGrabbag:     return "DUKE 3D"
-        case .pcWolfenstein3D:        return "WOLF 3D"
-        case .pcRiseOfTheTriad:       return "ROTT"
-        case .pcRaptorApogee:         return "RAPTOR"
-        case .pcCosmoApogee:          return "COSMO"
-        case .pcCrystalCavesApogee:   return "CRYSTAL"
-        case .pcJazzJackrabbit:       return "JAZZ JR"
-        case .pcMonkeyIsland:         return "MONKEY I"
-        case .pcLastNinja2C64:        return "L. NINJA"
-        case .pcCommandoC64:          return "COMMANDO"
-        case .pcMontyOnTheRunC64:     return "MONTY64"
-        case .pcGianaSistersC64:      return "GIANA64"
-        case .pcTurrican2C64:         return "TURRICAN"
-        case .pcIntlKarateC64:        return "INTL KAR"
-
-        case .tvTwinPeaks:           return "TWIN PKS"
-        case .tvStrangerThings:      return "STRANGER"
-        case .tvXFiles:              return "X-FILES"
-        case .tvDoctorWho:           return "DR WHO"
-        case .tvSimpsons:            return "SIMPSONS"
-        case .tvSuccession:          return "SUCCESSN"
-        case .tvPinkPanther:         return "PANTHER"
-        case .tvMissionImpossible:   return "MISSION"
-        case .tvKnightRider:         return "KNIGHT"
+        case .bachCMinorFugue: return "BWV 847"
+        case .bachLittleGMinor: return "BWV 578"
+        case .bachDMinorToccata: return "BWV 565"
+        case .bachInvention13: return "BWV 784"
+        case .bachCMajorFugue: return "BWV 846"
+        case .bachGMinorWtc: return "BWV 861"
+        case .bachArtOfFugue: return "BWV 1080"
+        case .bachEMinorFugue: return "BWV 855"
+        case .bachCelloSuite1: return "BWV 1007"
+        case .bachBadinerie: return "BWV 1067"
+        case .bachAirGString: return "BWV 1068"
+        case .bachJesuJoy: return "BWV 147"
+        case .bachGoldbergAria: return "BWV 988"
+        case .bachInvention1: return "BWV 772"
+        case .bachInvention4: return "BWV 775"
+        case .bachInvention8: return "BWV 779"
+        case .bachWtc1DMinor: return "BWV 851"
+        case .bachWtc1FMinor: return "BWV 857"
+        case .bachWtc1BbMinor: return "BWV 867"
+        case .bachWtc2CMinor: return "BWV 871"
+        case .bachWtc2FMinor: return "BWV 881"
+        case .bachChaconne: return "BWV 1004"
+        case .bachPartita3Preludio: return "BWV 1006"
+        case .bachDoubleViolin: return "BWV 1043"
+        case .bachBrandenburg3: return "BWV 1048"
+        case .bachBrandenburg5: return "BWV 1050"
+        case .bachHarpsichordDMin: return "BWV 1052"
+        case .bachMusicalOffering: return "BWV 1079"
+        case .bachPassacaglia: return "BWV 582"
+        case .bachGreatGMinor: return "BWV 542"
+        case .bachIchRufZuDir: return "BWV 639"
+        case .bachMinuetG: return "BWV 114"
+        case .pdMozartTurca: return "ALLA TUR"
+        case .pdMozartK525: return "EINE KLE"
+        case .pdMozartSym40: return "SYM. 40"
+        case .pdBeethovenElise: return "FÜR ELIS"
+        case .pdBeethovenMoonlight: return "MOONLIGH"
+        case .pdBeethovenOde: return "ODE TO J"
+        case .pdBeethovenSym5: return "SYM. 5 C"
+        case .pdSatieGymno1: return "GYMNOPÉD"
+        case .pdSatieGnos1: return "GNOSSIEN"
+        case .pdChopinNocturne: return "NOCTURNE"
+        case .pdChopinPrel4: return "PRELUDE"
+        case .pdScarlattiK141: return "SONATA K"
+        case .pdPaganiniCap24: return "CAPRICE"
+        case .pdPachelbelCanon: return "CANON IN"
+        case .pdVivaldiWinter: return "WINTER A"
+        case .pdDebussyClair: return "CLAIR DE"
+        case .origAcid303: return "303 SQUE"
+        case .origBerlin132: return "WAREHOUS"
+        case .origIdmClock: return "BROKEN C"
+        case .origIdmGlass: return "GLASS RA"
+        case .origElectroWalk: return "ROBOTIC"
+        case .origDubEcho: return "CHORD EC"
+        case .origDetroitArp: return "MOTOR AR"
+        case .origMinimal16: return "MICRO PU"
+        case .origTapeDrift: return "TAPE DRI"
+        case .origPolyBreak: return "POLYRHYT"
+        case .origSynth84: return "ARPEGGIO"
+        case .origHypno16: return "HYPNOTIC"
+        case .origMusicBox: return "TOY PIAN"
+        case .origVocoder: return "VOCODER"
+        case .origSilverSlide: return "SILVER S"
+        case .origSubHorizon: return "SUB HORI"
+        case .chipOverworld: return "OVERWORL"
+        case .chipDungeon: return "DUNGEON"
+        case .chipBoss: return "BOSS PHA"
+        case .chipSkyCastle: return "SKY CAST"
+        case .chipStarlight: return "STARLIGH"
+        case .chipWarp: return "WARP ZON"
+        case .c64SidArp: return "SID ARPE"
+        case .c64Ninja: return "SHADOW A"
+        case .c64March: return "PIXEL MA"
+        case .c64Cyber: return "CYBER RU"
+        case .arcMaze: return "MAZE CHA"
+        case .arcSpace: return "LUNAR PA"
+        case .arcCanyon: return "CANYON J"
+        case .arcRacer: return "NEON RAC"
+        case .dosMetal: return "HEAVY RI"
+        case .dosCommander: return "MARS EXP"
+        case .dosCave: return "CRYSTAL"
+        case .dosPirate: return "HARBOR J"
+        case .dosJetpack: return "SKY FORT"
+        case .pdKorobeiniki: return "KOROBEIN"
+        case .pdGreensleeves: return "GREENSLE"
+        case .pdMountainKing: return "MOUNTAIN"
+        case .chipWaltz: return "UNDERWAT"
+        case .chipFanfare: return "VICTORY"
+        case .cinNoirFog: return "PINE FOG"
+        case .cinAnalogPulse: return "ANALOG P"
+        case .cinMidnight: return "MIDNIGHT"
+        case .cinGallop: return "GALLOPIN"
+        case .cinOddMeter: return "ODD METE"
+        case .cinSneak: return "CHROMATI"
+        case .cinSpy54: return "5/4 PULS"
+        case .cinHighway: return "HIGHWAY"
+        case .cinStrings: return "MINOR ST"
+        case .cinMusicBox: return "MUSIC BO"
+        case .cinOrbit: return "DEEP ORB"
+        case .cinRainAlley: return "RAINY AL"
         }
     }
 
     var lcdCode: String {
         switch category {
-        case .bach:  return String(format: "b-%02d", rawValue + 1)
-        case .idm:   return String(format: "I-%02d", rawValue - 31)
-        case .games: return String(format: "G-%02d", rawValue - 47)
-        case .pc:    return String(format: "P-%02d", rawValue - 74)
-        case .tv:    return String(format: "t-%02d", rawValue - 90)
+        case .bach:      return String(format: "b-%02d", rawValue + 1)
+        case .classical: return String(format: "C-%02d", rawValue - 31)
+        case .idm:       return String(format: "I-%02d", rawValue - 47)
+        case .chip:      return String(format: "H-%02d", rawValue - 63)
+        case .cinema:    return String(format: "F-%02d", rawValue - 87)
         }
     }
 
     var defaultBPM: Float {
         switch self {
-        case .bachCMinorFugue:       return 94
-        case .bachLittleGMinor:      return 102
-        case .bachDMinorToccata:     return 112
-        case .bachInvention13:       return 104
-        case .bachCMajorFugue:       return 86
-        case .bachGMinorWtc:         return 84
-        case .bachArtOfFugue:        return 82
-        case .bachEMinorFugue:       return 108
-        case .bachCelloSuite1:       return 92
-        case .bachBadinerie:         return 128
-        case .bachAirGString:        return 72
-        case .bachJesuJoy:           return 96
-        case .bachGoldbergAria:      return 76
-        case .bachInvention1:        return 104
-        case .bachInvention4:        return 116
-        case .bachInvention8:        return 118
-        case .bachWtc1DMinor:        return 112
-        case .bachWtc1FMinor:        return 78
-        case .bachWtc1BbMinor:       return 74
-        case .bachWtc2CMinor:        return 92
-        case .bachWtc2FMinor:        return 106
-        case .bachChaconne:          return 84
-        case .bachPartita3Preludio:  return 126
-        case .bachDoubleViolin:      return 114
-        case .bachBrandenburg3:      return 116
-        case .bachBrandenburg5:      return 120
-        case .bachHarpsichordDMin:   return 118
-        case .bachMusicalOffering:   return 78
-        case .bachPassacaglia:       return 86
-        case .bachGreatGMinor:       return 110
-        case .bachIchRufZuDir:       return 74
-        case .bachMinuetG:           return 108
-
-        case .aphexAvril:            return 78
-        case .aphexXtal:             return 126
-        case .aphexAlberto:          return 94
-        case .aphexFlim:             return 136
-        case .aphexHeliosphan:       return 130
-        case .kraftwerkModel:        return 122
-        case .kraftwerkComputerLove: return 124
-        case .kraftwerkTransEurope:  return 116
-        case .kraftwerkTourDeFrance: return 130
-        case .zombieNationKernkraft: return 140
-        case .bocRoygbiv:            return 84
-        case .newOrderBlueMonday:    return 130
-        case .moroderIFeelLove:      return 126
-        case .orbitalHalcyon:        return 130
-        case .underworldBornSlippy:  return 140
-        case .daftPunkDaFunk:        return 111
-
-        case .gameMarioOverworld:     return 100
-        case .gameAtariPitfall2:      return 126
-        case .gameAtariFrogger:       return 132
-        case .gameAtariMoonPatrol:    return 122
-        case .gameAtariDigDug:        return 134
-        case .gameAtariPaperboy:      return 136
-        case .gameAtariMarbleMadness: return 128
-        case .gameAtariGauntlet:      return 118
-        case .gameAtariPolePosition:  return 132
-        case .gameMarioUnderground:   return 104
-        case .gameZeldaOverworld:     return 118
-        case .gameZeldaLostWoods:     return 126
-        case .gameTetris:             return 132
-        case .gamePacMan:             return 116
-        case .gameSonicGreenHill:     return 118
-        case .gameMetroidBrinstar:    return 110
-        case .gameCastlevania:        return 124
-        case .gameMegaManWily:        return 134
-        case .gameFinalFantasy:       return 106
-        case .gameChronoTrigger:      return 96
-        case .gameLavenderTown:       return 112
-        case .gameMinecraftSweden:    return 74
-        case .gameMortalKombat:       return 134
-        case .gameGuileTheme:         return 116
-        case .gameHaloChant:          return 86
-        case .gameMegalovania:        return 120
-        case .gameKirbyGreens:        return 124
-
-        case .pcDoomE1M1:             return 138
-        case .pcKeen4Shadowlands:     return 128
-        case .pcDukeNukemGrabbag:     return 126
-        case .pcWolfenstein3D:        return 124
-        case .pcRiseOfTheTriad:       return 132
-        case .pcRaptorApogee:         return 130
-        case .pcCosmoApogee:          return 124
-        case .pcCrystalCavesApogee:   return 126
-        case .pcJazzJackrabbit:       return 136
-        case .pcMonkeyIsland:         return 114
-        case .pcLastNinja2C64:        return 118
-        case .pcCommandoC64:          return 132
-        case .pcMontyOnTheRunC64:     return 136
-        case .pcGianaSistersC64:      return 124
-        case .pcTurrican2C64:         return 126
-        case .pcIntlKarateC64:        return 118
-
-        case .tvTwinPeaks:           return 88
-        case .tvStrangerThings:      return 84
-        case .tvXFiles:              return 118
-        case .tvDoctorWho:           return 124
-        case .tvSimpsons:            return 128
-        case .tvSuccession:          return 92
-        case .tvPinkPanther:         return 110
-        case .tvMissionImpossible:   return 132
-        case .tvKnightRider:         return 116
+        case .bachCMinorFugue: return 94
+        case .bachLittleGMinor: return 102
+        case .bachDMinorToccata: return 112
+        case .bachInvention13: return 104
+        case .bachCMajorFugue: return 86
+        case .bachGMinorWtc: return 84
+        case .bachArtOfFugue: return 82
+        case .bachEMinorFugue: return 108
+        case .bachCelloSuite1: return 92
+        case .bachBadinerie: return 128
+        case .bachAirGString: return 72
+        case .bachJesuJoy: return 96
+        case .bachGoldbergAria: return 76
+        case .bachInvention1: return 104
+        case .bachInvention4: return 116
+        case .bachInvention8: return 118
+        case .bachWtc1DMinor: return 112
+        case .bachWtc1FMinor: return 78
+        case .bachWtc1BbMinor: return 74
+        case .bachWtc2CMinor: return 92
+        case .bachWtc2FMinor: return 106
+        case .bachChaconne: return 84
+        case .bachPartita3Preludio: return 126
+        case .bachDoubleViolin: return 114
+        case .bachBrandenburg3: return 116
+        case .bachBrandenburg5: return 120
+        case .bachHarpsichordDMin: return 118
+        case .bachMusicalOffering: return 78
+        case .bachPassacaglia: return 86
+        case .bachGreatGMinor: return 110
+        case .bachIchRufZuDir: return 74
+        case .bachMinuetG: return 108
+        case .pdMozartTurca: return 126
+        case .pdMozartK525: return 132
+        case .pdMozartSym40: return 136
+        case .pdBeethovenElise: return 104
+        case .pdBeethovenMoonlight: return 72
+        case .pdBeethovenOde: return 118
+        case .pdBeethovenSym5: return 116
+        case .pdSatieGymno1: return 76
+        case .pdSatieGnos1: return 82
+        case .pdChopinNocturne: return 78
+        case .pdChopinPrel4: return 74
+        case .pdScarlattiK141: return 138
+        case .pdPaganiniCap24: return 128
+        case .pdPachelbelCanon: return 96
+        case .pdVivaldiWinter: return 136
+        case .pdDebussyClair: return 76
+        case .origAcid303: return 132
+        case .origBerlin132: return 132
+        case .origIdmClock: return 118
+        case .origIdmGlass: return 104
+        case .origElectroWalk: return 124
+        case .origDubEcho: return 114
+        case .origDetroitArp: return 128
+        case .origMinimal16: return 126
+        case .origTapeDrift: return 86
+        case .origPolyBreak: return 134
+        case .origSynth84: return 120
+        case .origHypno16: return 136
+        case .origMusicBox: return 98
+        case .origVocoder: return 122
+        case .origSilverSlide: return 130
+        case .origSubHorizon: return 82
+        case .chipOverworld: return 140
+        case .chipDungeon: return 128
+        case .chipBoss: return 150
+        case .chipSkyCastle: return 132
+        case .chipStarlight: return 134
+        case .chipWarp: return 142
+        case .c64SidArp: return 136
+        case .c64Ninja: return 124
+        case .c64March: return 132
+        case .c64Cyber: return 138
+        case .arcMaze: return 136
+        case .arcSpace: return 126
+        case .arcCanyon: return 132
+        case .arcRacer: return 144
+        case .dosMetal: return 146
+        case .dosCommander: return 128
+        case .dosCave: return 120
+        case .dosPirate: return 124
+        case .dosJetpack: return 136
+        case .pdKorobeiniki: return 138
+        case .pdGreensleeves: return 98
+        case .pdMountainKing: return 126
+        case .chipWaltz: return 108
+        case .chipFanfare: return 136
+        case .cinNoirFog: return 86
+        case .cinAnalogPulse: return 88
+        case .cinMidnight: return 116
+        case .cinGallop: return 124
+        case .cinOddMeter: return 126
+        case .cinSneak: return 108
+        case .cinSpy54: return 132
+        case .cinHighway: return 118
+        case .cinStrings: return 92
+        case .cinMusicBox: return 90
+        case .cinOrbit: return 84
+        case .cinRainAlley: return 94
         }
     }
 
     var stepsPerBeat: Double { 4.0 }
 
-    /// Unique pitch classes (`0..11`) present in this melody for constraining the playable keyboard.
+    /// Unique pitch classes (0..11) present in this melody for constraining the playable keyboard.
     var pitchClasses: Set<Int> {
         var set = Set<Int>()
         for step in melodySteps {
@@ -526,932 +505,705 @@ nonisolated enum KerfPatternPreset: Int, CaseIterable, Identifiable, Sendable {
     /// 32-step melodic + contrapuntal/bass sequence.
     var melodySteps: [KerfMelodyStep] {
         switch self {
-        // MARK: 8 Bach Fugues
         case .bachCMinorFugue:
-            // WTC I, Fugue No. 2 in C Minor (BWV 847)
             return Self.makeSteps(
                 [72, 71, 72, 67, 68, 72, 71, 72, 74, 67, 72, 71, 72, 74, 65, 67,
                  68, 67, 65, 63, 65, 63, 62, 60, 62, 60, 59, 60, 62, 55, 60, 63],
                 bass: [48, nil, nil, nil, nil, nil, nil, nil, 55, nil, nil, nil, nil, nil, 53, nil,
-                       56, nil, nil, nil, 53, nil, nil, nil, 55, nil, nil, nil, nil, 43, 48, nil]
+                 56, nil, nil, nil, 53, nil, nil, nil, 55, nil, nil, nil, nil, 43, 48, nil]
             )
-
         case .bachLittleGMinor:
-            // Organ "Little" Fugue in G Minor (BWV 578)
             return Self.makeSteps(
                 [67, nil, 74, nil, 70, nil, 69, 67, 70, 69, 67, 66, 69, nil, 62, nil,
                  67, 62, 69, 62, 70, 69, 67, 69, 62, 67, 62, 69, 62, 70, 69, 67],
                 bass: [43, nil, nil, nil, 46, nil, nil, nil, 50, nil, nil, nil, 50, nil, 38, nil,
-                       43, nil, nil, nil, 46, nil, nil, nil, 50, nil, nil, nil, nil, 43, nil, nil]
+                 43, nil, nil, nil, 46, nil, nil, nil, 50, nil, nil, nil, nil, 43, nil, nil]
             )
-
         case .bachDMinorToccata:
-            // Toccata & Fugue in D Minor (BWV 565)
             return Self.makeSteps(
                 [69, 67, 69, nil, nil, nil, 67, 65, 64, 62, 61, nil, 62, nil, nil, nil,
                  69, 67, 69, 65, 69, 64, 69, 62, 69, 61, 69, 62, 69, 64, 65, 67],
                 bass: [38, nil, nil, nil, nil, nil, nil, nil, 45, nil, nil, nil, 38, nil, nil, nil,
-                       50, nil, nil, nil, 45, nil, nil, nil, 45, nil, nil, nil, 50, nil, nil, nil]
+                 50, nil, nil, nil, 45, nil, nil, nil, 45, nil, nil, nil, 50, nil, nil, nil]
             )
-
         case .bachInvention13:
-            // Two-Part Invention No. 13 in A Minor (BWV 784)
             return Self.makeSteps(
                 [nil, 64, 69, 72, 71, 64, 71, 74, 72, 76, 68, 76, 69, 64, 60, 64,
                  65, 69, 74, 77, 76, 74, 72, 71, 72, 69, 68, 71, 69, 64, 60, 57],
                 bass: [45, nil, nil, nil, 44, nil, nil, nil, 45, nil, 52, nil, 57, nil, nil, nil,
-                       50, nil, nil, nil, 52, nil, nil, nil, 45, nil, 40, nil, 45, nil, nil, nil]
+                 50, nil, nil, nil, 52, nil, nil, nil, 45, nil, 40, nil, 45, nil, nil, nil]
             )
-
         case .bachCMajorFugue:
-            // WTC I, Fugue No. 1 in C Major (BWV 846) subject + tonal answer
             return Self.makeSteps(
                 [nil, 60, 62, 64, 65, nil, 67, 65, 64, 69, 62, 67, nil, 65, 64, 62,
                  64, 67, 69, 71, 72, nil, 74, 72, 71, 69, 67, 65, 64, 62, 60, nil],
                 bass: [48, nil, nil, nil, 53, nil, 48, nil, 52, nil, 50, 43, nil, nil, 48, nil,
-                       55, nil, nil, nil, 48, nil, 50, nil, 43, nil, 48, nil, 52, 55, 48, nil]
+                 55, nil, nil, nil, 48, nil, 50, nil, 43, nil, 48, nil, 52, 55, 48, nil]
             )
-
         case .bachGMinorWtc:
-            // WTC I, Fugue No. 16 in G Minor (BWV 861) subject + answer
             return Self.makeSteps(
                 [nil, 62, 63, 62, 67, nil, 66, 67, 69, 67, 66, 67, 62, nil, 70, 69,
                  67, 65, 63, 62, 63, 65, 67, 69, 70, nil, 69, 67, 66, 69, 67, nil],
                 bass: [43, nil, nil, nil, 46, nil, 50, nil, 43, nil, 50, nil, 46, nil, 43, nil,
-                       48, nil, 50, nil, 51, nil, 48, nil, 46, nil, 50, nil, 38, nil, 43, nil]
+                 48, nil, 50, nil, 51, nil, 48, nil, 46, nil, 50, nil, 38, nil, 43, nil]
             )
-
         case .bachArtOfFugue:
-            // The Art of Fugue, Contrapunctus I in D Minor (BWV 1080)
             return Self.makeSteps(
                 [62, nil, 69, nil, 65, nil, 62, nil, 61, nil, 62, 64, 65, nil, 64, 62,
                  69, nil, 74, nil, 72, nil, 70, 69, 67, 65, 64, 62, 61, 64, 62, nil],
                 bass: [38, nil, nil, nil, 45, nil, nil, nil, 45, nil, nil, nil, 50, nil, 48, nil,
-                       45, nil, 50, nil, 48, nil, 46, nil, 43, nil, 45, nil, 33, nil, 38, nil]
+                 45, nil, 50, nil, 48, nil, 46, nil, 43, nil, 45, nil, 33, nil, 38, nil]
             )
-
         case .bachEMinorFugue:
-            // WTC I, Fugue No. 10 in E Minor (BWV 855) chromatic two-voice fugue
             return Self.makeSteps(
                 [64, 67, 71, 69, 71, 68, 69, 67, 66, 67, 64, 66, 63, 64, 59, 64,
                  67, 71, 76, 75, 76, 72, 71, 69, 67, 66, 64, 63, 64, 66, 67, 64],
                 bass: [40, nil, nil, nil, 47, nil, nil, nil, 45, nil, 43, nil, 47, nil, 40, nil,
-                       52, nil, 48, nil, 47, nil, 45, nil, 43, nil, 47, nil, 40, nil, 47, nil]
+                 52, nil, 48, nil, 47, nil, 45, nil, 43, nil, 47, nil, 40, nil, 47, nil]
             )
-
         case .bachCelloSuite1:
-            // Cello Suite No. 1 in G Major, Prelude (BWV 1007)
             return Self.makeSteps(
                 [55, 62, 71, 69, 71, 62, 71, 62, 55, 64, 72, 71, 72, 64, 72, 64,
                  55, 66, 72, 71, 72, 66, 72, 66, 55, 67, 71, 69, 71, 67, 71, 67],
                 bass: [43, nil, nil, nil, nil, nil, nil, nil, 43, nil, nil, nil, nil, nil, nil, nil,
-                       43, nil, nil, nil, nil, nil, nil, nil, 43, nil, nil, nil, 50, nil, 43, nil]
+                 43, nil, nil, nil, nil, nil, nil, nil, 43, nil, nil, nil, 50, nil, 43, nil]
             )
-
         case .bachBadinerie:
-            // Orchestral Suite No. 2 in B Minor, Badinerie (BWV 1067)
             return Self.makeSteps(
                 [71, 74, 71, 66, 71, 66, 62, 66, 59, nil, 62, 66, 71, 66, 71, 74,
                  73, 71, 73, 69, 71, 69, 67, 66, 67, 66, 64, 62, 61, 66, 59, nil],
                 bass: [47, nil, 54, nil, 47, nil, 54, nil, 47, nil, 50, nil, 54, nil, 47, nil,
-                       49, nil, 54, nil, 47, nil, 52, nil, 43, nil, 42, nil, 49, nil, 47, nil]
+                 49, nil, 54, nil, 47, nil, 52, nil, 43, nil, 42, nil, 49, nil, 47, nil]
             )
-
         case .bachAirGString:
-            // Orchestral Suite No. 3 in D Major, Air on the G String (BWV 1068)
             return Self.makeSteps(
                 [78, nil, nil, nil, 76, 74, 73, 71, 69, nil, 71, 73, 74, nil, 71, 69,
                  67, nil, 66, 64, 66, nil, 69, 71, 73, nil, 74, 76, 74, nil, nil, nil],
                 bass: [50, nil, 38, nil, 49, nil, 37, nil, 47, nil, 35, nil, 45, nil, 33, nil,
-                       43, nil, 31, nil, 44, nil, 32, nil, 45, nil, 33, nil, 50, nil, 38, nil]
+                 43, nil, 31, nil, 44, nil, 32, nil, 45, nil, 33, nil, 50, nil, 38, nil]
             )
-
         case .bachJesuJoy:
-            // Cantata BWV 147 — Jesu, Joy of Man's Desiring in G Major
             return Self.makeSteps(
                 [67, 69, 71, 74, 72, 72, 76, 74, 74, 79, 78, 79, 74, 71, 67, 69,
                  71, 72, 74, 76, 74, 72, 71, 69, 71, 67, 66, 67, 69, 74, 71, 67],
                 bass: [43, nil, nil, 47, nil, nil, 48, nil, nil, 50, nil, nil, 47, nil, 43, nil,
-                       47, nil, nil, 48, nil, nil, 50, nil, 43, nil, 50, nil, 50, nil, 43, nil]
+                 47, nil, nil, 48, nil, nil, 50, nil, 43, nil, 50, nil, 50, nil, 43, nil]
             )
-
         case .bachGoldbergAria:
-            // Goldberg Variations, Aria in G Major (BWV 988)
             return Self.makeSteps(
                 [79, nil, 79, nil, 81, 79, 78, 76, 74, nil, 71, nil, 72, 74, 76, 74,
                  72, nil, 71, 69, 67, nil, 66, 67, 69, nil, 71, 69, 67, nil, nil, nil],
                 bass: [55, nil, nil, nil, 54, nil, nil, nil, 52, nil, nil, nil, 50, nil, nil, nil,
-                       47, nil, nil, nil, 48, nil, nil, nil, 50, nil, 38, nil, 43, nil, nil, nil]
+                 47, nil, nil, nil, 48, nil, nil, nil, 50, nil, 38, nil, 43, nil, nil, nil]
             )
-
         case .bachInvention1:
-            // Two-Part Invention No. 1 in C Major (BWV 772)
             return Self.makeSteps(
                 [nil, 60, 62, 64, 65, 62, 64, 60, 67, 72, 71, 72, 74, 67, 69, 71,
                  72, 69, 71, 67, 74, 76, 74, 72, 71, 69, 67, 65, 64, 62, 60, nil],
                 bass: [nil, nil, nil, nil, nil, nil, nil, nil, nil, 48, 50, 52, 53, 50, 52, 48,
-                       55, 60, 59, 60, 62, 55, 57, 59, 60, 53, 55, 50, 48, nil, 48, nil]
+                 55, 60, 59, 60, 62, 55, 57, 59, 60, 53, 55, 50, 48, nil, 48, nil]
             )
-
         case .bachInvention4:
-            // Two-Part Invention No. 4 in D Minor (BWV 775)
             return Self.makeSteps(
                 [62, 64, 65, 67, 69, 70, 61, 70, 69, 67, 65, 64, 65, 69, 74, 69,
                  70, 69, 67, 65, 64, 67, 72, 67, 69, 67, 65, 64, 62, 61, 62, nil],
                 bass: [38, nil, nil, nil, 45, nil, 37, nil, 38, nil, 41, nil, 50, 52, 53, 55,
-                       57, 58, 49, 58, 57, 55, 53, 52, 53, 50, 45, 49, 50, nil, 38, nil]
+                 57, 58, 49, 58, 57, 55, 53, 52, 53, 50, 45, 49, 50, nil, 38, nil]
             )
-
         case .bachInvention8:
-            // Two-Part Invention No. 8 in F Major (BWV 779)
             return Self.makeSteps(
                 [nil, 65, 69, 65, 72, 65, 77, 76, 74, 72, 70, 69, 67, 65, 67, 69,
                  70, 67, 72, 70, 69, 67, 65, 64, 65, 69, 72, 77, 72, 69, 65, nil],
                 bass: [nil, nil, nil, nil, nil, 53, 57, 53, 60, 53, 65, 64, 62, 60, 58, 57,
-                       55, 53, 55, 57, 58, 55, 60, 52, 53, nil, 48, nil, 41, nil, 41, nil]
+                 55, 53, 55, 57, 58, 55, 60, 52, 53, nil, 48, nil, 41, nil, 41, nil]
             )
-
         case .bachWtc1DMinor:
-            // WTC I, Prelude & Fugue No. 6 in D Minor (BWV 851)
             return Self.makeSteps(
                 [62, 65, 69, 74, 70, 69, 67, 65, 64, 67, 70, 73, 70, 69, 67, 64,
                  65, 69, 74, 77, 76, 74, 73, 74, 70, 69, 67, 65, 64, 61, 62, nil],
                 bass: [38, nil, 50, nil, 38, nil, 50, nil, 45, nil, 52, nil, 45, nil, 49, nil,
-                       50, nil, 46, nil, 43, nil, 45, nil, 46, nil, 43, nil, 45, nil, 38, nil]
+                 50, nil, 46, nil, 43, nil, 45, nil, 46, nil, 43, nil, 45, nil, 38, nil]
             )
-
         case .bachWtc1FMinor:
-            // WTC I, Fugue No. 12 in F Minor (BWV 857) chromatic subject
             return Self.makeSteps(
                 [65, nil, 64, nil, 65, nil, 61, nil, 60, nil, 59, nil, 60, nil, 67, nil,
                  68, nil, 67, 65, 64, nil, 65, 67, 68, 67, 65, 63, 62, 60, 65, nil],
                 bass: [41, nil, nil, nil, 41, nil, 49, nil, 48, nil, 47, nil, 48, nil, 43, nil,
-                       44, nil, 41, nil, 48, nil, 41, nil, 46, nil, 44, nil, 43, 48, 41, nil]
+                 44, nil, 41, nil, 48, nil, 41, nil, 46, nil, 44, nil, 43, 48, 41, nil]
             )
-
         case .bachWtc1BbMinor:
-            // WTC I, Fugue No. 22 in Bb Minor (BWV 867)
             return Self.makeSteps(
                 [70, nil, nil, nil, 65, nil, 66, nil, 65, 63, 61, 60, 58, nil, 57, nil,
                  58, 60, 61, 63, 65, nil, 66, 65, 63, 61, 60, 58, 60, 65, 58, nil],
                 bass: [46, nil, nil, nil, 41, nil, 42, nil, 46, nil, 49, nil, 46, nil, 45, nil,
-                       46, nil, 49, nil, 41, nil, 42, nil, 49, nil, 41, nil, 45, nil, 46, nil]
+                 46, nil, 49, nil, 41, nil, 42, nil, 49, nil, 41, nil, 45, nil, 46, nil]
             )
-
         case .bachWtc2CMinor:
-            // WTC II, Fugue No. 2 in C Minor (BWV 871)
             return Self.makeSteps(
                 [60, 59, 60, 67, 68, 67, 65, 63, 62, 60, 62, 65, 63, 62, 60, nil,
                  72, 71, 72, 75, 74, 72, 71, 72, 68, 67, 65, 63, 62, 59, 60, nil],
                 bass: [48, nil, nil, nil, 44, nil, 41, nil, 43, nil, 47, nil, 48, 47, 48, 55,
-                       56, 55, 53, 51, 50, 48, 50, 43, 44, nil, 41, nil, 43, nil, 48, nil]
+                 56, 55, 53, 51, 50, 48, 50, 43, 44, nil, 41, nil, 43, nil, 48, nil]
             )
-
         case .bachWtc2FMinor:
-            // WTC II, Fugue No. 12 in F Minor (BWV 881)
             return Self.makeSteps(
                 [nil, 60, 65, 68, 67, 65, 64, 65, 60, nil, 61, 60, 58, 56, 55, 53,
                  60, 65, 68, 72, 70, 68, 67, 65, 64, 67, 72, 70, 68, 67, 65, nil],
                 bass: [41, nil, 48, nil, 44, nil, 48, nil, 41, nil, 49, nil, 46, nil, 48, nil,
-                       41, nil, 44, nil, 46, nil, 48, nil, 48, nil, 43, nil, 48, nil, 41, nil]
+                 41, nil, 44, nil, 46, nil, 48, nil, 48, nil, 43, nil, 48, nil, 41, nil]
             )
-
         case .bachChaconne:
-            // Violin Partita No. 2 in D Minor, Chaconne (BWV 1004)
             return Self.makeSteps(
                 [62, nil, 69, 65, 64, nil, 67, 64, 65, nil, 70, 69, 67, 65, 64, 61,
                  62, 65, 69, 74, 73, 74, 70, 69, 67, 65, 64, 67, 65, 64, 62, nil],
                 bass: [38, nil, nil, nil, 49, nil, nil, nil, 50, nil, nil, nil, 46, nil, nil, nil,
-                       43, nil, nil, nil, 45, nil, nil, nil, 46, nil, 43, nil, 45, nil, 38, nil]
+                 43, nil, nil, nil, 45, nil, nil, nil, 46, nil, 43, nil, 45, nil, 38, nil]
             )
-
         case .bachPartita3Preludio:
-            // Violin Partita No. 3 in E Major, Preludio (BWV 1006)
             return Self.makeSteps(
                 [76, 75, 76, 71, 68, 71, 76, 75, 76, 71, 68, 71, 76, 78, 80, 81,
                  83, 81, 80, 78, 76, 75, 73, 71, 73, 75, 76, 78, 76, 71, 68, 76],
                 bass: [40, nil, nil, nil, 47, nil, 40, nil, nil, nil, 47, nil, 40, nil, 44, nil,
-                       47, nil, 44, nil, 40, nil, 49, nil, 45, nil, 47, nil, 40, nil, 47, nil]
+                 47, nil, 44, nil, 40, nil, 49, nil, 45, nil, 47, nil, 40, nil, 47, nil]
             )
-
         case .bachDoubleViolin:
-            // Concerto for Two Violins in D Minor, Vivace (BWV 1043)
             return Self.makeSteps(
                 [62, 64, 65, 67, 69, 65, 62, 70, 69, 67, 65, 64, 62, 69, 74, 69,
                  72, 70, 69, 67, 65, 67, 69, 65, 67, 65, 64, 62, 61, 64, 62, nil],
                 bass: [38, nil, 45, nil, 50, nil, 46, nil, 45, nil, 43, nil, 50, 52, 53, 55,
-                       57, 53, 50, 58, 57, 55, 53, 52, 50, nil, 45, nil, 45, nil, 38, nil]
+                 57, 53, 50, 58, 57, 55, 53, 52, 50, nil, 45, nil, 45, nil, 38, nil]
             )
-
         case .bachBrandenburg3:
-            // Brandenburg Concerto No. 3 in G Major (BWV 1048)
             return Self.makeSteps(
                 [67, 66, 67, 62, 67, 66, 67, 62, 67, 69, 71, 69, 67, 66, 67, 69,
                  71, 72, 74, 72, 71, 69, 67, 69, 71, 67, 74, 71, 69, 66, 67, nil],
                 bass: [43, nil, 43, 50, 43, nil, 43, 50, 43, nil, 47, nil, 48, nil, 50, nil,
-                       43, nil, 47, nil, 48, nil, 50, nil, 43, nil, 47, nil, 50, nil, 43, nil]
+                 43, nil, 47, nil, 48, nil, 50, nil, 43, nil, 47, nil, 50, nil, 43, nil]
             )
-
         case .bachBrandenburg5:
-            // Brandenburg Concerto No. 5 in D Major, Allegro (BWV 1050)
             return Self.makeSteps(
                 [62, 66, 69, 74, 73, 71, 69, 67, 66, 69, 74, 78, 76, 74, 73, 71,
                  69, 73, 76, 81, 79, 78, 76, 74, 73, 74, 76, 73, 74, 69, 66, 62],
                 bass: [38, nil, 45, nil, 50, nil, 45, nil, 38, nil, 42, nil, 47, nil, 43, nil,
-                       45, nil, 49, nil, 43, nil, 42, nil, 45, nil, 45, nil, 38, nil, 38, nil]
+                 45, nil, 49, nil, 43, nil, 42, nil, 45, nil, 45, nil, 38, nil, 38, nil]
             )
-
         case .bachHarpsichordDMin:
-            // Harpsichord Concerto No. 1 in D Minor (BWV 1052)
             return Self.makeSteps(
                 [62, 64, 65, 67, 69, 65, 62, 61, 64, 67, 70, 69, 67, 65, 64, 62,
                  69, 70, 74, 70, 69, 67, 65, 64, 65, 69, 74, 70, 69, 61, 62, nil],
                 bass: [38, 40, 41, 43, 45, 41, 38, 37, 40, 43, 46, 45, 43, 41, 40, 38,
-                       45, nil, 46, nil, 43, nil, 41, nil, 38, nil, 46, nil, 45, nil, 38, nil]
+                 45, nil, 46, nil, 43, nil, 41, nil, 38, nil, 46, nil, 45, nil, 38, nil]
             )
-
         case .bachMusicalOffering:
-            // The Musical Offering — Royal Theme / Ricercar in C Minor (BWV 1079)
             return Self.makeSteps(
                 [60, nil, 63, nil, 67, nil, 68, nil, 59, nil, nil, nil, 67, nil, 66, nil,
                  65, nil, 64, nil, 63, nil, 62, 61, 60, nil, 59, nil, 60, 62, 60, nil],
                 bass: [48, nil, nil, nil, 51, nil, 44, nil, 43, nil, nil, nil, 48, nil, 46, nil,
-                       44, nil, 43, nil, 41, nil, 43, nil, 44, nil, 43, nil, 48, nil, 48, nil]
+                 44, nil, 43, nil, 41, nil, 43, nil, 44, nil, 43, nil, 48, nil, 48, nil]
             )
-
         case .bachPassacaglia:
-            // Passacaglia and Fugue in C Minor (BWV 582)
             return Self.makeSteps(
                 [67, nil, 72, nil, 74, 75, 72, nil, 74, nil, 75, 74, 72, 71, 72, nil,
                  75, nil, 74, 72, 70, nil, 68, 67, 65, nil, 63, 62, 60, 59, 60, nil],
                 bass: [43, nil, 48, nil, 50, nil, 51, nil, 53, nil, 55, nil, 56, nil, 53, nil,
-                       55, nil, 48, nil, 50, nil, 43, nil, 48, nil, 41, nil, 43, nil, 36, nil]
+                 55, nil, 48, nil, 50, nil, 43, nil, 48, nil, 41, nil, 43, nil, 36, nil]
             )
-
         case .bachGreatGMinor:
-            // Great Fantasia and Fugue in G Minor (BWV 542)
             return Self.makeSteps(
                 [62, 67, 70, 69, 67, 66, 67, 62, 63, 62, 60, 58, 57, 62, 66, 69,
                  70, 69, 67, 65, 63, 67, 70, 74, 72, 70, 69, 67, 66, 69, 67, nil],
                 bass: [43, nil, 46, nil, 50, nil, 43, nil, 48, nil, 43, nil, 50, nil, 38, nil,
-                       43, nil, 46, nil, 48, nil, 43, nil, 48, nil, 50, nil, 38, nil, 43, nil]
+                 43, nil, 46, nil, 48, nil, 43, nil, 48, nil, 50, nil, 38, nil, 43, nil]
             )
-
         case .bachIchRufZuDir:
-            // Chorale Prelude "Ich ruf zu dir, Herr Jesu Christ" in F Minor (BWV 639)
             return Self.makeSteps(
                 [72, nil, 68, nil, 67, nil, 65, nil, 64, nil, 65, 67, 68, nil, 70, nil,
                  68, nil, 67, 65, 67, nil, 65, 63, 61, nil, 60, nil, 65, nil, nil, nil],
                 bass: [41, 41, 41, 41, 44, 44, 41, 41, 48, 48, 41, 41, 44, 44, 46, 46,
-                       44, 44, 46, 46, 48, 48, 44, 44, 49, 49, 48, 48, 41, 41, 41, nil]
+                 44, 44, 46, 46, 48, 48, 44, 44, 49, 49, 48, 48, 41, 41, 41, nil]
             )
-
         case .bachMinuetG:
-            // Minuet in G Major (Notebook for Anna Magdalena Bach, BWV Anh. 114)
             return Self.makeSteps(
                 [74, nil, 67, 69, 71, 72, 74, nil, 67, nil, 67, nil, 76, nil, 72, 74,
                  76, 78, 79, nil, 67, nil, 67, nil, 72, nil, 74, 72, 71, 69, 67, nil],
                 bass: [43, nil, nil, nil, 47, nil, 50, nil, 47, nil, 43, nil, 48, nil, nil, nil,
-                       52, nil, 43, nil, 47, nil, 50, nil, 48, nil, 50, nil, 47, 50, 43, nil]
+                 52, nil, 43, nil, 47, nil, 50, nil, 48, nil, 50, nil, 47, 50, 43, nil]
             )
-
-        // MARK: 5 Classic IDM (Aphex Twin)
-        case .aphexAvril:
+        case .pdMozartTurca:
             return Self.makeSteps(
-                [68, nil, 75, nil, 72, nil, 70, 68, 65, nil, 72, nil, 68, nil, nil, nil,
-                 61, nil, 68, nil, 65, nil, 63, 61, 63, nil, 70, nil, 67, nil, 63, nil],
-                bass: [44, nil, 51, nil, 56, nil, nil, nil, 41, nil, 48, nil, 53, nil, nil, nil,
-                       37, nil, 44, nil, 49, nil, nil, nil, 39, nil, 46, nil, 51, nil, nil, nil]
+                [71, 69, 68, 69, 72, nil, 74, 72, 71, 72, 76, nil, 77, 76, 75, 76,
+                 83, 81, 80, 81, 83, 81, 80, 81, 84, nil, 81, 72, 71, 69, 68, 69],
+                bass: [45, nil, nil, nil, 52, nil, nil, nil, 45, nil, nil, nil, 52, nil, nil, nil,
+                 45, nil, nil, nil, 52, nil, nil, nil, 45, nil, 52, nil, 40, nil, nil, nil]
             )
-
-        case .aphexXtal:
+        case .pdMozartK525:
             return Self.makeSteps(
-                [73, nil, nil, 69, nil, 71, nil, 66, nil, nil, 69, nil, 71, nil, 73, nil,
-                 76, nil, nil, 73, nil, 71, nil, 69, nil, nil, 66, nil, 64, nil, 66, nil],
-                bass: [42, nil, 54, nil, nil, nil, 42, nil, 38, nil, 50, nil, nil, nil, 40, nil,
-                       45, nil, 57, nil, nil, nil, 40, nil, 42, nil, 49, nil, 54, nil, nil, nil],
-                morphSteps: [0, 12, 16]
+                [67, nil, 62, 67, nil, 62, 67, 62, 67, 71, 74, nil, nil, nil, 72, nil,
+                 69, 72, nil, 69, 72, 69, 66, 69, 62, nil, nil, nil, 67, 71, 74, 79],
+                bass: [43, nil, nil, nil, 43, nil, nil, nil, 43, nil, 50, nil, nil, nil, 50, nil,
+                 42, nil, nil, nil, 42, nil, nil, nil, 38, nil, nil, nil, 43, nil, 50, nil]
             )
-
-        case .aphexAlberto:
+        case .pdMozartSym40:
             return Self.makeSteps(
-                [72, nil, nil, 68, nil, nil, 67, nil, 65, nil, 68, nil, 67, nil, nil, nil,
-                 70, nil, nil, 67, nil, nil, 65, nil, 63, nil, 67, nil, 65, nil, nil, nil],
-                bass: [41, nil, nil, 41, nil, 48, nil, nil, 37, nil, nil, 37, nil, 44, nil, nil,
-                       39, nil, nil, 39, nil, 46, nil, nil, 41, nil, 48, nil, 41, nil, nil, nil],
-                morphSteps: [6, 22],
-                cutSteps: [28]
+                [75, 74, 74, nil, 75, 74, 74, nil, 75, 74, 74, nil, 79, nil, 79, 77,
+                 75, 75, 74, 72, 72, 70, 70, 69, 67, nil, 74, 72, 72, nil, 74, 72],
+                bass: [43, nil, nil, nil, 43, nil, nil, nil, 43, nil, nil, nil, 46, nil, nil, nil,
+                 48, nil, nil, nil, 48, nil, nil, nil, 50, nil, nil, nil, 42, nil, nil, nil]
             )
-
-        case .aphexFlim:
+        case .pdBeethovenElise:
             return Self.makeSteps(
-                [67, 70, 75, 77, 79, nil, 77, 75, 74, 70, 65, 70, 74, nil, 72, 70,
-                 72, 67, 63, 67, 72, 74, 75, nil, 70, 68, 67, 65, 67, nil, 63, nil],
-                bass: [51, nil, nil, nil, nil, nil, nil, nil, 46, nil, nil, nil, nil, nil, nil, nil,
-                       48, nil, nil, nil, nil, nil, nil, nil, 44, nil, nil, nil, 46, nil, nil, nil],
-                morphSteps: [4, 22]
+                [76, 75, 76, 75, 76, 71, 74, 72, 69, nil, 60, 64, 69, 71, nil, 64,
+                 68, 71, 72, nil, 64, 76, 75, 76, 75, 76, 71, 74, 72, 69, nil, nil],
+                bass: [45, nil, nil, nil, nil, nil, nil, nil, 45, 52, 57, nil, nil, nil, 40, 47,
+                 52, nil, 45, 52, 57, nil, nil, nil, nil, nil, nil, nil, nil, 45, 52, 57]
             )
-
-        case .aphexHeliosphan:
+        case .pdBeethovenMoonlight:
             return Self.makeSteps(
-                [74, 69, 65, 69, 72, 69, 65, 67, 69, 65, 62, 65, 67, 65, 64, 67,
-                 70, 65, 62, 65, 69, 65, 60, 65, 67, 64, 60, 64, 69, 67, 64, 61],
-                bass: [38, nil, nil, 50, nil, nil, 38, nil, 36, nil, nil, 48, nil, nil, 36, nil,
-                       34, nil, nil, 46, nil, nil, 33, nil, 31, nil, nil, 43, nil, nil, 33, nil],
-                morphSteps: [0, 16],
-                cutSteps: [12, 28]
+                [56, 61, 64, 56, 61, 64, 56, 61, 64, 56, 61, 64, 56, 61, 64, 56,
+                 57, 61, 64, 57, 61, 64, 57, 62, 66, 57, 62, 66, 56, 60, 66, 56],
+                bass: [37, nil, nil, nil, nil, nil, nil, nil, 35, nil, nil, nil, nil, nil, nil, nil,
+                 33, nil, nil, nil, nil, nil, 30, nil, nil, nil, nil, nil, 32, nil, nil, nil]
             )
-
-        case .kraftwerkModel:
-            // Kraftwerk — The Model (64 steps, D minor iconic synth hook)
+        case .pdBeethovenOde:
             return Self.makeSteps(
-                [74, nil, 74, nil, 76, nil, 74, nil, 72, nil, 69, nil, 67, nil, 69, nil,
-                 70, nil, 70, nil, 72, nil, 70, nil, 69, nil, 65, nil, 64, nil, 62, nil,
-                 74, nil, 74, nil, 77, nil, 76, nil, 74, nil, 72, nil, 70, nil, 69, nil,
-                 67, nil, 69, nil, 70, nil, 67, nil, 69, nil, nil, nil, 62, nil, nil, nil],
-                bass: [38, nil, 50, nil, 38, nil, 50, nil, 36, nil, 48, nil, 36, nil, 48, nil,
-                       34, nil, 46, nil, 34, nil, 46, nil, 33, nil, 45, nil, 33, nil, 45, nil,
-                       38, nil, 50, nil, 38, nil, 50, nil, 36, nil, 48, nil, 36, nil, 48, nil,
-                       31, nil, 43, nil, 34, nil, 46, nil, 33, nil, 45, nil, 38, nil, 50, nil]
+                [64, 64, 65, 67, 67, 65, 64, 62, 60, 60, 62, 64, 64, nil, 62, 62,
+                 64, 64, 65, 67, 67, 65, 64, 62, 60, 60, 62, 64, 62, nil, 60, 60],
+                bass: [48, nil, nil, nil, 43, nil, nil, nil, 48, nil, nil, nil, 43, nil, nil, nil,
+                 48, nil, nil, nil, 43, nil, nil, nil, 48, nil, 41, nil, 43, nil, 48, nil]
             )
-
-        case .kraftwerkComputerLove:
-            // Kraftwerk — Computer Love (64 steps, F major / D minor lead)
+        case .pdBeethovenSym5:
             return Self.makeSteps(
-                [65, nil, 67, nil, 69, nil, 72, nil, 70, nil, 69, nil, 67, nil, 65, nil,
-                 69, nil, 67, nil, 65, nil, 64, nil, 62, nil, nil, nil, nil, nil, nil, nil,
-                 65, nil, 67, nil, 69, nil, 74, nil, 72, nil, 70, nil, 69, nil, 67, nil,
-                 70, nil, 69, nil, 67, nil, 64, nil, 65, nil, nil, nil, nil, nil, nil, nil],
-                bass: [41, nil, 41, 53, 41, nil, 53, nil, 34, nil, 34, 46, 34, nil, 46, nil,
-                       36, nil, 36, 48, 36, nil, 48, nil, 38, nil, 38, 50, 38, nil, 50, nil,
-                       41, nil, 41, 53, 41, nil, 53, nil, 34, nil, 34, 46, 34, nil, 46, nil,
-                       36, nil, 36, 48, 36, nil, 48, nil, 41, nil, 41, 53, 41, nil, 48, nil]
+                [67, 67, 67, 63, nil, nil, nil, nil, 65, 65, 65, 62, nil, nil, nil, nil,
+                 67, 67, 67, 63, 68, 68, 68, 67, 72, 72, 72, 75, 74, 72, 71, 72],
+                bass: [48, nil, nil, 48, nil, nil, nil, nil, 43, nil, nil, 43, nil, nil, nil, nil,
+                 48, nil, nil, 48, 44, nil, nil, 43, 48, nil, nil, 48, 43, nil, 43, 48]
             )
-
-        case .kraftwerkTransEurope:
-            // Kraftwerk — Trans-Europe Express (64 steps, motorik electro groove)
+        case .pdSatieGymno1:
             return Self.makeSteps(
-                [64, nil, nil, nil, 64, nil, 67, nil, 69, nil, nil, nil, 67, nil, 64, nil,
-                 62, nil, nil, nil, 62, nil, 64, nil, 67, nil, nil, nil, 64, nil, 62, nil,
-                 71, nil, nil, nil, 71, nil, 74, nil, 76, nil, nil, nil, 74, nil, 71, nil,
-                 69, nil, 67, nil, 64, nil, 62, nil, 64, nil, nil, nil, 64, nil, nil, nil],
-                bass: [40, 52, 40, 52, 40, 52, 40, 52, 45, 57, 45, 57, 43, 55, 40, 52,
-                       38, 50, 38, 50, 38, 50, 38, 50, 43, 55, 43, 55, 40, 52, 38, 50,
-                       47, 59, 47, 59, 47, 59, 47, 59, 40, 52, 40, 52, 47, 59, 45, 57,
-                       43, 55, 40, 52, 38, 50, 43, 55, 40, 52, 40, 52, 40, nil, 52, nil]
+                [nil, nil, 78, 81, 79, 78, 73, 71, 73, 74, nil, nil, 69, nil, nil, nil,
+                 nil, nil, 78, 81, 79, 78, 73, 71, 73, 74, nil, nil, 69, nil, 71, nil],
+                bass: [43, nil, 54, 59, nil, nil, 38, nil, 54, 57, nil, nil, 43, nil, 54, 59,
+                 38, nil, 54, 57, nil, nil, 43, nil, 54, 59, 38, nil, 54, 57, nil, nil]
             )
-
-        case .kraftwerkTourDeFrance:
-            // Kraftwerk — Tour de France (64 steps, rhythmic electro arp)
+        case .pdSatieGnos1:
             return Self.makeSteps(
-                [76, nil, 74, nil, 71, nil, 67, nil, 69, nil, 71, nil, 74, nil, 71, nil,
-                 76, nil, 74, nil, 71, nil, 69, nil, 67, nil, 69, nil, 71, nil, nil, nil,
-                 79, nil, 76, nil, 74, nil, 71, nil, 72, nil, 74, nil, 76, nil, 74, nil,
-                 71, nil, 69, nil, 67, nil, 66, nil, 64, nil, nil, nil, 71, nil, nil, nil],
-                bass: [40, nil, 47, nil, 52, nil, 47, nil, 45, nil, 52, nil, 57, nil, 52, nil,
-                       40, nil, 47, nil, 52, nil, 47, nil, 43, nil, 50, nil, 55, nil, 50, nil,
-                       48, nil, 55, nil, 60, nil, 55, nil, 50, nil, 57, nil, 62, nil, 57, nil,
-                       47, nil, 54, nil, 43, nil, 50, nil, 40, nil, 47, nil, 40, nil, 47, nil]
+                [65, 68, 72, 71, 68, nil, 65, 68, 72, 71, 68, nil, 64, 67, 71, 69,
+                 67, 65, 64, nil, 65, 68, 72, 74, 72, 71, 68, 65, 64, 65, nil, nil],
+                bass: [41, nil, 53, 56, nil, nil, 41, nil, 53, 56, nil, nil, 48, nil, 52, 55,
+                 nil, nil, 48, nil, 41, nil, 53, 56, nil, nil, 48, nil, 41, nil, nil, nil]
             )
-
-        case .zombieNationKernkraft:
-            // Zombie Nation — Kernkraft 400 (64 steps, iconic stadium techno riff)
+        case .pdChopinNocturne:
             return Self.makeSteps(
-                [64, nil, 67, nil, 66, nil, 67, nil, 64, nil, 62, nil, 59, nil, 62, nil,
-                 64, nil, 67, nil, 66, nil, 67, nil, 71, nil, nil, nil, 67, nil, nil, nil,
-                 64, nil, 67, nil, 66, nil, 67, nil, 64, nil, 62, nil, 59, nil, 62, nil,
-                 64, nil, 64, nil, 67, nil, 66, nil, 64, nil, nil, nil, 64, nil, nil, nil],
-                bass: [40, nil, 52, nil, 40, nil, 52, nil, 40, nil, 52, nil, 38, nil, 50, nil,
-                       40, nil, 52, nil, 40, nil, 52, nil, 43, nil, 55, nil, 47, nil, 59, nil,
-                       40, nil, 52, nil, 40, nil, 52, nil, 40, nil, 52, nil, 38, nil, 50, nil,
-                       36, nil, 48, nil, 38, nil, 50, nil, 40, nil, 52, nil, 40, nil, 52, nil],
-                cutSteps: [24, 56]
+                [58, 67, nil, 65, 67, 65, 63, 58, 67, nil, 72, 70, 68, 67, 65, 67,
+                 62, 63, 60, 58, nil, 63, 65, 67, 68, 67, 65, 63, 62, 63, nil, nil],
+                bass: [39, nil, 51, 55, nil, nil, 46, nil, 51, 55, nil, nil, 44, nil, 51, 56,
+                 46, nil, 50, 53, nil, nil, 39, nil, 51, 55, 46, nil, 50, 53, 39, nil]
             )
-
-        case .bocRoygbiv:
-            // Boards of Canada — Roygbiv (64 steps, warm nostalgic analog synth)
+        case .pdChopinPrel4:
             return Self.makeSteps(
-                [66, nil, nil, 68, 70, nil, 73, nil, 75, nil, 73, nil, 70, nil, 68, nil,
-                 66, nil, nil, 61, 66, nil, 68, nil, 70, nil, nil, nil, 68, nil, nil, nil,
-                 73, nil, nil, 75, 78, nil, 75, nil, 73, nil, 70, nil, 68, nil, 66, nil,
-                 70, nil, 68, nil, 66, nil, 61, nil, 66, nil, nil, nil, nil, nil, nil, nil],
-                bass: [42, nil, 42, nil, 49, nil, 42, nil, 39, nil, 39, nil, 46, nil, 39, nil,
-                       37, nil, 37, nil, 44, nil, 37, nil, 42, nil, 49, nil, 44, nil, 37, nil,
-                       42, nil, 42, nil, 49, nil, 42, nil, 47, nil, 47, nil, 42, nil, 47, nil,
-                       39, nil, 46, nil, 37, nil, 44, nil, 42, nil, 49, nil, 42, nil, nil, nil],
-                morphSteps: [0, 32]
+                [59, 71, nil, nil, nil, nil, 72, 71, nil, nil, 71, 70, 69, nil, nil, 69,
+                 68, 67, nil, nil, 66, 67, 69, 67, 66, 64, 62, 64, 66, 64, nil, nil],
+                bass: [40, nil, 47, 52, nil, nil, 40, nil, 47, 52, nil, nil, 38, nil, 45, 50,
+                 36, nil, 43, 48, nil, nil, 35, nil, 42, 47, 40, nil, 47, 52, nil, nil]
             )
-
-        case .newOrderBlueMonday:
-            // New Order — Blue Monday (64 steps, driving octave synth-pop/techno)
+        case .pdScarlattiK141:
             return Self.makeSteps(
-                [65, nil, 65, nil, 65, nil, 62, nil, 60, nil, 62, nil, 65, nil, nil, nil,
-                 67, nil, 67, nil, 67, nil, 65, nil, 62, nil, 65, nil, 67, nil, nil, nil,
-                 69, nil, 69, nil, 69, nil, 67, nil, 65, nil, 67, nil, 69, nil, nil, nil,
-                 72, nil, 70, nil, 69, nil, 67, nil, 65, nil, 62, nil, 62, nil, nil, nil],
-                bass: [41, 53, 41, 53, 41, 53, 41, 53, 36, 48, 36, 48, 36, 48, 36, 48,
-                       38, 50, 38, 50, 38, 50, 38, 50, 38, 50, 38, 50, 38, 50, 38, 50,
-                       41, 53, 41, 53, 41, 53, 41, 53, 36, 48, 36, 48, 36, 48, 36, 48,
-                       38, 50, 38, 50, 43, 55, 43, 55, 38, 50, 38, 50, 38, 50, 38, 50]
+                [62, 69, 69, 69, 65, 69, 69, 69, 64, 69, 69, 69, 62, 69, 69, 69,
+                 65, 70, 70, 70, 64, 69, 69, 69, 62, 67, 67, 67, 61, 69, 69, 69],
+                bass: [38, nil, nil, nil, 41, nil, nil, nil, 40, nil, nil, nil, 38, nil, nil, nil,
+                 46, nil, nil, nil, 45, nil, nil, nil, 43, nil, nil, nil, 45, nil, nil, nil]
             )
-
-        case .moroderIFeelLove:
-            // Giorgio Moroder — I Feel Love (32 steps, hypnotic rolling 16th Moog sequence)
+        case .pdPaganiniCap24:
             return Self.makeSteps(
-                [48, 48, 60, 48, 55, 48, 58, 48, 48, 48, 60, 48, 55, 48, 58, 48,
-                 51, 51, 63, 51, 58, 51, 60, 51, 53, 53, 65, 53, 60, 53, 63, 53],
-                bass: [36, nil, 48, nil, 43, nil, 46, nil, 36, nil, 48, nil, 43, nil, 46, nil,
-                       39, nil, 51, nil, 46, nil, 48, nil, 41, nil, 53, nil, 48, nil, 51, nil],
-                morphSteps: [0, 16, 24]
+                [69, nil, 69, 72, 71, 69, 76, nil, 76, 77, 76, 74, 72, 71, 69, nil,
+                 69, nil, 69, 72, 71, 69, 76, nil, 76, 80, 76, 74, 72, 71, 69, nil],
+                bass: [45, nil, nil, nil, 40, nil, nil, nil, 45, nil, nil, nil, 40, nil, 45, nil,
+                 45, nil, nil, nil, 40, nil, nil, nil, 40, nil, nil, nil, 40, nil, 45, nil]
             )
-
-        case .orbitalHalcyon:
-            // Orbital — Halcyon + On + On (64 steps, classic euphoric IDM/rave arpeggio)
+        case .pdPachelbelCanon:
             return Self.makeSteps(
-                [73, 76, 80, 76, 73, 76, 80, 76, 71, 76, 80, 76, 71, 76, 80, 76,
-                 69, 73, 76, 73, 69, 73, 76, 73, 68, 71, 76, 71, 68, 71, 76, 71,
-                 73, 76, 81, 76, 73, 76, 80, 76, 71, 75, 78, 75, 71, 75, 78, 75,
-                 69, 73, 76, 73, 71, 75, 78, 75, 73, 76, 80, 76, 73, nil, 76, nil],
-                bass: [45, nil, nil, nil, 57, nil, nil, nil, 47, nil, nil, nil, 59, nil, nil, nil,
-                       49, nil, nil, nil, 61, nil, nil, nil, 44, nil, nil, nil, 56, nil, nil, nil,
-                       45, nil, nil, nil, 57, nil, nil, nil, 47, nil, nil, nil, 59, nil, nil, nil,
-                       45, nil, nil, nil, 47, nil, nil, nil, 49, nil, nil, nil, 49, nil, nil, nil],
-                morphSteps: [0, 32]
+                [78, nil, 76, nil, 74, nil, 73, nil, 71, nil, 69, nil, 71, nil, 73, nil,
+                 74, 78, 81, 79, 78, 74, 78, 76, 74, 71, 74, 73, 71, 69, 71, 73],
+                bass: [50, nil, nil, nil, 45, nil, nil, nil, 47, nil, nil, nil, 42, nil, nil, nil,
+                 43, nil, nil, nil, 38, nil, nil, nil, 43, nil, nil, nil, 45, nil, nil, nil]
             )
-
-        case .underworldBornSlippy:
-            // Underworld — Born Slippy (64 steps, driving 90s anthem chord stab sequence)
+        case .pdVivaldiWinter:
             return Self.makeSteps(
-                [69, nil, 69, 69, nil, 69, nil, 69, 71, nil, 71, 71, nil, 71, nil, 71,
-                 74, nil, 74, 74, nil, 74, nil, 74, 73, nil, 73, 73, nil, 73, nil, 71,
-                 69, nil, 69, 69, nil, 73, nil, 73, 76, nil, 76, 76, nil, 74, nil, 73,
-                 74, nil, 74, 74, nil, 73, nil, 71, 69, nil, 69, 69, nil, 69, nil, nil],
-                bass: [45, nil, nil, 45, nil, nil, 45, nil, 47, nil, nil, 47, nil, nil, 47, nil,
-                       50, nil, nil, 50, nil, nil, 50, nil, 49, nil, nil, 49, nil, nil, 47, nil,
-                       45, nil, nil, 45, nil, nil, 45, nil, 52, nil, nil, 52, nil, nil, 52, nil,
-                       50, nil, nil, 50, nil, nil, 47, nil, 45, nil, nil, 45, nil, nil, 45, nil],
-                cutSteps: [0, 16, 32, 48]
+                [72, 72, 72, 72, 73, 73, 73, 73, 74, 74, 74, 74, 75, 75, 75, 75,
+                 77, 75, 73, 72, 73, 72, 70, 68, 70, 68, 67, 65, 67, 65, 64, 65],
+                bass: [41, nil, 41, nil, 41, nil, 41, nil, 41, nil, 41, nil, 41, nil, 41, nil,
+                 41, nil, 46, nil, 48, nil, 41, nil, 46, nil, 48, nil, 48, nil, 41, nil]
             )
-
-        case .daftPunkDaFunk:
-            // Daft Punk — Da Funk (64 steps, classic 303 acid-techno funk riff)
+        case .pdDebussyClair:
             return Self.makeSteps(
-                [55, nil, 58, nil, 60, 58, 55, nil, 53, nil, 55, nil, 58, nil, 55, nil,
-                 55, nil, 58, nil, 61, 60, 58, nil, 55, nil, 53, nil, 55, nil, nil, nil,
-                 67, nil, 70, nil, 72, 70, 67, nil, 65, nil, 67, nil, 70, nil, 67, nil,
-                 67, nil, 70, nil, 73, 72, 70, nil, 67, nil, 65, nil, 67, nil, nil, nil],
-                bass: [43, nil, 43, nil, 48, nil, 43, nil, 41, nil, 43, nil, 46, nil, 43, nil,
-                       43, nil, 43, nil, 49, nil, 46, nil, 43, nil, 41, nil, 43, nil, 43, nil,
-                       43, nil, 43, nil, 48, nil, 43, nil, 41, nil, 43, nil, 46, nil, 43, nil,
-                       43, nil, 43, nil, 49, nil, 46, nil, 43, nil, 41, nil, 43, nil, 43, nil],
-                morphSteps: [4, 20, 36, 52]
+                [nil, 77, 73, nil, 70, 73, 70, 68, 70, 68, 66, 68, 66, 65, 66, 65,
+                 63, 65, 63, 61, nil, 66, 68, 70, 73, 70, 68, 66, 65, 63, 61, nil],
+                bass: [37, nil, 49, 53, nil, nil, 37, nil, 49, 53, nil, nil, 42, nil, 49, 54,
+                 44, nil, 51, 56, nil, nil, 37, nil, 49, 53, 44, nil, 51, 56, 37, nil]
             )
-
-        // MARK: 20 Classic Video Game Melodies
-        case .gameMarioOverworld:
+        case .origAcid303:
             return Self.makeSteps(
-                [76, 76, nil, 76, nil, 72, 76, nil, 79, nil, nil, nil, 67, nil, nil, nil,
-                 72, nil, nil, 67, nil, nil, 64, nil, nil, 69, nil, 71, nil, 70, 69, nil],
-                bass: [50, 50, nil, 50, nil, 50, 50, nil, 55, nil, nil, nil, 43, nil, nil, nil,
-                       48, nil, nil, 43, nil, nil, 40, nil, nil, 45, nil, 47, nil, 46, 45, nil]
+                [48, nil, 48, 60, 51, nil, 55, 48, nil, 58, 60, nil, 55, 51, 48, 63,
+                 48, nil, 55, 60, 51, nil, 48, 58, 60, nil, 55, 51, 48, nil, 46, 55],
+                bass: [36, nil, nil, nil, 36, nil, nil, nil, 36, nil, nil, nil, 36, nil, nil, nil,
+                 36, nil, nil, nil, 36, nil, nil, nil, 36, nil, nil, nil, 36, nil, 34, nil]
             )
-
-        case .gameAtariPitfall2:
-            // Atari 2600 Pitfall II: Lost Caverns (David Crane DPC chip theme)
+        case .origBerlin132:
             return Self.makeSteps(
-                [64, 67, 72, nil, 69, 67, 64, nil, 62, 64, 65, 67, 69, 67, 64, 60,
-                 64, 67, 72, 74, 72, 69, 67, nil, 65, 67, 69, 67, 64, 62, 60, nil],
-                bass: [48, nil, 55, nil, 48, nil, 55, nil, 43, nil, 50, nil, 48, nil, 55, nil,
-                       48, nil, 55, nil, 41, nil, 48, nil, 43, nil, 50, nil, 48, nil, 48, nil]
+                [57, nil, 60, nil, 64, 57, nil, 67, 64, nil, 60, 57, nil, 62, 64, nil,
+                 57, nil, 60, 64, 69, nil, 67, 64, 60, nil, 57, nil, 64, 62, 60, 57],
+                bass: [45, nil, nil, nil, 45, nil, nil, nil, 45, nil, nil, nil, 43, nil, nil, nil,
+                 45, nil, nil, nil, 45, nil, nil, nil, 41, nil, nil, nil, 43, nil, nil, nil]
             )
-
-        case .gameAtariFrogger:
-            // Atari 2600 / Arcade Frogger main hop melody
+        case .origIdmClock:
             return Self.makeSteps(
-                [72, nil, 67, 67, 64, nil, 67, 69, 67, nil, 64, nil, 60, 62, 64, 67,
-                 72, nil, 67, 67, 64, nil, 67, 69, 72, nil, 69, 67, 64, 62, 60, nil],
+                [72, nil, 79, 74, nil, 76, nil, 69, 72, 74, nil, 79, 81, nil, 76, 74,
+                 72, nil, 67, 74, nil, 76, 79, nil, 74, 72, nil, 69, 67, nil, 72, nil],
+                bass: [48, nil, nil, nil, nil, nil, 43, nil, nil, nil, 45, nil, nil, nil, nil, nil,
+                 41, nil, nil, nil, nil, nil, 43, nil, nil, nil, 45, nil, nil, nil, 48, nil]
+            )
+        case .origIdmGlass:
+            return Self.makeSteps(
+                [76, 79, 83, nil, 74, 79, 81, nil, 72, 76, 79, nil, 71, 74, 78, nil,
+                 76, 81, 83, nil, 74, 79, 83, nil, 72, 76, 81, nil, 71, 74, 79, nil],
+                bass: [40, nil, nil, nil, 43, nil, nil, nil, 48, nil, nil, nil, 47, nil, nil, nil,
+                 45, nil, nil, nil, 43, nil, nil, nil, 48, nil, nil, nil, 47, nil, nil, nil]
+            )
+        case .origElectroWalk:
+            return Self.makeSteps(
+                [50, nil, 50, 62, nil, 53, 57, nil, 55, nil, 50, 62, 60, 57, 53, nil,
+                 50, nil, 50, 62, nil, 57, 60, nil, 62, nil, 60, 57, 55, 53, 50, nil],
+                bass: [38, nil, nil, nil, nil, nil, 38, nil, 41, nil, nil, nil, 43, nil, nil, nil,
+                 38, nil, nil, nil, nil, nil, 38, nil, 46, nil, nil, nil, 45, nil, 38, nil]
+            )
+        case .origDubEcho:
+            return Self.makeSteps(
+                [60, nil, nil, 63, nil, nil, 67, nil, 70, nil, nil, 67, nil, 63, nil, nil,
+                 60, nil, nil, 65, nil, nil, 67, nil, 72, nil, nil, 70, nil, 67, 63, nil],
+                bass: [36, nil, nil, nil, nil, nil, nil, nil, 41, nil, nil, nil, nil, nil, nil, nil,
+                 43, nil, nil, nil, nil, nil, nil, nil, 36, nil, nil, nil, nil, nil, nil, nil]
+            )
+        case .origDetroitArp:
+            return Self.makeSteps(
+                [62, 65, 69, 72, 74, 72, 69, 65, 60, 64, 67, 71, 72, 71, 67, 64,
+                 58, 62, 65, 69, 70, 69, 65, 62, 57, 60, 64, 67, 69, 67, 64, 60],
+                bass: [38, nil, nil, nil, 38, nil, nil, nil, 36, nil, nil, nil, 36, nil, nil, nil,
+                 34, nil, nil, nil, 34, nil, nil, nil, 33, nil, nil, nil, 33, nil, nil, nil]
+            )
+        case .origMinimal16:
+            return Self.makeSteps(
+                [60, nil, nil, 60, nil, 67, nil, nil, 63, nil, nil, 60, nil, nil, 65, nil,
+                 60, nil, 67, nil, nil, 63, nil, 60, nil, 70, nil, nil, 67, nil, 63, nil],
+                bass: [48, nil, nil, nil, nil, nil, nil, nil, 48, nil, nil, nil, nil, nil, nil, nil,
+                 48, nil, nil, nil, nil, nil, nil, nil, 46, nil, nil, nil, 48, nil, nil, nil]
+            )
+        case .origTapeDrift:
+            return Self.makeSteps(
+                [64, nil, 69, nil, 71, nil, 76, nil, 74, nil, 71, nil, 69, nil, 64, nil,
+                 67, nil, 71, nil, 74, nil, 79, nil, 76, nil, 74, nil, 71, nil, 69, nil],
+                bass: [45, nil, nil, nil, nil, nil, nil, nil, 43, nil, nil, nil, nil, nil, nil, nil,
+                 41, nil, nil, nil, nil, nil, nil, nil, 40, nil, nil, nil, nil, nil, nil, nil]
+            )
+        case .origPolyBreak:
+            return Self.makeSteps(
+                [67, 70, 74, nil, 77, 67, 70, 74, nil, 79, 67, 70, 74, nil, 77, 65,
+                 69, 72, nil, 76, 65, 69, 72, nil, 77, 65, 69, 72, nil, 74, 70, 67],
+                bass: [43, nil, nil, nil, nil, 43, nil, nil, nil, nil, 43, nil, nil, nil, nil, 41,
+                 nil, nil, nil, nil, 41, nil, nil, nil, nil, 41, nil, nil, nil, nil, 43, nil]
+            )
+        case .origSynth84:
+            return Self.makeSteps(
+                [57, 60, 64, 69, 64, 60, 57, 64, 53, 57, 60, 65, 60, 57, 53, 60,
+                 55, 59, 62, 67, 62, 59, 55, 62, 52, 55, 59, 64, 59, 55, 52, 59],
+                bass: [45, nil, nil, nil, 45, nil, nil, nil, 41, nil, nil, nil, 41, nil, nil, nil,
+                 43, nil, nil, nil, 43, nil, nil, nil, 40, nil, nil, nil, 40, nil, nil, nil]
+            )
+        case .origHypno16:
+            return Self.makeSteps(
+                [53, 53, 65, 56, 53, 60, 56, 53, 53, 65, 58, 56, 53, 60, 56, 53,
+                 53, 53, 65, 56, 53, 63, 60, 56, 53, 65, 60, 58, 56, 53, 51, 53],
+                bass: [41, nil, nil, nil, 41, nil, nil, nil, 41, nil, nil, nil, 41, nil, nil, nil,
+                 41, nil, nil, nil, 41, nil, nil, nil, 41, nil, nil, nil, 39, nil, 41, nil]
+            )
+        case .origMusicBox:
+            return Self.makeSteps(
+                [72, nil, 76, 79, nil, 74, 71, nil, 72, 76, 81, nil, 79, nil, 76, 74,
+                 72, nil, 77, 81, nil, 79, 76, nil, 74, 71, 74, 79, 76, nil, 72, nil],
+                bass: [48, nil, nil, nil, 43, nil, nil, nil, 45, nil, nil, nil, 40, nil, nil, nil,
+                 41, nil, nil, nil, 48, nil, nil, nil, 43, nil, nil, nil, 48, nil, nil, nil]
+            )
+        case .origVocoder:
+            return Self.makeSteps(
+                [64, nil, 64, 67, 69, nil, 67, 64, 62, nil, 62, 64, 67, nil, 64, nil,
+                 60, nil, 60, 64, 67, nil, 64, 60, 59, nil, 62, 64, 62, nil, 60, nil],
+                bass: [45, nil, nil, nil, 45, nil, nil, nil, 43, nil, nil, nil, 43, nil, nil, nil,
+                 41, nil, nil, nil, 41, nil, nil, nil, 40, nil, nil, nil, 43, nil, 45, nil]
+            )
+        case .origSilverSlide:
+            return Self.makeSteps(
+                [50, 62, 50, 53, 57, 62, 50, 55, 50, 60, 57, 53, 50, 62, 50, 53,
+                 50, 65, 62, 57, 53, 50, 60, 57, 55, 53, 50, 62, 57, 53, 50, 48],
+                bass: [38, nil, nil, nil, 38, nil, nil, nil, 38, nil, nil, nil, 38, nil, nil, nil,
+                 38, nil, nil, nil, 38, nil, nil, nil, 41, nil, nil, nil, 38, nil, 36, nil]
+            )
+        case .origSubHorizon:
+            return Self.makeSteps(
+                [60, nil, nil, 67, nil, nil, 72, nil, 74, nil, nil, 72, nil, 67, nil, nil,
+                 65, nil, nil, 69, nil, nil, 72, nil, 76, nil, nil, 74, nil, 72, 67, nil],
+                bass: [36, nil, nil, nil, nil, nil, nil, nil, 36, nil, nil, nil, nil, nil, nil, nil,
+                 41, nil, nil, nil, nil, nil, nil, nil, 43, nil, nil, nil, nil, nil, 36, nil]
+            )
+        case .chipOverworld:
+            return Self.makeSteps(
+                [72, 76, 79, nil, 76, 79, 84, nil, 81, 79, 76, 74, 72, nil, 74, 76,
+                 79, 76, 72, 74, 76, nil, 79, 81, 83, 81, 79, 76, 74, 72, 74, nil],
                 bass: [48, nil, 55, nil, 48, nil, 55, nil, 41, nil, 48, nil, 43, nil, 50, nil,
-                       48, nil, 55, nil, 48, nil, 55, nil, 41, nil, 43, nil, 48, nil, 48, nil]
+                 48, nil, 55, nil, 45, nil, 52, nil, 43, nil, 50, nil, 43, nil, 48, nil]
             )
-
-        case .gameAtariMoonPatrol:
-            // Atari 2600 / Arcade Moon Patrol iconic walking bass & lead
+        case .chipDungeon:
             return Self.makeSteps(
-                [67, nil, 70, nil, 72, 74, 72, 70, 67, nil, 65, 67, 70, nil, 67, nil,
-                 74, nil, 72, 70, 67, nil, 70, 72, 74, 72, 70, 67, 65, nil, 67, nil],
-                bass: [43, 43, 46, 48, 50, 48, 46, 45, 43, 43, 46, 48, 50, 48, 46, 45,
-                       43, 43, 46, 48, 50, 48, 46, 45, 43, 43, 46, 48, 50, 46, 43, nil]
+                [60, 63, 66, 67, 66, 63, 60, nil, 58, 61, 64, 65, 64, 61, 58, nil,
+                 60, 63, 67, 72, 70, 67, 63, nil, 62, 65, 68, 71, 67, 65, 62, nil],
+                bass: [36, nil, nil, nil, 36, nil, nil, nil, 34, nil, nil, nil, 34, nil, nil, nil,
+                 36, nil, nil, nil, 43, nil, nil, nil, 38, nil, nil, nil, 43, nil, 36, nil]
             )
-
-        case .gameAtariDigDug:
-            // Atari / Namco Dig Dug bouncy walking theme
+        case .chipBoss:
             return Self.makeSteps(
-                [67, nil, 67, 67, 64, nil, 67, 69, 67, nil, 64, 62, 64, nil, 67, nil,
-                 67, nil, 67, 67, 69, nil, 71, 74, 71, nil, 69, 67, 64, 62, 67, nil],
-                bass: [43, nil, 50, nil, 48, nil, 55, nil, 43, nil, 50, nil, 45, nil, 50, nil,
-                       43, nil, 50, nil, 48, nil, 55, nil, 50, nil, 45, nil, 43, nil, 43, nil]
+                [64, 67, 71, 72, 71, 67, 64, 71, 65, 69, 72, 74, 72, 69, 65, 72,
+                 64, 68, 71, 76, 74, 71, 68, 64, 69, 72, 76, 77, 76, 72, 71, 69],
+                bass: [40, 40, nil, 40, 40, nil, 40, 40, 41, 41, nil, 41, 41, nil, 41, 41,
+                 40, 40, nil, 40, 40, nil, 40, 40, 45, 45, nil, 45, 43, nil, 40, nil]
             )
-
-        case .gameAtariPaperboy:
-            // Atari Games Paperboy upbeat arcade synth lead
+        case .chipSkyCastle:
             return Self.makeSteps(
-                [67, 69, 72, nil, 74, 72, 69, 67, 64, nil, 67, 69, 72, nil, 69, nil,
-                 67, 69, 72, nil, 76, 74, 72, 69, 67, nil, 69, 71, 72, nil, 72, nil],
-                bass: [48, 48, nil, 48, 53, 53, nil, 53, 43, 43, nil, 43, 48, 48, 55, nil,
-                       48, 48, nil, 48, 53, 53, nil, 53, 55, 55, 50, 43, 48, nil, 48, nil]
+                [74, 78, 81, nil, 86, 83, 81, 78, 79, 83, 86, nil, 83, 81, 79, 76,
+                 74, 78, 81, 86, 85, 81, 78, 74, 76, 79, 83, 81, 78, 76, 74, nil],
+                bass: [50, nil, 57, nil, 50, nil, 57, nil, 43, nil, 50, nil, 45, nil, 52, nil,
+                 50, nil, 57, nil, 42, nil, 49, nil, 43, nil, 45, nil, 50, nil, nil, nil]
             )
-
-        case .gameAtariMarbleMadness:
-            // Atari Games Marble Madness YM2151 angular FM synth theme
+        case .chipStarlight:
             return Self.makeSteps(
-                [62, 65, 69, 67, 65, 64, 62, 60, 62, 65, 69, 72, 70, 69, 67, 65,
-                 62, 65, 69, 74, 72, 70, 69, 67, 65, 67, 69, 65, 64, 61, 62, nil],
-                bass: [38, 50, 38, 50, 38, 50, 36, 48, 38, 50, 38, 50, 46, 58, 45, 57,
-                       38, 50, 38, 50, 43, 55, 43, 55, 41, 53, 45, 57, 38, nil, 38, nil]
+                [69, 72, 76, 81, 79, 76, 72, 69, 65, 69, 72, 77, 76, 72, 69, 65,
+                 67, 71, 74, 79, 77, 74, 71, 67, 64, 68, 71, 76, 74, 71, 68, 64],
+                bass: [45, nil, 52, nil, 45, nil, 52, nil, 41, nil, 48, nil, 41, nil, 48, nil,
+                 43, nil, 50, nil, 43, nil, 50, nil, 40, nil, 47, nil, 40, nil, 47, nil]
             )
-
-        case .gameAtariGauntlet:
-            // Atari Games Gauntlet heroic arcade dungeon theme
+        case .chipWarp:
             return Self.makeSteps(
-                [62, nil, 69, nil, 67, 65, 64, 65, 67, nil, 69, nil, 70, nil, 69, nil,
-                 67, nil, 65, 64, 62, nil, 65, 67, 69, nil, 67, 65, 64, 61, 62, nil],
-                bass: [38, nil, 38, 45, 38, nil, 38, 45, 43, nil, 43, 50, 46, nil, 45, nil,
-                       43, nil, 43, 50, 38, nil, 38, 45, 46, nil, 43, nil, 45, nil, 38, nil]
+                [72, 75, 79, 84, 79, 75, 72, 79, 70, 74, 77, 82, 77, 74, 70, 77,
+                 68, 72, 75, 80, 75, 72, 68, 75, 67, 71, 74, 79, 74, 71, 67, 74],
+                bass: [48, nil, nil, nil, 48, nil, nil, nil, 46, nil, nil, nil, 46, nil, nil, nil,
+                 44, nil, nil, nil, 44, nil, nil, nil, 43, nil, nil, nil, 43, nil, nil, nil]
             )
-
-        case .gameAtariPolePosition:
-            // Atari Pole Position start fanfare & racing groove
+        case .c64SidArp:
             return Self.makeSteps(
-                [67, nil, nil, nil, 67, nil, nil, nil, 67, nil, nil, nil, 72, nil, 74, 76,
-                 79, 76, 74, 72, 74, 76, 72, nil, 69, 72, 74, 76, 72, nil, 72, nil],
-                bass: [43, nil, nil, nil, 43, nil, nil, nil, 43, nil, nil, nil, 48, 48, 55, 55,
-                       48, 48, 55, 55, 41, 41, 48, 48, 43, 43, 50, 50, 48, nil, 48, nil]
+                [57, 60, 64, 57, 60, 64, 57, 64, 53, 57, 60, 53, 57, 60, 53, 60,
+                 55, 59, 62, 55, 59, 62, 55, 62, 52, 55, 59, 52, 55, 59, 52, 59],
+                bass: [45, nil, 45, nil, 45, nil, 45, nil, 41, nil, 41, nil, 41, nil, 41, nil,
+                 43, nil, 43, nil, 43, nil, 43, nil, 40, nil, 40, nil, 40, nil, 40, nil]
             )
-
-        case .gameMarioUnderground:
+        case .c64Ninja:
             return Self.makeSteps(
-                [60, 72, 57, 69, 58, 70, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-                 53, 65, 50, 62, 51, 63, nil, nil, nil, nil, 63, 62, 61, 60, nil, nil],
-                bass: [48, 60, 45, 57, 46, 58, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-                       41, 53, 38, 50, 39, 51, nil, nil, nil, nil, nil, nil, nil, 48, nil, nil]
+                [62, nil, 65, 69, 67, 65, 62, nil, 60, nil, 64, 67, 65, 64, 60, nil,
+                 62, 65, 69, 74, 72, 69, 65, 62, 61, nil, 64, 69, 67, 64, 61, nil],
+                bass: [38, nil, nil, nil, 38, nil, nil, nil, 36, nil, nil, nil, 36, nil, nil, nil,
+                 38, nil, nil, nil, 41, nil, nil, nil, 45, nil, nil, nil, 45, nil, 38, nil]
             )
-
-        case .gameZeldaOverworld:
+        case .c64March:
             return Self.makeSteps(
-                [70, nil, nil, 65, nil, nil, 70, 70, 72, 74, 75, 77, nil, nil, nil, nil,
-                 77, nil, 77, 78, 80, 82, nil, nil, 82, 80, 78, 80, 78, 77, nil, nil],
-                bass: [46, nil, nil, 46, nil, 46, 46, nil, 44, nil, nil, 44, nil, 44, 44, nil,
-                       42, nil, nil, 42, nil, 42, 42, nil, 46, nil, 44, nil, 42, 41, nil, nil]
+                [67, 67, 70, 74, nil, 70, 74, 79, 77, 74, 70, 72, 74, nil, 67, nil,
+                 67, 67, 70, 74, nil, 72, 75, 79, 77, 75, 74, 72, 70, 69, 67, nil],
+                bass: [43, nil, 43, nil, 43, nil, 43, nil, 46, nil, 46, nil, 50, nil, 43, nil,
+                 43, nil, 43, nil, 48, nil, 48, nil, 46, nil, 50, nil, 43, nil, nil, nil]
             )
-
-        case .gameZeldaLostWoods:
+        case .c64Cyber:
             return Self.makeSteps(
-                [65, 69, 71, nil, 65, 69, 71, nil, 65, 69, 71, 76, 74, nil, 71, 72,
-                 71, 67, 64, nil, nil, nil, 62, 64, 67, 64, nil, nil, nil, nil, nil, nil],
-                bass: [41, nil, 48, nil, 41, nil, 48, nil, 43, nil, 50, nil, 43, nil, 50, nil,
-                       40, nil, 47, nil, 40, nil, 47, nil, 45, nil, 52, nil, 45, nil, 52, nil]
+                [60, 67, 72, 67, 63, 67, 72, 67, 65, 68, 72, 68, 62, 67, 71, 67,
+                 60, 67, 75, 72, 68, 67, 63, 60, 62, 65, 67, 71, 74, 71, 67, 62],
+                bass: [48, nil, 48, nil, 48, nil, 48, nil, 44, nil, 44, nil, 43, nil, 43, nil,
+                 48, nil, 48, nil, 44, nil, 44, nil, 43, nil, 43, nil, 43, nil, 48, nil]
             )
-
-        case .gameTetris:
+        case .arcMaze:
             return Self.makeSteps(
-                [76, nil, 71, 72, 74, nil, 72, 71, 69, nil, 69, 72, 76, nil, 74, 72,
-                 71, nil, nil, 72, 74, nil, 76, nil, 72, nil, 69, nil, 69, nil, nil, nil],
-                bass: [40, 52, 40, 52, 40, 52, 40, 52, 45, 57, 45, 57, 45, 57, 45, 57,
-                       44, 56, 44, 56, 40, 52, 40, 52, 45, 57, 45, 57, 45, nil, 52, nil]
+                [60, 72, 67, 64, 72, 67, 64, nil, 62, 74, 69, 66, 74, 69, 66, nil,
+                 60, 72, 67, 64, 72, 67, 64, nil, 64, 65, 66, 67, 68, 69, 71, 72],
+                bass: [48, nil, nil, nil, 48, nil, nil, nil, 50, nil, nil, nil, 50, nil, nil, nil,
+                 48, nil, nil, nil, 48, nil, nil, nil, 43, nil, nil, nil, 43, nil, 48, nil]
             )
-
-        case .gamePacMan:
+        case .arcSpace:
             return Self.makeSteps(
-                [59, 71, 66, 63, 71, 66, 63, nil, 60, 72, 67, 64, 72, 67, 64, nil,
-                 59, 71, 66, 63, 71, 66, 63, nil, 63, 64, 65, 66, 67, 68, 69, 71],
-                bass: [47, nil, nil, nil, 47, nil, nil, nil, 48, nil, nil, nil, 48, nil, nil, nil,
-                       47, nil, nil, nil, 47, nil, nil, nil, 43, nil, 45, nil, 47, nil, 47, nil]
+                [55, nil, 55, 58, 60, nil, 58, 55, 53, nil, 53, 55, 58, nil, 55, nil,
+                 55, nil, 58, 62, 65, nil, 62, 58, 60, nil, 58, 55, 53, 55, 58, nil],
+                bass: [43, nil, nil, nil, 43, nil, nil, nil, 41, nil, nil, nil, 43, nil, nil, nil,
+                 43, nil, nil, nil, 46, nil, nil, nil, 48, nil, nil, nil, 43, nil, nil, nil]
             )
-
-        case .gameSonicGreenHill:
+        case .arcCanyon:
             return Self.makeSteps(
-                [nil, 72, 69, 72, 71, 72, 71, 67, nil, 69, 76, 74, 72, 71, 72, 71,
-                 67, nil, 72, 69, 72, 71, 72, 71, 67, nil, 69, 69, 65, 69, 67, nil],
-                bass: [48, nil, 48, 55, 48, nil, 55, nil, 45, nil, 45, 52, 45, nil, 52, nil,
-                       41, nil, 41, 48, 41, nil, 48, nil, 43, nil, 43, 50, 43, nil, 50, nil]
+                [69, nil, 72, 74, 76, nil, 74, 72, 69, 72, 67, nil, 64, 67, 69, nil,
+                 72, nil, 74, 76, 79, nil, 76, 74, 72, 74, 76, 72, 69, nil, 67, nil],
+                bass: [45, nil, nil, nil, 45, nil, nil, nil, 43, nil, nil, nil, 40, nil, 45, nil,
+                 48, nil, nil, nil, 48, nil, nil, nil, 43, nil, nil, nil, 45, nil, 43, nil]
             )
-
-        case .gameMetroidBrinstar:
+        case .arcRacer:
             return Self.makeSteps(
-                [64, nil, 67, 71, 76, nil, 74, 71, 72, nil, 71, 69, 67, nil, 66, nil,
-                 64, nil, 71, 74, 79, nil, 78, 74, 76, nil, 71, 69, 67, nil, 64, nil],
-                bass: [40, 40, nil, 47, 40, 40, nil, 47, 48, 48, nil, 43, 47, 47, nil, 42,
-                       40, 40, nil, 47, 43, 43, nil, 50, 40, 40, nil, 47, 40, nil, 40, nil]
+                [64, 64, 67, 69, nil, 67, 69, 71, 72, 71, 69, 67, 64, nil, 62, 64,
+                 67, 67, 71, 74, nil, 71, 74, 76, 79, 76, 74, 71, 69, 67, 64, nil],
+                bass: [40, nil, 40, nil, 45, nil, 45, nil, 48, nil, 48, nil, 40, nil, 43, nil,
+                 43, nil, 43, nil, 47, nil, 47, nil, 48, nil, 43, nil, 45, nil, 40, nil]
             )
-
-        case .gameCastlevania:
-            return Self.makeSteps(
-                [69, 70, 69, 67, 65, 64, 62, 61, 62, nil, 65, nil, 69, nil, 74, nil,
-                 73, 74, 73, 70, 69, 67, 65, 64, 65, nil, 69, nil, 62, nil, 62, nil],
-                bass: [38, 50, 38, 50, 38, 50, 38, 50, 46, 58, 46, 58, 45, 57, 45, 57,
-                       45, 57, 45, 57, 43, 55, 43, 55, 41, 53, 45, 57, 38, nil, 38, nil]
-            )
-
-        case .gameMegaManWily:
-            return Self.makeSteps(
-                [61, 61, 61, 64, 66, nil, 68, 66, 64, nil, 61, 64, 66, nil, 68, nil,
-                 73, 73, 73, 71, 68, nil, 66, 68, 64, nil, 66, 64, 61, nil, 61, nil],
-                bass: [37, 49, 37, 49, 37, 49, 37, 49, 45, 57, 45, 57, 47, 59, 47, 59,
-                       37, 49, 37, 49, 42, 54, 42, 54, 44, 56, 44, 56, 37, nil, 49, nil]
-            )
-
-        case .gameFinalFantasy:
-            return Self.makeSteps(
-                [48, 50, 52, 55, 60, 62, 64, 67, 72, 74, 76, 79, 76, 74, 72, 67,
-                 45, 47, 48, 52, 57, 59, 60, 64, 69, 71, 72, 76, 72, 71, 69, 64],
-                bass: [36, nil, nil, nil, nil, nil, nil, nil, 48, nil, nil, nil, nil, nil, nil, nil,
-                       33, nil, nil, nil, nil, nil, nil, nil, 45, nil, nil, nil, nil, nil, nil, nil]
-            )
-
-        case .gameChronoTrigger:
-            return Self.makeSteps(
-                [73, nil, 71, 69, 66, nil, 69, 71, 73, nil, 76, 73, 71, nil, 69, nil,
-                 66, nil, 69, 71, 73, nil, 76, 78, 76, nil, 73, 71, 69, nil, 66, nil],
-                bass: [42, nil, 49, nil, 54, nil, 49, nil, 38, nil, 45, nil, 50, nil, 45, nil,
-                       40, nil, 47, nil, 52, nil, 47, nil, 42, nil, 49, nil, 54, nil, 49, nil]
-            )
-
-        case .gameLavenderTown:
-            return Self.makeSteps(
-                [72, nil, 79, nil, 83, nil, 78, nil, 72, nil, 79, nil, 83, nil, 78, nil,
-                 72, nil, 79, nil, 83, nil, 78, nil, 72, nil, 79, nil, 83, nil, 78, nil],
-                bass: [67, nil, nil, nil, 67, nil, nil, nil, 64, nil, nil, nil, 64, nil, nil, nil,
-                       67, nil, 66, nil, 64, nil, 59, nil, 61, nil, nil, nil, 64, nil, nil, nil]
-            )
-
-        case .gameMinecraftSweden:
-            return Self.makeSteps(
-                [69, nil, nil, nil, 73, nil, nil, nil, 76, nil, nil, 73, 71, nil, nil, nil,
-                 69, nil, nil, nil, 66, nil, nil, nil, 68, nil, nil, 69, 73, nil, nil, nil],
-                bass: [45, nil, 52, nil, 57, nil, nil, nil, 42, nil, 49, nil, 54, nil, nil, nil,
-                       38, nil, 45, nil, 50, nil, nil, nil, 40, nil, 47, nil, 52, nil, nil, nil]
-            )
-
-        case .gameMortalKombat:
-            return Self.makeSteps(
-                [69, 69, 72, 69, 74, 69, 76, 74, 72, 72, 76, 72, 79, 72, 76, 72,
-                 67, 67, 71, 67, 72, 67, 74, 72, 65, 65, 69, 65, 72, 65, 72, 71],
-                bass: [45, nil, 45, nil, 45, nil, 45, nil, 48, nil, 48, nil, 48, nil, 48, nil,
-                       43, nil, 43, nil, 43, nil, 43, nil, 41, nil, 41, nil, 41, nil, 43, nil]
-            )
-
-        case .gameGuileTheme:
-            return Self.makeSteps(
-                [75, nil, 75, 74, nil, 74, 75, nil, nil, 74, 75, nil, 77, nil, 75, nil,
-                 74, nil, 74, 72, nil, 72, 74, nil, nil, 70, 72, nil, 75, nil, 74, nil],
-                bass: [48, nil, 48, nil, 55, nil, 48, nil, 44, nil, 44, nil, 51, nil, 44, nil,
-                       46, nil, 46, nil, 53, nil, 46, nil, 43, nil, 43, nil, 50, nil, 46, nil]
-            )
-
-        case .gameHaloChant:
-            return Self.makeSteps(
-                [64, nil, 66, nil, 67, nil, 66, nil, 69, nil, 67, nil, 66, nil, 64, nil,
-                 71, nil, 73, nil, 74, nil, 73, nil, 71, nil, 69, nil, 66, nil, 64, nil],
-                bass: [40, nil, nil, nil, 47, nil, nil, nil, 45, nil, nil, nil, 47, nil, 40, nil,
-                       47, nil, nil, nil, 50, nil, nil, nil, 45, nil, nil, nil, 47, nil, 40, nil]
-            )
-
-        case .gameMegalovania:
-            return Self.makeSteps(
-                [62, 62, 74, nil, 69, nil, nil, 68, nil, 67, nil, 65, nil, 62, 65, 67,
-                 60, 60, 74, nil, 69, nil, nil, 68, nil, 67, nil, 65, nil, 62, 65, 67],
-                bass: [38, nil, 50, nil, 38, nil, 45, nil, 38, nil, 45, nil, 38, nil, 41, 43,
-                       36, nil, 48, nil, 36, nil, 43, nil, 34, nil, 46, nil, 33, nil, 45, nil]
-            )
-
-        case .gameKirbyGreens:
-            return Self.makeSteps(
-                [67, 71, 74, 79, 76, 74, 71, 67, 69, 72, 76, 74, 72, 71, 69, nil,
-                 67, 71, 74, 79, 81, 79, 76, 74, 71, 74, 72, 69, 67, nil, 67, nil],
-                bass: [43, nil, 50, nil, 43, nil, 50, nil, 48, nil, 55, nil, 50, nil, 57, nil,
-                       43, nil, 50, nil, 48, nil, 55, nil, 50, nil, 45, nil, 43, nil, 43, nil]
-            )
-
-        // MARK: 16 Classic PC, Apogee / DOS & Commodore 64 Melodies
-        case .pcDoomE1M1:
-            // DOOM (1993) — E1M1 At Doom's Gate (Bobby Prince)
+        case .dosMetal:
             return Self.makeSteps(
                 [52, 52, 64, 52, 52, 62, 52, 52, 60, 52, 52, 58, 52, 52, 59, 60,
-                 52, 52, 64, 52, 52, 62, 52, 52, 60, 52, 52, 58, nil, nil, nil, nil],
-                bass: [40, 40, 52, 40, 40, 50, 40, 40, 48, 40, 40, 46, 40, 40, 47, 48,
-                       40, 40, 52, 40, 40, 50, 40, 40, 48, 40, 40, 46, nil, nil, nil, nil]
+                 52, 52, 64, 52, 52, 62, 52, 52, 60, 52, 52, 58, nil, nil, 55, 58],
+                bass: [40, nil, 40, nil, 40, nil, 40, nil, 40, nil, 40, nil, 40, nil, 40, nil,
+                 40, nil, 40, nil, 40, nil, 40, nil, 40, nil, 40, nil, nil, nil, 38, 40]
             )
-
-        case .pcKeen4Shadowlands:
-            // Commander Keen 4 (1991, id / Apogee) — Eat Your Veggies / Shadowlands blues shuffle (Bobby Prince)
+        case .dosCommander:
             return Self.makeSteps(
-                [64, nil, 67, 69, 70, 69, 67, nil, 64, nil, 62, 64, 67, nil, 64, nil,
-                 71, nil, 70, 69, 67, nil, 69, 71, 76, nil, 74, 71, 69, 67, 64, nil],
-                bass: [40, nil, 43, nil, 45, nil, 47, nil, 50, nil, 47, nil, 45, nil, 43, nil,
-                       45, nil, 48, nil, 50, nil, 52, nil, 47, nil, 45, nil, 43, nil, 40, nil]
+                [60, 64, 67, nil, 69, 67, 64, 60, 62, 65, 69, nil, 71, 69, 65, 62,
+                 60, 64, 67, 72, 71, 69, 67, 64, 62, 67, 71, 74, 72, nil, 67, nil],
+                bass: [48, nil, nil, nil, 48, nil, nil, nil, 50, nil, nil, nil, 43, nil, nil, nil,
+                 48, nil, nil, nil, 45, nil, nil, nil, 43, nil, nil, nil, 48, nil, nil, nil]
             )
-
-        case .pcDukeNukemGrabbag:
-            // Duke Nukem 3D (1996, 3D Realms / Apogee) — Grabbag (Lee Jackson)
+        case .dosCave:
             return Self.makeSteps(
-                [62, nil, 65, 67, 62, nil, 65, 68, 67, nil, 62, 65, 67, 65, 62, nil,
-                 74, nil, 72, 70, 69, nil, 67, 65, 67, nil, 65, 62, 60, 62, 62, nil],
-                bass: [38, 38, 41, 43, 38, 38, 41, 44, 43, 43, 38, 41, 43, 41, 38, nil,
-                       38, 38, 48, 46, 45, 45, 43, 41, 43, 43, 41, 38, 36, 38, 38, nil]
+                [69, 72, 76, 72, 69, 72, 76, 79, 77, 74, 71, 74, 77, 74, 71, 67,
+                 69, 72, 76, 81, 79, 76, 72, 69, 68, 71, 76, 79, 76, 71, 68, 64],
+                bass: [45, nil, nil, nil, 45, nil, nil, nil, 43, nil, nil, nil, 43, nil, nil, nil,
+                 45, nil, nil, nil, 41, nil, nil, nil, 40, nil, nil, nil, 40, nil, 45, nil]
             )
-
-        case .pcWolfenstein3D:
-            // Wolfenstein 3D (1992, id / Apogee) — Get Them Before They Get You (Bobby Prince)
+        case .dosPirate:
             return Self.makeSteps(
-                [62, nil, 65, 69, 65, nil, 62, nil, 67, nil, 70, 69, 67, nil, 65, nil,
-                 69, nil, 70, 74, 72, nil, 70, 69, 67, 65, 64, 61, 62, nil, 62, nil],
-                bass: [38, 50, 38, 50, 38, 50, 38, 50, 43, 55, 43, 55, 45, 57, 41, 53,
-                       38, 50, 46, 58, 48, 60, 46, 58, 43, 55, 45, 57, 38, nil, 38, nil]
+                [67, nil, 72, 74, 76, 74, 72, 71, 69, nil, 72, 69, 67, nil, 64, nil,
+                 65, 67, 69, 72, 71, 69, 67, 65, 64, 67, 72, 74, 72, nil, nil, nil],
+                bass: [48, nil, nil, nil, 48, nil, nil, nil, 45, nil, nil, nil, 48, nil, nil, nil,
+                 41, nil, nil, nil, 43, nil, nil, nil, 48, nil, 43, nil, 48, nil, nil, nil]
             )
-
-        case .pcRiseOfTheTriad:
-            // Rise of the Triad (1994, Apogee) — Going Down the Fast Way (Lee Jackson)
+        case .dosJetpack:
             return Self.makeSteps(
-                [69, 69, 72, 74, 76, nil, 74, 72, 69, nil, 67, 69, 72, nil, 71, nil,
-                 69, 69, 72, 74, 76, 79, 76, 74, 72, 71, 69, 67, 69, nil, 69, nil],
-                bass: [45, 45, 45, 45, 48, 48, 50, 50, 45, 45, 43, 43, 48, 48, 47, 47,
-                       45, 45, 45, 45, 41, 41, 43, 43, 48, 47, 45, 43, 45, nil, 45, nil]
+                [62, 66, 69, 74, nil, 73, 71, 69, 67, 71, 74, 79, nil, 78, 76, 74,
+                 73, 69, 64, 69, 73, 76, 79, 76, 74, 71, 69, 66, 62, nil, 69, nil],
+                bass: [38, nil, 45, nil, 38, nil, 45, nil, 43, nil, 50, nil, 43, nil, 50, nil,
+                 45, nil, 52, nil, 45, nil, 52, nil, 50, nil, 45, nil, 38, nil, nil, nil]
             )
-
-        case .pcRaptorApogee:
-            // Raptor: Call of the Shadows (1994, Apogee) — Hangar OPL2 metal theme (Matt Murphy)
+        case .pdKorobeiniki:
             return Self.makeSteps(
-                [64, 64, 67, 69, 71, nil, 69, 67, 66, nil, 64, 62, 64, nil, 59, nil,
-                 64, 64, 67, 71, 74, nil, 71, 69, 67, 66, 64, 62, 64, nil, 64, nil],
-                bass: [40, 40, 40, 40, 43, 43, 45, 45, 47, 47, 40, 38, 40, 40, 35, 35,
-                       40, 40, 40, 40, 48, 48, 50, 50, 43, 42, 40, 38, 40, nil, 40, nil]
+                [76, nil, 71, 72, 74, nil, 72, 71, 69, nil, 69, 72, 76, nil, 74, 72,
+                 71, nil, 71, 72, 74, nil, 76, nil, 72, nil, 69, nil, 69, nil, nil, nil],
+                bass: [40, nil, 47, nil, 40, nil, 47, nil, 45, nil, 52, nil, 45, nil, 52, nil,
+                 40, nil, 47, nil, 40, nil, 47, nil, 45, nil, 52, nil, 45, nil, nil, nil]
             )
-
-        case .pcCosmoApogee:
-            // Cosmo's Cosmic Adventure (1992, Apogee) — Bouncy AdLib platformer theme (Bobby Prince)
+        case .pdGreensleeves:
             return Self.makeSteps(
-                [67, 71, 74, nil, 76, 74, 71, 67, 69, 72, 76, nil, 74, 72, 69, nil,
-                 67, 71, 74, 79, 76, 74, 71, 69, 67, 69, 71, 74, 67, nil, 67, nil],
-                bass: [43, nil, 50, nil, 43, nil, 50, nil, 48, nil, 55, nil, 50, nil, 57, nil,
-                       43, nil, 50, nil, 48, nil, 55, nil, 50, nil, 45, nil, 43, nil, 43, nil]
+                [69, 72, nil, 74, 76, 77, 76, 74, 71, nil, 67, 69, 71, 72, 69, nil,
+                 69, 68, 69, 71, 68, nil, 64, nil, 69, 72, nil, 74, 76, 74, 72, 69],
+                bass: [45, nil, nil, nil, 48, nil, nil, nil, 43, nil, nil, nil, 45, nil, nil, nil,
+                 45, nil, nil, nil, 40, nil, nil, nil, 45, nil, nil, nil, 40, nil, 45, nil]
             )
-
-        case .pcCrystalCavesApogee:
-            // Crystal Caves / Secret Agent (1991, Apogee) — Classic DOS retro platformer motif
+        case .pdMountainKing:
             return Self.makeSteps(
-                [60, 64, 67, 72, 71, 67, 64, nil, 62, 65, 69, 74, 72, 69, 65, nil,
-                 64, 67, 72, 76, 74, 72, 69, 67, 65, 64, 62, 67, 60, nil, 60, nil],
-                bass: [48, nil, 55, nil, 48, nil, 55, nil, 50, nil, 57, nil, 41, nil, 48, nil,
-                       48, nil, 55, nil, 45, nil, 52, nil, 41, nil, 43, nil, 48, nil, 48, nil]
+                [59, 61, 62, 64, 66, 62, 66, nil, 65, 61, 65, nil, 64, 60, 64, nil,
+                 59, 61, 62, 64, 66, 62, 66, 71, 69, 66, 62, 66, 69, nil, nil, nil],
+                bass: [47, nil, nil, nil, 47, nil, nil, nil, 46, nil, nil, nil, 45, nil, nil, nil,
+                 47, nil, nil, nil, 47, nil, nil, nil, 50, nil, nil, nil, 50, nil, 47, nil]
             )
-
-        case .pcJazzJackrabbit:
-            // Jazz Jackrabbit (1994, Epic MegaGames) — Diamondus DOS tracker lead (Robert Allen)
+        case .chipWaltz:
             return Self.makeSteps(
-                [69, 72, 76, nil, 74, 72, 69, 67, 69, 72, 76, 79, 76, nil, 74, nil,
-                 72, 74, 76, 79, 81, 79, 76, 74, 72, 69, 67, 64, 69, nil, 69, nil],
-                bass: [45, 57, 45, 57, 43, 55, 43, 55, 41, 53, 41, 53, 43, 55, 43, 55,
-                       45, 57, 45, 57, 48, 60, 50, 62, 43, 55, 40, 52, 45, nil, 45, nil]
+                [64, 67, 72, 71, 69, 67, 65, 69, 74, 72, 71, 69, 67, 71, 76, 74,
+                 72, 71, 69, 72, 76, 74, 72, 69, 67, 64, 60, 64, 67, 72, nil, nil],
+                bass: [48, nil, nil, 48, nil, nil, 41, nil, nil, 41, nil, nil, 43, nil, nil, 43,
+                 nil, nil, 45, nil, nil, 41, nil, nil, 43, nil, nil, 48, nil, nil, nil, nil]
             )
-
-        case .pcMonkeyIsland:
-            // The Secret of Monkey Island (1990, LucasArts) — Main Theme (Michael Land)
+        case .chipFanfare:
             return Self.makeSteps(
-                [72, nil, 70, 68, 67, nil, 65, 63, 62, nil, 63, 67, 72, nil, nil, nil,
-                 75, nil, 74, 72, 70, nil, 68, 67, 65, nil, 63, 62, 60, nil, nil, nil],
-                bass: [48, nil, nil, 55, 48, nil, 55, nil, 43, nil, nil, 50, 48, nil, 55, nil,
-                       44, nil, nil, 51, 46, nil, 53, nil, 41, nil, 43, nil, 48, nil, 48, nil]
+                [72, 72, 72, 72, nil, 68, nil, 70, 72, nil, 70, 72, nil, nil, 79, nil,
+                 76, 79, 84, nil, 81, 79, 76, 74, 72, 76, 79, 84, nil, nil, nil, nil],
+                bass: [48, nil, 48, nil, nil, 44, nil, 46, 48, nil, 46, 48, nil, nil, 43, nil,
+                 48, nil, 48, nil, 41, nil, 43, nil, 48, nil, 43, 48, nil, nil, nil, nil]
             )
-
-        case .pcLastNinja2C64:
-            // Commodore 64 Last Ninja 2 (1988) — Central Park 64-step SID anthem (Matt Gray)
+        case .cinNoirFog:
             return Self.makeSteps(
-                [71, nil, 76, nil, 78, nil, 79, 78, 76, nil, 74, nil, 71, nil, nil, nil,
-                 71, nil, 76, nil, 78, nil, 79, 81, 79, nil, 78, nil, 76, nil, nil, nil,
-                 79, nil, 78, 76, 74, nil, 71, 74, 76, nil, 74, 71, 69, nil, 67, nil,
-                 71, nil, 74, 76, 78, nil, 74, 71, 69, nil, 66, nil, 64, nil, nil, nil],
-                bass: [40, 40, 43, 45, 47, 45, 43, 42, 40, 40, 43, 45, 47, 45, 43, 42,
-                       48, 48, 50, 52, 55, 52, 50, 48, 47, 47, 50, 52, 47, 45, 43, 42,
-                       43, 43, 47, 50, 45, 45, 48, 52, 40, 40, 43, 47, 45, 45, 43, 42,
-                       48, 48, 50, 52, 47, 47, 45, 42, 40, 40, 47, 42, 40, nil, 40, nil]
+                [65, nil, 69, 72, 74, nil, 72, 69, 65, nil, 69, 72, 76, nil, 74, 72,
+                 67, nil, 70, 74, 77, nil, 74, 70, 65, nil, 69, 72, 74, nil, 72, 69],
+                bass: [41, nil, nil, nil, 41, nil, nil, nil, 45, nil, nil, nil, 45, nil, nil, nil,
+                 46, nil, nil, nil, 43, nil, nil, nil, 41, nil, nil, nil, 41, nil, nil, nil]
             )
-
-        case .pcCommandoC64:
-            // Commodore 64 Commando (1985) — High Score / Main SID march (Rob Hubbard)
-            return Self.makeSteps(
-                [62, 62, 65, 69, 67, 65, 64, 65, 67, 69, 70, 69, 67, 65, 64, 62,
-                 69, 69, 70, 74, 72, 70, 69, 67, 65, 67, 69, 65, 64, 61, 62, nil],
-                bass: [38, 50, 38, 50, 38, 50, 38, 50, 43, 55, 43, 55, 45, 57, 45, 57,
-                       46, 58, 46, 58, 48, 60, 48, 60, 41, 53, 45, 57, 38, nil, 38, nil]
-            )
-
-        case .pcMontyOnTheRunC64:
-            // Commodore 64 Monty on the Run (1985) — Main SID lead (Rob Hubbard)
-            return Self.makeSteps(
-                [72, 75, 79, 77, 75, 74, 72, 70, 68, 67, 65, 63, 62, 67, 72, nil,
-                 72, 75, 79, 82, 80, 79, 77, 75, 74, 72, 70, 67, 72, nil, 72, nil],
-                bass: [36, 48, 36, 48, 36, 48, 34, 46, 32, 44, 34, 46, 31, 43, 36, 48,
-                       36, 48, 36, 48, 41, 53, 41, 53, 43, 55, 43, 55, 36, nil, 36, nil]
-            )
-
-        case .pcGianaSistersC64:
-            // Commodore 64 The Great Giana Sisters (1987) — Title SID theme (Chris Hülsbeck)
-            return Self.makeSteps(
-                [67, nil, 72, 76, 74, nil, 72, 71, 69, nil, 67, 65, 69, 72, 71, nil,
-                 67, nil, 72, 76, 79, nil, 76, 74, 72, nil, 71, 69, 72, nil, 72, nil],
-                bass: [48, 55, 48, 55, 43, 50, 43, 50, 45, 52, 41, 48, 43, 50, 43, 50,
-                       48, 55, 48, 55, 41, 48, 41, 48, 43, 50, 43, 50, 48, nil, 48, nil]
-            )
-
-        case .pcTurrican2C64:
-            // Commodore 64 / Amiga Turrican II (1991) — Main Theme (Chris Hülsbeck)
-            return Self.makeSteps(
-                [69, nil, 72, 74, 76, nil, 79, 76, 74, nil, 72, 71, 69, nil, 64, nil,
-                 69, nil, 72, 76, 79, nil, 81, 79, 76, nil, 74, 71, 69, nil, 69, nil],
-                bass: [45, 57, 45, 57, 45, 57, 45, 57, 43, 55, 43, 55, 41, 53, 40, 52,
-                       45, 57, 45, 57, 48, 60, 48, 60, 43, 55, 40, 52, 45, nil, 45, nil]
-            )
-
-        case .pcIntlKarateC64:
-            // Commodore 64 International Karate (1985) — Pentatonic SID groove (Rob Hubbard)
-            return Self.makeSteps(
-                [69, nil, 72, 74, 76, nil, 79, 76, 74, nil, 72, 69, 67, nil, 69, nil,
-                 76, nil, 79, 76, 74, nil, 72, 74, 76, 74, 72, 69, 67, 64, 69, nil],
-                bass: [45, nil, 45, 52, 45, nil, 55, 52, 43, nil, 43, 50, 45, nil, 52, nil,
-                       45, nil, 45, 52, 43, nil, 43, 50, 41, nil, 43, nil, 45, nil, 45, nil]
-            )
-
-        // MARK: 9 Classic TV Show Melodies
-        case .tvTwinPeaks:
-            return Self.makeSteps(
-                [65, nil, 69, nil, 72, nil, 74, nil, 76, nil, 77, nil, 76, nil, 72, nil,
-                 69, nil, 72, nil, 74, nil, 72, nil, 69, nil, 67, nil, 65, nil, nil, nil],
-                bass: [41, nil, 48, nil, 53, nil, 48, nil, 38, nil, 45, nil, 50, nil, 45, nil,
-                       46, nil, 53, nil, 48, nil, 55, nil, 41, nil, 48, nil, 53, nil, 48, nil]
-            )
-
-        case .tvStrangerThings:
+        case .cinAnalogPulse:
             return Self.makeSteps(
                 [60, 64, 67, 71, 72, 71, 67, 64, 60, 64, 67, 71, 72, 71, 67, 64,
-                 60, 64, 67, 71, 72, 71, 67, 64, 60, 64, 67, 71, 72, 71, 67, 64],
+                 57, 60, 64, 67, 69, 67, 64, 60, 57, 60, 64, 67, 69, 67, 64, 60],
                 bass: [36, nil, nil, nil, nil, nil, nil, nil, 36, nil, nil, nil, nil, nil, nil, nil,
-                       35, nil, nil, nil, nil, nil, nil, nil, 33, nil, nil, nil, 31, nil, nil, nil]
+                 33, nil, nil, nil, nil, nil, nil, nil, 33, nil, nil, nil, nil, nil, nil, nil]
             )
-
-        case .tvXFiles:
+        case .cinMidnight:
             return Self.makeSteps(
-                [69, nil, 76, nil, 74, nil, 76, nil, 79, nil, 76, nil, nil, nil, nil, nil,
-                 69, nil, 76, nil, 74, nil, 76, nil, 81, nil, 76, nil, nil, nil, nil, nil],
-                bass: [45, 52, 57, 52, 45, 52, 57, 52, 45, 52, 57, 52, 45, 52, 57, 52,
-                       41, 48, 53, 48, 43, 50, 55, 50, 45, 52, 57, 52, 45, 52, 57, 52]
+                [69, nil, 76, 74, 76, 79, 76, nil, 69, nil, 76, 74, 76, 81, 76, nil,
+                 69, nil, 76, 74, 76, 79, 76, 74, 72, 71, 69, nil, 64, nil, 69, nil],
+                bass: [45, nil, nil, nil, 45, nil, nil, nil, 41, nil, nil, nil, 41, nil, nil, nil,
+                 43, nil, nil, nil, 43, nil, nil, nil, 40, nil, nil, nil, 45, nil, nil, nil]
             )
-
-        case .tvDoctorWho:
+        case .cinGallop:
             return Self.makeSteps(
-                [nil, nil, 71, nil, 76, nil, 79, nil, 78, nil, 74, nil, 71, nil, nil, nil,
-                 nil, nil, 71, nil, 74, nil, 76, nil, 71, nil, 67, nil, 64, nil, nil, nil],
-                bass: [40, 40, 40, nil, 40, 40, 40, nil, 43, 43, 43, nil, 47, 47, 47, nil,
-                       40, 40, 40, nil, 43, 43, 43, nil, 45, 45, 45, nil, 40, 40, 40, nil]
+                [52, nil, 52, 52, 55, nil, 52, 52, 57, nil, 52, 52, 59, 57, 55, 52,
+                 64, nil, 67, 71, 74, nil, 71, 67, 64, nil, 62, 64, 59, nil, 52, nil],
+                bass: [40, nil, 40, 40, 40, nil, 40, 40, 40, nil, 40, 40, 40, nil, 40, 40,
+                 40, nil, 40, 40, 43, nil, 43, 43, 45, nil, 45, 45, 47, nil, 40, nil]
             )
-
-        case .tvSimpsons:
+        case .cinOddMeter:
             return Self.makeSteps(
-                [60, nil, nil, 64, nil, 66, nil, 69, 67, nil, nil, 64, nil, 60, nil, 57,
-                 54, 54, 54, 55, nil, nil, 54, 54, 54, 55, 58, 60, nil, nil, nil, nil],
-                bass: [48, nil, nil, 48, nil, 48, nil, 48, 48, nil, nil, 48, nil, 48, nil, 45,
-                       42, 42, 42, 43, nil, nil, 42, 42, 42, 43, 46, 48, nil, nil, nil, nil]
+                [60, 64, 66, 69, 67, 64, 60, 57, 54, 54, 54, 55, nil, 54, 55, 57,
+                 60, 64, 66, 69, 71, 69, 66, 64, 60, 57, 55, 57, 60, nil, nil, nil],
+                bass: [48, nil, nil, nil, 43, nil, nil, nil, 42, nil, nil, 43, nil, nil, nil, nil,
+                 48, nil, nil, nil, 45, nil, nil, nil, 43, nil, nil, nil, 48, nil, nil, nil]
             )
-
-        case .tvSuccession:
+        case .cinSneak:
             return Self.makeSteps(
-                [72, 71, 67, 68, 67, 63, 62, 60, 72, 71, 67, 68, 74, 72, 71, 67,
-                 75, 74, 72, 71, 72, 68, 67, 63, 62, 63, 65, 67, 68, 67, 62, 60],
-                bass: [36, nil, nil, nil, 48, nil, nil, nil, 36, nil, nil, nil, 43, nil, nil, nil,
-                       44, nil, nil, nil, 41, nil, nil, nil, 43, nil, nil, nil, 31, nil, 36, nil]
+                [63, 64, nil, 66, 67, nil, 63, 64, 66, 67, 72, 71, 64, 67, 71, 70,
+                 nil, 69, 67, 64, 62, 64, nil, nil, 63, 64, 66, 67, 71, 70, 69, 67],
+                bass: [40, nil, nil, nil, 40, nil, nil, nil, 40, nil, nil, nil, 40, nil, nil, 46,
+                 nil, 45, nil, 40, nil, 40, nil, nil, 40, nil, nil, nil, 40, nil, 47, nil]
             )
-
-        case .tvPinkPanther:
+        case .cinSpy54:
             return Self.makeSteps(
-                [63, 64, nil, nil, 66, 67, nil, nil, 63, 64, nil, 66, 67, nil, 72, 71,
-                 nil, 64, 67, nil, 71, nil, 70, nil, 69, 67, 64, 62, 64, nil, nil, nil],
-                bass: [40, nil, nil, nil, 40, nil, nil, nil, 40, nil, nil, nil, 40, nil, 47, nil,
-                       40, nil, 43, nil, 47, nil, 46, nil, 45, nil, 43, nil, 40, nil, nil, nil]
+                [55, nil, 55, nil, 58, 60, 55, nil, 55, nil, 53, 54, 55, nil, 55, nil,
+                 58, 60, 55, nil, 55, nil, 53, 54, 70, 67, 62, nil, 70, 67, 61, nil],
+                bass: [43, nil, nil, nil, 46, 48, 43, nil, nil, nil, 41, 42, 43, nil, nil, nil,
+                 46, 48, 43, nil, nil, nil, 41, 42, 43, nil, 43, nil, 43, nil, 43, nil]
             )
-
-        case .tvMissionImpossible:
+        case .cinHighway:
             return Self.makeSteps(
-                [70, nil, nil, 72, nil, nil, 74, nil, 70, nil, nil, 67, nil, nil, 65, nil,
-                 70, nil, nil, 72, nil, nil, 74, nil, 75, nil, nil, 74, nil, 72, 70, nil],
-                bass: [43, nil, nil, 43, nil, nil, 46, nil, 48, nil, 43, nil, nil, 43, nil, nil,
-                       41, nil, 42, nil, 43, nil, nil, 43, nil, nil, 46, nil, 48, nil, 43, nil]
+                [64, 65, 64, 69, 64, 65, 64, 69, 64, 65, 64, 67, 65, 64, 62, 64,
+                 64, 65, 64, 71, 64, 65, 64, 72, 71, 69, 67, 65, 64, 62, 64, nil],
+                bass: [40, 40, 40, 40, 40, 40, 40, 40, 41, 41, 41, 41, 43, 43, 43, 43,
+                 40, 40, 40, 40, 45, 45, 45, 45, 43, 43, 43, 43, 40, 40, 40, 40]
             )
-
-        case .tvKnightRider:
+        case .cinStrings:
             return Self.makeSteps(
-                [66, 67, 66, 73, 66, 67, 66, 73, 66, 67, 66, 71, 69, 67, 66, nil,
-                 66, 67, 66, 74, 73, 71, 69, 67, 66, 67, 66, 64, 66, nil, 66, nil],
-                bass: [42, 42, 42, 42, 42, 42, 42, 42, 43, 43, 43, 43, 40, 40, 42, 42,
-                       42, 42, 42, 42, 47, 47, 45, 45, 43, 43, 40, 40, 42, nil, 42, nil]
+                [72, nil, 75, 79, 74, nil, 77, 80, 75, nil, 79, 84, 74, nil, 77, 79,
+                 72, nil, 75, 79, 70, nil, 74, 77, 68, nil, 72, 75, 67, nil, 71, 74],
+                bass: [48, nil, nil, nil, 43, nil, nil, nil, 48, nil, nil, nil, 43, nil, nil, nil,
+                 48, nil, nil, nil, 46, nil, nil, nil, 44, nil, nil, nil, 43, nil, nil, nil]
+            )
+        case .cinMusicBox:
+            return Self.makeSteps(
+                [72, 79, 76, 72, 71, 79, 74, 71, 69, 76, 72, 69, 68, 76, 71, 68,
+                 72, 81, 76, 72, 71, 79, 74, 71, 69, 77, 72, 69, 68, 76, 71, nil],
+                bass: [48, nil, nil, nil, 47, nil, nil, nil, 45, nil, nil, nil, 44, nil, nil, nil,
+                 48, nil, nil, nil, 47, nil, nil, nil, 45, nil, nil, nil, 40, nil, nil, nil]
+            )
+        case .cinOrbit:
+            return Self.makeSteps(
+                [62, nil, 69, nil, 74, nil, 76, 74, 69, nil, 65, nil, 69, nil, 72, 69,
+                 62, nil, 69, nil, 77, nil, 76, 74, 72, nil, 69, nil, 67, nil, 69, nil],
+                bass: [38, nil, nil, nil, nil, nil, nil, nil, 41, nil, nil, nil, nil, nil, nil, nil,
+                 46, nil, nil, nil, nil, nil, nil, nil, 45, nil, nil, nil, 38, nil, nil, nil]
+            )
+        case .cinRainAlley:
+            return Self.makeSteps(
+                [60, 63, 67, nil, 70, 67, 63, 62, 60, 63, 67, nil, 72, 70, 67, 63,
+                 65, 68, 72, nil, 70, 68, 65, 63, 62, 65, 67, 71, 74, 71, 67, nil],
+                bass: [36, nil, nil, nil, 36, nil, nil, nil, 48, nil, nil, nil, 46, nil, nil, nil,
+                 41, nil, nil, nil, 41, nil, nil, nil, 43, nil, nil, nil, 43, nil, 36, nil]
             )
         }
     }

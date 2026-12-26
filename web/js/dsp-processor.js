@@ -230,8 +230,9 @@ class BrownBlasterProcessor extends AudioWorkletProcessor {
         ksBuf: new Float32Array(ksLen),
         ksWrite: 0,
         ksLp: 0,
-        panL: 0.5 - ((i % 2 === 0 ? -1 : 1) * (0.14 + (i % 3) * 0.08)) * 0.5,
-        panR: 0.5 + ((i % 2 === 0 ? -1 : 1) * (0.14 + (i % 3) * 0.08)) * 0.5
+        driftCents: ((i - 2.5) * 1.1), // subtle ±2.75 cent per-voice analog warmth
+        panL: 0.5 - ((i % 2 === 0 ? -1 : 1) * (0.18 + (i % 3) * 0.09)) * 0.5,
+        panR: 0.5 + ((i % 2 === 0 ? -1 : 1) * (0.18 + (i % 3) * 0.09)) * 0.5
       });
     }
 
@@ -574,7 +575,7 @@ class BrownBlasterProcessor extends AudioWorkletProcessor {
     const wasActive = v.active && v.env > 0.005;
     v.active = true;
     v.note = note;
-    v.freq = 440.0 * Math.pow(2.0, (note - 69) / 12.0);
+    v.freq = 440.0 * Math.pow(2.0, (note - 69 + v.driftCents * 0.01) / 12.0);
     v.vel = Math.min(Math.max(vel, 0.05), 1.0);
     v.age = 0;
     v.attacking = true;
@@ -756,8 +757,10 @@ class BrownBlasterProcessor extends AudioWorkletProcessor {
     const va = this.volAlpha;
     for (let i = 0; i < frames; i++) {
       sv += (targetVol - sv) * va;
-      outL[i] = softLimit(mixL[i] * sv);
-      outR[i] = softLimit(mixR[i] * sv);
+      // Perceptual audio-taper volume curve (smooth bedtime control at low settings, full punch at top)
+      const gain = sv * (0.28 + 0.72 * sv);
+      outL[i] = softLimit(mixL[i] * gain);
+      outR[i] = softLimit(mixR[i] * gain);
     }
     this.smoothVol = sv;
   }
@@ -803,7 +806,8 @@ class BrownBlasterProcessor extends AudioWorkletProcessor {
         const subTri = (1.0 - 4.0 * Math.abs(sub - 0.5)) * 0.28;
         const strike = age < strikeWin ? this._rand() * p1 * (1.0 - age * invStrikeWin) : 0.0;
         const body = saw * (0.35 + p1 * 0.65) + tri * (0.55 - p1 * 0.35) + subTri + strike * 0.65;
-        const cut = Math.min(0.42, (150.0 + p2 * p2 * 7600.0 * (0.28 + env * 0.72)) * invSr);
+        const velBright = 0.65 + v.vel * 0.35;
+        const cut = Math.min(0.42, (150.0 + p2 * p2 * 7800.0 * velBright * (0.28 + env * 0.72)) * invSr);
         lp += cut * bp;
         const hp = body - lp - kerfQ * bp;
         bp += cut * hp;
@@ -1554,7 +1558,7 @@ class BrownBlasterProcessor extends AudioWorkletProcessor {
 
     for (let i = 0; i < frames; i++) {
       sv += (targetVol - sv) * va;
-      const g = sv * 1.4;
+      const g = sv * (0.28 + 0.72 * sv) * 1.45;
       const fL = softLimit(mixL[i] * g);
       const fR = softLimit(mixR[i] * g);
       outL[i] = fL;

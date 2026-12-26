@@ -189,12 +189,16 @@
         </div>
       </div>
 
-      <!-- Playable Keyboard + Latching Arpeggiator -->
+      <!-- Playable Keyboard + Latching Arpeggiator + Octave -->
       <div class="module keyboard-module">
         <div class="arp-column">
           <button type="button" class="tactile-key arp-key" id="arp-btn">ARP<span class="arp-sub" id="arp-mode-label">OFF</span></button>
           <button type="button" class="tactile-key arp-key" id="arp-hold-btn">HLD</button>
           <button type="button" class="tactile-key arp-key" id="arp-clr-btn">CLR</button>
+          <div class="oct-row">
+            <button type="button" class="tactile-key oct-key" id="oct-down" aria-label="Octave down" title="Octave down (Z)">−</button>
+            <button type="button" class="tactile-key oct-key" id="oct-up" aria-label="Octave up" title="Octave up (X)">+</button>
+          </div>
         </div>
         <div class="piano-wrap" id="piano-wrap" role="group" aria-label="Synthesizer keyboard"></div>
       </div>
@@ -220,6 +224,7 @@
         <h2 class="section-heading">MIDI</h2>
         <div class="midi-controls">
           <button type="button" class="tactile-key" id="midi-connect-btn">ENABLE WEB MIDI</button>
+          <button type="button" class="tactile-key" id="midi-learn-btn" aria-pressed="false" title="Click LEARN, touch any knob, then turn a MIDI CC knob">MIDI LEARN</button>
           <span class="midi-status" id="midi-status">Not connected</span>
         </div>
         <div class="midi-row">

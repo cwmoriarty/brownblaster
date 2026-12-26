@@ -129,7 +129,7 @@ data class KerfActions(
 )
 
 /**
- * Hidden Braun-styled synthesizer ("BraunPflaster") unlocked by setting all 12 EQ sliders to OFF
+ * Hidden Braun-styled synthesizer ("BP32") unlocked by setting all 12 EQ sliders to OFF
  * and holding `60`, or by holding `15` and `60` simultaneously.
  */
 @Composable
@@ -470,7 +470,7 @@ private fun KerfHeaderPanel(
             horizontalArrangement = Arrangement.spacedBy((8f * scale).dp),
         ) {
             Text(
-                text = "BraunPflaster",
+                text = "BP32",
                 style = TextStyle(
                     fontSize = (15.5f * scale).sp,
                     fontWeight = FontWeight.SemiBold,
@@ -1558,7 +1558,7 @@ private fun KerfControlModule(
             },
             cornerRadius = (5.5f * scale).dp,
             modifier = btnMod.semantics {
-                contentDescription = "Exit BraunPflaster synthesizer"
+                contentDescription = "Exit BP32 synthesizer"
                 role = Role.Button
             },
         ) {
@@ -2963,9 +2963,9 @@ private fun KerfEngineLcdCanvas(
 
 // MARK: - Compose Previews
 
-@Preview(name = "BraunPflaster Portrait Light", widthDp = 412, heightDp = 915, showBackground = true)
+@Preview(name = "BP32 Portrait Light", widthDp = 412, heightDp = 915, showBackground = true)
 @Composable
-fun BraunPflasterPortraitLightPreview() {
+fun BP32PortraitLightPreview() {
     BraunTheme(darkTheme = false) {
         Box(
             modifier = Modifier
@@ -2990,9 +2990,9 @@ fun BraunPflasterPortraitLightPreview() {
     }
 }
 
-@Preview(name = "BraunPflaster Sequencer Dark", widthDp = 412, heightDp = 915, showBackground = true)
+@Preview(name = "BP32 Sequencer Dark", widthDp = 412, heightDp = 915, showBackground = true)
 @Composable
-fun BraunPflasterSequencerDarkPreview() {
+fun BP32SequencerDarkPreview() {
     BraunTheme(darkTheme = true) {
         Box(
             modifier = Modifier

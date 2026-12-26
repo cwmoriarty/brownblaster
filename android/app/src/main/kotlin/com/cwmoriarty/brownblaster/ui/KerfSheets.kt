@@ -275,6 +275,14 @@ fun KerfFXOutputSheetContent(
             onDisconnectCast = onDisconnectCast,
         )
 
+        Text(
+            text = "DSP engines include open-source topologies inspired by Mutable Instruments Plaits (MIT License, Émilie Gillet).",
+            style = TextStyle(
+                fontSize = 11.sp,
+                color = palette.mutedLabel,
+            ),
+        )
+
         Spacer(modifier = Modifier.height(14.dp))
     }
 }

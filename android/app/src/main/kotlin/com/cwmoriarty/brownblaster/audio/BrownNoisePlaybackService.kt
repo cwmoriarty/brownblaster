@@ -77,8 +77,8 @@ class BrownNoisePlaybackService : Service() {
             ACTION_START_OR_UPDATE, null -> {
                 val state = engine.uiState.value
                 val isPlaying = state.isPlaying
-                val title = if (state.isKerfMode) "BraunPflaster Synth" else "Brown Noise"
-                val artist = if (state.isKerfMode) "BraunPflaster" else "BrownBlaster"
+                val title = if (state.isKerfMode) "BP32 Synth" else "Brown Noise"
+                val artist = if (state.isKerfMode) "BP32" else "BrownBlaster"
                 updateMetadata(title = title, artist = artist)
                 updatePlaybackState(isPlaying = isPlaying)
                 val notification = buildNotification(isPlaying = isPlaying, title = title, artist = artist)

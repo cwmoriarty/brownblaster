@@ -22,6 +22,10 @@ struct KerfFXOutputSheet: View {
                     fxSection
                     connectToDeviceDivider
                     OutputDevicePickerContent(router: router)
+                    Text("DSP engines include open-source topologies inspired by Mutable Instruments Plaits (MIT License, Émilie Gillet).")
+                        .font(.system(size: 11, weight: .regular))
+                        .foregroundStyle(BraunPalette.mutedLabel)
+                        .padding(.top, 4)
                 }
                 .padding(16)
             }
@@ -411,7 +415,7 @@ struct KerfBluetoothMIDISheet: View {
                                 .foregroundStyle(BraunPalette.charcoal)
                             Text(
                                 midi.connectedDestinations.isEmpty
-                                    ? "BraunPflaster virtual port"
+                                    ? "BP32 virtual port"
                                     : midi.connectedDestinations.joined(separator: ", ")
                             )
                             .font(.system(size: 11, weight: .medium))

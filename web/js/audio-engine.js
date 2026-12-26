@@ -34,10 +34,16 @@ export class BrownBlasterAudioEngine {
     this.synthMode = 'kerf'; // 'kerf' | 'hair' | 'eightbit'
     this.hairEngine = 0;
     this.eightBitEngine = 0;
-    this.p1 = 0.48;
-    this.p2 = 0.52;
-    this.p3 = 0.36;
-    this.p4 = 0.55;
+    this.p1 = 0.44;
+    this.p2 = 0.56;
+    this.p3 = 0.42;
+    this.p4 = 0.58;
+    this.octaveShift = 0; // -2..+2
+
+    // MIDI Learn & custom CC bindings (cc -> target string)
+    this.midiLearnArmed = false;
+    this.midiLearnTarget = null;
+    this.customMidiCCMap = {};
 
     // Sequencer + Turing + Swing (clocked sample-accurately inside AudioWorklet)
     this.patternIndex = 0;
@@ -129,6 +135,14 @@ export class BrownBlasterAudioEngine {
         this.volume = savedVol;
         this.lastActiveVolume = savedVol;
       }
+      const savedPatch = localStorage.getItem('bb_patch_v1');
+      if (savedPatch && savedPatch.startsWith('#p=')) {
+        this.importPatchHash(savedPatch, true);
+      }
+      const savedCC = JSON.parse(localStorage.getItem('bb_midi_cc') || 'null');
+      if (savedCC && typeof savedCC === 'object') {
+        this.customMidiCCMap = savedCC;
+      }
     } catch { /* ignore storage restrictions */ }
   }
 
@@ -141,8 +155,10 @@ export class BrownBlasterAudioEngine {
         if (this.lastActiveVolume >= 0.12) {
           localStorage.setItem('bb_volume', String(this.lastActiveVolume));
         }
+        localStorage.setItem('bb_patch_v1', this.exportPatchHash());
+        localStorage.setItem('bb_midi_cc', JSON.stringify(this.customMidiCCMap));
       } catch { /* ignore */ }
-    }, 180);
+    }, 220);
   }
 
   subscribe(fn) {
@@ -151,6 +167,14 @@ export class BrownBlasterAudioEngine {
   }
 
   emit(event = 'state', detail = null) {
+    if (
+      event === 'synth' || event === 'fx' || event === 'fxParam' ||
+      event === 'pattern' || event === 'bpm' || event === 'swing' ||
+      event === 'turing' || event === 'arp' || event === 'patch' ||
+      event === 'band' || event === 'bands' || event === 'midi'
+    ) {
+      this._persistSoon();
+    }
     for (const fn of this.listeners) fn(event, this, detail);
   }
 
@@ -403,6 +427,7 @@ export class BrownBlasterAudioEngine {
       bpm: this.bpm,
       sw: this.swing,
       tu: this.turing,
+      oct: this.octaveShift,
       arp: [this.arpMode, this.arpLatch ? 1 : 0],
       fx: this.fxChain.map((f) => [f.id, f.enabled ? 1 : 0, r2(f.p1), r2(f.p2), r2(f.p3), r2(f.p4)])
     };
@@ -412,7 +437,7 @@ export class BrownBlasterAudioEngine {
     return `#p=${b64}`;
   }
 
-  importPatchHash(hash) {
+  importPatchHash(hash, preserveMode = false) {
     if (!hash || !hash.startsWith('#p=')) return false;
     try {
       const b64 = hash.slice(3).replace(/-/g, '+').replace(/_/g, '/');
@@ -424,7 +449,9 @@ export class BrownBlasterAudioEngine {
       if (Array.isArray(d.g) && d.g.length === 12) {
         this.bandGains = d.g.map((v) => Math.min(12, Math.max(-12, Number(v) || 0)));
       }
-      this.mode = d.m === 1 ? 'synth' : 'brown';
+      if (!preserveMode) {
+        this.mode = d.m === 1 ? 'synth' : 'brown';
+      }
       this.synthMode = d.sm === 1 ? 'hair' : (d.sm === 2 ? 'eightbit' : 'kerf');
       if (Number.isInteger(d.he)) this.hairEngine = ((d.he % PLAITS_ENGINES.length) + PLAITS_ENGINES.length) % PLAITS_ENGINES.length;
       if (Number.isInteger(d.ee)) this.eightBitEngine = ((d.ee % EIGHT_BIT_ENGINES.length) + EIGHT_BIT_ENGINES.length) % EIGHT_BIT_ENGINES.length;
@@ -444,6 +471,7 @@ export class BrownBlasterAudioEngine {
       if (Number.isFinite(d.bpm)) this.bpm = Math.min(220, Math.max(40, Math.round(d.bpm)));
       if (Number.isFinite(d.sw)) this.swing = Math.min(128, Math.max(0, Math.round(d.sw)));
       if (Number.isFinite(d.tu)) this.turing = Math.min(128, Math.max(0, Math.round(d.tu)));
+      if (Number.isFinite(d.oct)) this.octaveShift = Math.min(2, Math.max(-2, Math.round(d.oct)));
       if (Array.isArray(d.arp)) {
         this.arpMode = Math.min(4, Math.max(0, Number(d.arp[0]) || 0));
         this.arpLatch = !!d.arp[1];
@@ -696,7 +724,51 @@ export class BrownBlasterAudioEngine {
     if (this.worklet) {
       this.worklet.port.postMessage({ type: 'synthParams', [key]: c });
     }
+    this._persistSoon();
     this.emit('synth');
+  }
+
+  setOctaveShift(oct) {
+    const next = Math.min(2, Math.max(-2, Math.round(oct)));
+    if (next === this.octaveShift) return;
+    this.releaseAllManualNotes();
+    this.octaveShift = next;
+    this.emit('synth');
+  }
+
+  toggleMidiLearn() {
+    this.midiLearnArmed = !this.midiLearnArmed;
+    if (!this.midiLearnArmed) this.midiLearnTarget = null;
+    this.emit('midi');
+  }
+
+  selectMidiLearnTarget(target) {
+    if (!this.midiLearnArmed) return;
+    this.midiLearnTarget = target;
+    this.emit('midi');
+  }
+
+  _applyMidiTarget(target, norm, rawVal) {
+    if (target === 'volume') { this.setVolume(norm, true); return; }
+    if (target === 'p1' || target === 'p2' || target === 'p3' || target === 'p4') {
+      this.setSynthParam(target, norm);
+      return;
+    }
+    if (target === 'bpm') { this.setBpm(40 + norm * 180); return; }
+    if (target === 'swing') { this.setSwing(rawVal); return; }
+    if (target === 'turing') { this.setTuring(rawVal); return; }
+    if (target.startsWith('fx:')) {
+      const parts = target.split(':'); // fx:<fxId>:<pIdx|'en'>
+      const fxId = Number(parts[1]);
+      const slotIdx = this.fxChain.findIndex(f => f.id === fxId);
+      if (slotIdx < 0) return;
+      if (parts[2] === 'en') {
+        const want = rawVal >= 64;
+        if (this.fxChain[slotIdx].enabled !== want) this.toggleFX(slotIdx);
+      } else {
+        this.setFXParam(slotIdx, Number(parts[2]), norm);
+      }
+    }
   }
 
   setKerfMode() {
@@ -1221,6 +1293,22 @@ export class BrownBlasterAudioEngine {
       this.noteOff(d1, true);
     } else if (cmd === 0xB0) {
       const norm = d2 / 127;
+      // MIDI Learn capture
+      if (this.midiLearnArmed && this.midiLearnTarget) {
+        this.customMidiCCMap[String(d1)] = this.midiLearnTarget;
+        this.midiLearnTarget = null;
+        this.midiLearnArmed = false;
+        this._persistSoon();
+        this.emit('midi');
+      }
+      const learned = this.customMidiCCMap[String(d1)];
+      if (learned) {
+        this._applyMidiTarget(learned, norm, d2);
+        return;
+      }
+      // Full 73-parameter default MIDI CC map:
+      // Core Synth (18 targets): CC 7=Vol, 1/74=P1, 71=P2, 73=P3, 72=P4, 20=BPM, 21=Swing, 22=Turing,
+      // 23=Family, 24=SubEngine, 25=Pattern, 26=ArpMode, 27=ArpLatch, 28=Octave, 29=SeqRun
       if (d1 === 7) this.setVolume(norm, true);
       else if (d1 === 1 || d1 === 74) this.setSynthParam('p1', norm);
       else if (d1 === 71) this.setSynthParam('p2', norm);
@@ -1229,6 +1317,43 @@ export class BrownBlasterAudioEngine {
       else if (d1 === 20) this.setBpm(40 + norm * 180);
       else if (d1 === 21) this.setSwing(d2);
       else if (d1 === 22) this.setTuring(d2);
+      else if (d1 === 23) {
+        const m = d2 < 43 ? 'kerf' : (d2 < 86 ? 'hair' : 'eightbit');
+        if (m === 'kerf') this.setKerfMode();
+        else {
+          this.synthMode = m;
+          if (this.worklet) this.worklet.port.postMessage({ type: 'synthParams', synthMode: m });
+          this.emit('synth');
+        }
+      } else if (d1 === 24) {
+        if (this.synthMode === 'hair') {
+          this.hairEngine = Math.min(PLAITS_ENGINES.length - 1, Math.floor(norm * PLAITS_ENGINES.length));
+          if (this.worklet) this.worklet.port.postMessage({ type: 'synthParams', hairEngine: this.hairEngine });
+          this.emit('synth');
+        } else if (this.synthMode === 'eightbit') {
+          this.eightBitEngine = Math.min(EIGHT_BIT_ENGINES.length - 1, Math.floor(norm * EIGHT_BIT_ENGINES.length));
+          if (this.worklet) this.worklet.port.postMessage({ type: 'synthParams', eightBitEngine: this.eightBitEngine });
+          this.emit('synth');
+        }
+      } else if (d1 === 25) {
+        this.selectPattern(Math.min(PATTERNS.length - 1, Math.floor(norm * PATTERNS.length)));
+      } else if (d1 === 26) {
+        const am = Math.min(4, Math.floor(norm * 5));
+        if (am !== this.arpMode) { this.arpMode = am; this._syncArpToWorklet(true); this.emit('arp'); }
+      } else if (d1 === 27) {
+        const want = d2 >= 64;
+        if (want !== this.arpLatch) this.toggleArpLatch();
+      } else if (d1 === 28) {
+        this.setOctaveShift(Math.round(norm * 4) - 2);
+      } else if (d1 === 29) {
+        if (d2 >= 64 && !this.seqRunning) this.startSequencer();
+        else if (d2 < 64 && this.seqRunning) this.stopSequencer();
+      } else if (d1 >= 30 && d1 < 85) {
+        // 11 FX x 5 CCs each (CC 30..84): [enable, p1, p2, p3, p4] per FX id 0..10
+        const fxId = Math.floor((d1 - 30) / 5);
+        const param = (d1 - 30) % 5;
+        this._applyMidiTarget(`fx:${fxId}:${param === 0 ? 'en' : (param - 1)}`, norm, d2);
+      }
     }
   }
 }

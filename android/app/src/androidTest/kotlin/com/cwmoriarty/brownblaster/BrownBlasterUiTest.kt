@@ -128,7 +128,7 @@ class BrownBlasterUiTest {
     }
 
     @Test
-    fun simultaneous15And60HoldUnlocksBraunPflasterWithHairPlaitsAnd53Patterns() {
+    fun simultaneous15And60HoldUnlocksBP32WithHairPlaitsAnd100Patterns() {
         val node15 = composeRule.onNodeWithContentDescription("Add 15 minutes to sleep timer")
         val node60 = composeRule.onNodeWithContentDescription("Add 60 minutes to sleep timer")
         val bounds15 = node15.fetchSemanticsNode().boundsInRoot
@@ -149,8 +149,8 @@ class BrownBlasterUiTest {
         }
         composeRule.waitForIdle()
 
-        // Verify BraunPflaster header (no KRF badge, no Power button, no WAVE · OUTPUT caption)
-        composeRule.onNodeWithText("BraunPflaster").assertIsDisplayed()
+        // Verify BP32 header (no KRF badge, no Power button, no WAVE · OUTPUT caption)
+        composeRule.onNodeWithText("BP32").assertIsDisplayed()
         composeRule.onNodeWithText("KRF").assertDoesNotExist()
         composeRule.onNodeWithText("POWER").assertDoesNotExist()
         composeRule.onNodeWithText("WAVE · OUTPUT").assertDoesNotExist()
@@ -221,7 +221,7 @@ class BrownBlasterUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("LCK").assertIsDisplayed()
 
-        // Tap speaker grille -> verify superfluous top bar is gone & 5 categories exist (BACH, IDM·TEC, VGM, PC, TV)
+        // Tap speaker grille -> verify superfluous top bar is gone & 5 IP-clean categories exist
         val grille = composeRule.onNodeWithContentDescription("Speaker grille")
         grille.performClick()
         composeRule.waitForIdle()
@@ -230,11 +230,10 @@ class BrownBlasterUiTest {
         composeRule.onNodeWithContentDescription("Decrease tempo").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Increase tempo").assertDoesNotExist()
         composeRule.onNodeWithText("BACH").assertIsDisplayed()
+        composeRule.onNodeWithText("CLASS").assertIsDisplayed()
         composeRule.onNodeWithText("IDM·TEC").assertIsDisplayed()
-        composeRule.onNodeWithText("VGM").assertIsDisplayed()
-        composeRule.onNodeWithText("PC").assertIsDisplayed()
-        composeRule.onNodeWithText("GAMES").assertDoesNotExist()
-        composeRule.onNodeWithText("TV").assertIsDisplayed()
+        composeRule.onNodeWithText("CHIP").assertIsDisplayed()
+        composeRule.onNodeWithText("CINEMA").assertIsDisplayed()
         composeRule.onNodeWithText("BACH").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("BWV 847").assertIsDisplayed()
@@ -242,36 +241,27 @@ class BrownBlasterUiTest {
         composeRule.onNodeWithText("BWV 1067").assertExists()
         composeRule.onNodeWithText("BWV 114").assertExists()
 
-        // Switch to IDM·TEC -> verify Kraftwerk & Zombie Nation 64-step melodies
+        // Switch to CLASS -> verify public-domain classics
+        composeRule.onNodeWithText("CLASS").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("ALLA TUR").assertExists()
+
+        // Switch to IDM·TEC -> verify original acid/IDM patterns
         composeRule.onNodeWithText("IDM·TEC").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("MODEL").assertExists()
-        composeRule.onNodeWithText("KERNKRFT").assertExists()
+        composeRule.onNodeWithText("303 SQUE").assertExists()
 
-        // Switch to VGM -> verify Atari classics (Pitfall II, Frogger) and Mario
-        composeRule.onNodeWithText("VGM").performClick()
+        // Switch to CHIP -> verify original chiptune & PD folk patterns
+        composeRule.onNodeWithText("CHIP").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("PITFALL2").assertExists()
-        composeRule.onNodeWithText("FROGGER").assertExists()
-        composeRule.onNodeWithText("MARIO").performClick()
+        composeRule.onNodeWithText("OVERWORL").performClick()
         composeRule.waitForIdle()
 
-        // Switch to PC -> verify DOOM, Commander Keen 4, Apogee & C64 titles
-        composeRule.onNodeWithText("PC").performClick()
+        // Switch to CINEMA -> verify original cinematic themes
+        composeRule.onNodeWithText("CINEMA").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("DOOM").assertExists()
-        composeRule.onNodeWithText("KEEN 4").performClick()
+        composeRule.onNodeWithText("PINE FOG").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("L. NINJA").assertExists()
-
-        // Switch to TV -> verify Twin Peaks exists and Seinfeld / Thrones / Office were removed
-        composeRule.onNodeWithText("TV").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("TWIN PKS").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("SEINFELD").assertDoesNotExist()
-        composeRule.onNodeWithText("THRONES").assertDoesNotExist()
-        composeRule.onNodeWithText("OFFICE").assertDoesNotExist()
 
         // Return to block view
         grille.performClick()
@@ -345,8 +335,8 @@ class BrownBlasterUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("STRIKE").assertIsDisplayed()
 
-        // Exit BraunPflaster cleanly back to BrownBlaster without stray sleep timer minutes
-        composeRule.onNodeWithContentDescription("Exit BraunPflaster synthesizer").performClick()
+        // Exit BP32 cleanly back to BrownBlaster without stray sleep timer minutes
+        composeRule.onNodeWithContentDescription("Exit BP32 synthesizer").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("BrownBlaster").assertIsDisplayed()
         composeRule.onNodeWithText("SLEEP TIMER").assertIsDisplayed()

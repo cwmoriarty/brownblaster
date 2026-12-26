@@ -7,7 +7,7 @@ import Synchronization
 
 /// Dedicated real-time-safe CoreMIDI outbound dispatcher (runs on a high-priority 2ms timer,
 /// never touching MainActor) sending Note On/Off and 24 PPQN MIDI Clock + Start/Stop to all
-/// external BLE/USB MIDI destinations and the BraunPflaster virtual MIDI source.
+/// external BLE/USB MIDI destinations and the BP32 virtual MIDI source.
 nonisolated private final class KerfMIDIOutDispatcher: @unchecked Sendable {
     private let kerfDSP: KerfDSP
     private let lock = NSLock()
@@ -264,9 +264,9 @@ final class KerfMIDIManager {
             return
         }
 
-        // Create MIDI Out port + BraunPflaster Virtual Source for DAWs / hardware synths
+        // Create MIDI Out port + BP32 Virtual Source for DAWs / hardware synths
         MIDIOutputPortCreate(clientRef, "KerfOutput" as CFString, &outputPortRef)
-        MIDISourceCreateWithProtocol(clientRef, "BraunPflaster" as CFString, ._1_0, &virtualSourceRef)
+        MIDISourceCreateWithProtocol(clientRef, "BP32" as CFString, ._1_0, &virtualSourceRef)
         outDispatcher.configure(outputPort: outputPortRef, virtualSource: virtualSourceRef)
         outDispatcher.setChannel(midiOutChannel)
         outDispatcher.start()
@@ -389,7 +389,7 @@ final class KerfMIDIManager {
     func refreshSources() {
         guard isStarted, inputPortRef != 0 else { return }
 
-        // 1) Refresh MIDI Input Sources (excluding our own BraunPflaster virtual source)
+        // 1) Refresh MIDI Input Sources (excluding our own BP32 virtual source)
         let srcCount = MIDIGetNumberOfSources()
         var srcNames: [String] = []
         var activeEndpoints: Set<MIDIEndpointRef> = []
@@ -398,7 +398,7 @@ final class KerfMIDIManager {
             let src = MIDIGetSource(idx)
             guard src != 0, src != virtualSourceRef else { continue }
             let name = Self.endpointName(src)
-            if name == "BraunPflaster" { continue }
+            if name == "BP32" { continue }
             activeEndpoints.insert(src)
             if !connectedEndpoints.contains(src) {
                 MIDIPortConnectSource(inputPortRef, src, nil)
@@ -421,7 +421,7 @@ final class KerfMIDIManager {
             let dest = MIDIGetDestination(idx)
             guard dest != 0, dest != virtualSourceRef else { continue }
             let name = Self.endpointName(dest)
-            if name == "BraunPflaster" { continue }
+            if name == "BP32" { continue }
             destRefs.append(dest)
             destNames.append(name)
         }

@@ -80,27 +80,22 @@ class KerfSynthDspTest {
         for (b in bach) {
             assertTrue("Expected BWV label in BACH, got ${b.shortLabel}", b.shortLabel.startsWith("BWV "))
         }
+        assertEquals("Expected 16 CLASS patterns", 16, KerfPatternPreset.presetsIn(KerfPatternCategory.CLASSICAL).size)
         assertEquals("Expected 16 IDM·TEC patterns", 16, KerfPatternPreset.presetsIn(KerfPatternCategory.IDM).size)
-        assertEquals("Expected 27 VGM/Atari patterns", 27, KerfPatternPreset.presetsIn(KerfPatternCategory.GAMES).size)
-        assertEquals("Expected 16 PC patterns", 16, KerfPatternPreset.presetsIn(KerfPatternCategory.PC).size)
-        assertEquals("Expected 9 TV patterns", 9, KerfPatternPreset.presetsIn(KerfPatternCategory.TV).size)
-        assertEquals("VGM", KerfPatternCategory.GAMES.label)
+        assertEquals("Expected 24 CHIP patterns", 24, KerfPatternPreset.presetsIn(KerfPatternCategory.CHIP).size)
+        assertEquals("Expected 12 CINEMA patterns", 12, KerfPatternPreset.presetsIn(KerfPatternCategory.CINEMA).size)
+        assertEquals("CLASS", KerfPatternCategory.CLASSICAL.label)
         assertEquals("IDM·TEC", KerfPatternCategory.IDM.label)
-        assertEquals("PC", KerfPatternCategory.PC.label)
+        assertEquals("CHIP", KerfPatternCategory.CHIP.label)
+        assertEquals("CINEMA", KerfPatternCategory.CINEMA.label)
 
-        val vgmLabels = KerfPatternPreset.presetsIn(KerfPatternCategory.GAMES).map { it.shortLabel }.toSet()
-        for (atari in listOf("PITFALL2", "FROGGER", "MOON PTR", "DIG DUG", "PAPERBOY", "MARBLE M", "GAUNTLET", "POLE POS")) {
-            assertTrue("Missing Atari VGM melody: $atari", atari in vgmLabels)
-        }
-        assertTrue("DOOM should live in PC, not VGM", "DOOM" !in vgmLabels)
-
-        val pcLabels = KerfPatternPreset.presetsIn(KerfPatternCategory.PC).map { it.shortLabel }.toSet()
-        for (pc in listOf("DOOM", "KEEN 4", "DUKE 3D", "WOLF 3D", "ROTT", "RAPTOR", "COSMO", "CRYSTAL", "L. NINJA", "COMMANDO", "MONTY64", "GIANA64", "TURRICAN", "INTL KAR")) {
-            assertTrue("Missing PC/Apogee/C64 melody: $pc", pc in pcLabels)
+        val classicalLabels = KerfPatternPreset.presetsIn(KerfPatternCategory.CLASSICAL).map { it.shortLabel }.toSet()
+        for (pd in listOf("ALLA TUR", "FÜR ELIS", "GYMNOPÉD", "CANON IN")) {
+            assertTrue("Missing public-domain classical melody: $pd", pd in classicalLabels)
         }
         assertEquals("All 100 LCD codes must be unique", all.size, all.map { it.lcdCode }.toSet().size)
 
-        val forbidden = listOf("Seinfeld", "Thrones", "Office")
+        val forbidden = listOf("Seinfeld", "Thrones", "Office", "Mario", "Zelda", "Kraftwerk", "Aphex", "DOOM", "Simpsons")
         for (preset in all) {
             for (bad in forbidden) {
                 assertTrue("Forbidden pattern present: ${preset.displayName}", !preset.displayName.contains(bad, ignoreCase = true))
@@ -307,7 +302,7 @@ class KerfSynthDspTest {
     fun allEightFxPreserveUnityGainAndReverseBloomSwellsLikeMidiVerb() {
         fun measureRms(configure: (KerfDsp) -> Unit): Pair<Double, Double> {
             val d = KerfDsp(BrownBandCurve.SAMPLE_RATE)
-            d.setPattern(KerfPatternPreset.KRAFTWERK_MODEL)
+            d.setPattern(KerfPatternPreset.ORIG_ACID_303)
             d.setBpm(122f)
             d.setSequencerRunning(true)
             d.setWaveFamily(KerfWaveFamily.HAIR)

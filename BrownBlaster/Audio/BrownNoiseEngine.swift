@@ -1656,8 +1656,8 @@ final class BrownNoiseEngine {
 
     private func updateNowPlayingInfo() {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
-            MPMediaItemPropertyTitle: isKerfMode ? "BraunPflaster Synth" : "Brown Noise",
-            MPMediaItemPropertyArtist: isKerfMode ? "BraunPflaster" : "BrownBlaster",
+            MPMediaItemPropertyTitle: isKerfMode ? "BP32 Synth" : "Brown Noise",
+            MPMediaItemPropertyArtist: isKerfMode ? "BP32" : "BrownBlaster",
             MPNowPlayingInfoPropertyIsLiveStream: true,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0
         ]

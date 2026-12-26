@@ -1,5 +1,7 @@
 import {
   BAND_LABELS,
+  DEFAULT_BAND_GAINS,
+  FX_DEFS,
   PATTERN_CATEGORIES,
   ARP_MODES,
   PATTERNS
@@ -68,11 +70,14 @@ const arpBtn = document.getElementById('arp-btn');
 const arpModeLabel = document.getElementById('arp-mode-label');
 const arpHoldBtn = document.getElementById('arp-hold-btn');
 const arpClrBtn = document.getElementById('arp-clr-btn');
+const octDownBtn = document.getElementById('oct-down');
+const octUpBtn = document.getElementById('oct-up');
 const pianoWrap = document.getElementById('piano-wrap');
 
 const fxDialog = document.getElementById('fx-dialog');
 const fxList = document.getElementById('fx-list');
 const midiConnectBtn = document.getElementById('midi-connect-btn');
+const midiLearnBtn = document.getElementById('midi-learn-btn');
 const midiStatus = document.getElementById('midi-status');
 const midiOutSelect = document.getElementById('midi-out-select');
 const midiOutToggle = document.getElementById('midi-out-toggle');
@@ -299,6 +304,12 @@ function buildFaders() {
       engine.setBandGain(i, val);
     });
 
+    input.addEventListener('dblclick', () => {
+      const defVal = DEFAULT_BAND_GAINS[i];
+      syncSingleFaderDOM(input, defVal);
+      engine.setBandGain(i, defVal);
+    });
+
     faderInputs.push(input);
     trackWrap.appendChild(input);
 
@@ -374,7 +385,7 @@ function setKnobAngle(el, norm, isOff = false) {
   el.setAttribute('aria-valuetext', isOff ? 'Off' : `${pct}%`);
 }
 
-function bindRotaryKnob(el, getVal, setVal, onTap = null, onCommit = null) {
+function bindRotaryKnob(el, getVal, setVal, onTap = null, onCommit = null, onReset = null, learnTarget = null) {
   let startY = 0;
   let startVal = 0;
   let moved = false;
@@ -383,6 +394,9 @@ function bindRotaryKnob(el, getVal, setVal, onTap = null, onCommit = null) {
   el.addEventListener('pointerdown', (e) => {
     if (e.button !== undefined && e.button !== 0) return;
     e.preventDefault();
+    if (learnTarget && engine.midiLearnArmed) {
+      engine.selectMidiLearnTarget(learnTarget);
+    }
     activePid = e.pointerId;
     el.setPointerCapture(e.pointerId);
     startY = e.clientY;
@@ -414,6 +428,21 @@ function bindRotaryKnob(el, getVal, setVal, onTap = null, onCommit = null) {
   el.addEventListener('pointerup', (e) => finish(e, true));
   el.addEventListener('pointercancel', (e) => finish(e, false));
 
+  el.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const delta = e.deltaY < 0 ? 0.03 : -0.03;
+    setVal(Math.min(1, Math.max(0, getVal() + delta)));
+    if (onCommit) onCommit();
+  }, { passive: false });
+
+  if (onReset) {
+    el.addEventListener('dblclick', (e) => {
+      e.preventDefault();
+      onReset();
+      if (onCommit) onCommit();
+    });
+  }
+
   el.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowUp' || e.key === 'ArrowRight') {
       e.preventDefault();
@@ -435,7 +464,9 @@ bindRotaryKnob(
   () => (engine.powerOn ? engine.volume : 0),
   (v) => engine.setVolume(v),
   () => engine.togglePower(),
-  () => engine.commitVolume()
+  () => engine.commitVolume(),
+  () => engine.setVolume(0.72, true),
+  'volume'
 );
 
 bindRotaryKnob(
@@ -443,7 +474,9 @@ bindRotaryKnob(
   () => (engine.powerOn ? engine.volume : 0),
   (v) => engine.setVolume(v),
   () => engine.togglePower(),
-  () => engine.commitVolume()
+  () => engine.commitVolume(),
+  () => engine.setVolume(0.72, true),
+  'volume'
 );
 
 // ---------- 7. Sleep Timer + Easter-Egg BP32 Triggers ----------
@@ -499,6 +532,7 @@ function buildSynthKnobs() {
   synthKnobRow.innerHTML = '';
   synthKnobEls.length = 0;
   const keys = ['p1', 'p2', 'p3', 'p4'];
+  const defaults = [0.44, 0.56, 0.42, 0.58];
   const labels = engine.getActiveKnobLabels();
   keys.forEach((key, idx) => {
     const cell = document.createElement('div');
@@ -513,7 +547,23 @@ function buildSynthKnobs() {
     knob.setAttribute('aria-label', labels[idx]);
     knob.innerHTML = '<span class="knob-indicator"></span>';
 
-    bindRotaryKnob(knob, () => engine[key], (v) => engine.setSynthParam(key, v));
+    bindRotaryKnob(
+      knob,
+      () => engine[key],
+      (v) => {
+        engine.setSynthParam(key, v);
+        const curLbl = engine.getActiveKnobLabels()[idx];
+        showTempLcd(String(Math.round(v * 100)).padStart(3, ' '), curLbl);
+      },
+      null,
+      null,
+      () => {
+        engine.setSynthParam(key, defaults[idx]);
+        const curLbl = engine.getActiveKnobLabels()[idx];
+        showTempLcd(String(Math.round(defaults[idx] * 100)).padStart(3, ' '), curLbl);
+      },
+      key
+    );
 
     const lbl = document.createElement('span');
     lbl.className = 'knob-label';
@@ -753,10 +803,18 @@ patNextBtn.addEventListener('click', () => {
   }
 });
 
-// Arpeggiator buttons
+// Arpeggiator & Octave buttons
 arpBtn.addEventListener('click', () => engine.cycleArpMode());
 arpHoldBtn.addEventListener('click', () => engine.toggleArpLatch());
 arpClrBtn.addEventListener('click', () => engine.clearArpLatch());
+octDownBtn.addEventListener('click', () => {
+  engine.setOctaveShift(engine.octaveShift - 1);
+  showTempLcd(`${engine.octaveShift >= 0 ? ' ' : '-'}${Math.abs(engine.octaveShift)} `.slice(0, 3), 'OCT');
+});
+octUpBtn.addEventListener('click', () => {
+  engine.setOctaveShift(engine.octaveShift + 1);
+  showTempLcd(`${engine.octaveShift >= 0 ? ' ' : '-'}${Math.abs(engine.octaveShift)} `.slice(0, 3), 'OCT');
+});
 
 // ---------- 9. In-Scale / In-Sequence Multi-Touch & Glissando Braun Keyboard ----------
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -768,25 +826,26 @@ let currentKeyboardAccidentals = [];
 
 function buildInScaleLayout(rawPitchClasses) {
   const pcs = rawPitchClasses && rawPitchClasses.size > 0 ? rawPitchClasses : NATURAL_PCS;
+  const octOff = (engine.octaveShift || 0) * 12;
 
-  // Primary octave C4..C5 (60..72)
+  // Primary octave C4..C5 shifted by octaveShift
   const natMidis = [];
-  for (let m = 60; m <= 72; m++) {
-    const pc = m % 12;
+  for (let m = 60 + octOff; m <= 72 + octOff; m++) {
+    const pc = ((m % 12) + 12) % 12;
     if (pcs.has(pc) && NATURAL_PCS.has(pc)) natMidis.push(m);
   }
   if (natMidis.length < 5) {
-    for (let m = 73; m <= 79 && natMidis.length < 6; m++) {
-      const pc = m % 12;
+    for (let m = 73 + octOff; m <= 79 + octOff && natMidis.length < 6; m++) {
+      const pc = ((m % 12) + 12) % 12;
       if (pcs.has(pc) && NATURAL_PCS.has(pc)) natMidis.push(m);
     }
   }
 
-  const minScan = Math.min(60, (natMidis[0] ?? 60) - 1);
-  const maxScan = Math.max(71, natMidis[natMidis.length - 1] ?? 72);
+  const minScan = Math.min(60 + octOff, (natMidis[0] ?? (60 + octOff)) - 1);
+  const maxScan = Math.max(71 + octOff, natMidis[natMidis.length - 1] ?? (72 + octOff));
   let accMidis = [];
   for (let m = minScan; m <= maxScan; m++) {
-    const pc = m % 12;
+    const pc = ((m % 12) + 12) % 12;
     if (pcs.has(pc) && !NATURAL_PCS.has(pc)) accMidis.push(m);
   }
 
@@ -1006,8 +1065,26 @@ window.addEventListener('keydown', (e) => {
     engine.setMode(engine.mode === 'brown' ? 'synth' : 'brown');
     return;
   }
-  if (engine.mode !== 'synth' || fxDialog.open) return;
+  if (fxDialog.open) return;
+  // Space toggles SEQ in BP32 mode or Power in BrownBlaster32 mode (unless a button is focused)
+  if (e.code === 'Space' && !e.repeat && e.target.tagName !== 'BUTTON') {
+    e.preventDefault();
+    if (engine.mode === 'synth') engine.toggleSequencer();
+    else engine.togglePower();
+    return;
+  }
+  if (engine.mode !== 'synth') return;
   const k = e.key.toLowerCase();
+  if (k === 'z' && !e.repeat) {
+    engine.setOctaveShift(engine.octaveShift - 1);
+    showTempLcd(`${engine.octaveShift >= 0 ? ' ' : '-'}${Math.abs(engine.octaveShift)} `.slice(0, 3), 'OCT');
+    return;
+  }
+  if (k === 'x' && !e.repeat) {
+    engine.setOctaveShift(engine.octaveShift + 1);
+    showTempLcd(`${engine.octaveShift >= 0 ? ' ' : '-'}${Math.abs(engine.octaveShift)} `.slice(0, 3), 'OCT');
+    return;
+  }
   if (!activeKeyNotes.has(k)) {
     const note = resolveKeyMidi(k);
     if (note != null) {
@@ -1135,13 +1212,22 @@ function renderFXList() {
       knob.innerHTML = '<span class="knob-indicator"></span>';
       setKnobAngle(knob, fx[pKeys[kIdx]], !fx.enabled);
 
+      const defFX = FX_DEFS.find((d) => d.id === fx.id);
       bindRotaryKnob(
         knob,
         () => engine.fxChain[idx][pKeys[kIdx]],
         (v) => {
           engine.setFXParam(idx, kIdx, v);
           setKnobAngle(knob, v, !engine.fxChain[idx].enabled);
-        }
+        },
+        null,
+        null,
+        defFX ? () => {
+          const dv = defFX.defaults[kIdx];
+          engine.setFXParam(idx, kIdx, dv);
+          setKnobAngle(knob, dv, !engine.fxChain[idx].enabled);
+        } : null,
+        `fx:${fx.id}:${kIdx}`
       );
 
       const lbl = document.createElement('span');
@@ -1163,6 +1249,10 @@ midiConnectBtn.addEventListener('click', async () => {
     ? `${res.inputs} in · ${res.outputs} out`
     : res.message;
   updateMidiUI(true);
+});
+
+midiLearnBtn.addEventListener('click', () => {
+  engine.toggleMidiLearn();
 });
 
 midiOutSelect.addEventListener('change', () => {
@@ -1205,6 +1295,11 @@ function updateMidiUI(forcePorts = false) {
   midiOutToggle.textContent = engine.midiOutEnabled ? 'OUT ON' : 'OUT OFF';
   midiOutToggle.classList.toggle('active', engine.midiOutEnabled);
   midiOutToggle.setAttribute('aria-pressed', String(engine.midiOutEnabled));
+  midiLearnBtn.classList.toggle('active', engine.midiLearnArmed);
+  midiLearnBtn.setAttribute('aria-pressed', String(engine.midiLearnArmed));
+  midiLearnBtn.textContent = engine.midiLearnArmed
+    ? (engine.midiLearnTarget ? 'MOVE CC...' : 'TOUCH KNOB')
+    : 'MIDI LEARN';
   clockSeg.querySelectorAll('button[data-clock]').forEach((btn) => {
     const active = Number(btn.dataset.clock) === engine.clockMode;
     btn.classList.toggle('active', active);
@@ -1360,6 +1455,10 @@ engine.subscribe((event, _, detail) => {
       ensureVisualLoop();
       break;
     case 'synth':
+      buildPiano();
+      updateSynthUI();
+      ensureVisualLoop();
+      break;
     case 'seq':
       updateSynthUI();
       ensureVisualLoop();
@@ -1420,6 +1519,20 @@ function drawScopeFrame() {
     else ctx.lineTo(x, y);
   }
   ctx.stroke();
+
+  // Vintage hairline 32-step playhead indicator along bottom edge of LCD scope
+  const totalSteps = Math.max(1, engine.workingNotes.length);
+  const stepW = cssW / totalSteps;
+  const barY = cssH - 3.5;
+  for (let i = 0; i < totalSteps; i++) {
+    const hasNote = engine.workingNotes[i] != null;
+    const isCur = engine.seqRunning && ((engine.seqStep - 1 + totalSteps) % totalSteps) === i;
+    if (!hasNote && !isCur) continue;
+    ctx.fillStyle = isCur
+      ? (isDark ? 'rgba(240, 93, 38, 0.95)' : 'rgba(232, 84, 30, 0.95)')
+      : (isDark ? 'rgba(217, 230, 214, 0.28)' : 'rgba(28, 32, 27, 0.28)');
+    ctx.fillRect(i * stepW + 0.6, barY, Math.max(1.5, stepW - 1.4), isCur ? 3.0 : 2.0);
+  }
 }
 
 function drawSpectrumFrame() {
