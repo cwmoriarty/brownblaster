@@ -1,4 +1,4 @@
-// BrownBlaster32 + BraunPflaster Real-Time AudioWorkletProcessor (High-Performance Studio Engine)
+// BrownBlaster32 + BP32 Real-Time AudioWorkletProcessor (High-Performance Studio Engine)
 // - Band-outer register-promoted 12-band 8th-order Butterworth (-48 dB/oct) stereo brown noise
 // - Block-processed 6-voice polyphonic synth (Kerf waveguide/SVF, 16 Hair/Plaits incl. real
 //   Karplus-Strong String & 6-mode Modal Bell, 10 8-bit generators)

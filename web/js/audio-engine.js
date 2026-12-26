@@ -382,7 +382,7 @@ export class BrownBlasterAudioEngine {
     const a = document.createElement('a');
     const ts = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
     a.href = url;
-    a.download = `${this.mode === 'synth' ? 'braunpflaster' : 'brownblaster'}-${ts}.wav`;
+    a.download = `${this.mode === 'synth' ? 'bp32' : 'brownblaster'}-${ts}.wav`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -772,7 +772,7 @@ export class BrownBlasterAudioEngine {
       const e = EIGHT_BIT_ENGINES[this.eightBitEngine];
       return { tag: `8BIT · ${e.bank}`, name: e.name, lcd: e.lcd, hasSubEngines: true };
     }
-    return { tag: 'KERF', name: 'BraunPflaster', lcd: 'KRF', hasSubEngines: false };
+    return { tag: 'KERF', name: 'BP32', lcd: 'KRF', hasSubEngines: false };
   }
 
   // Notes + Latching Arpeggiator (immune to stuck notes across Arp/Mode transitions)
@@ -926,7 +926,32 @@ export class BrownBlasterAudioEngine {
     return this._cachedScaleSet;
   }
 
+  loadCustomPattern({ name, bpm, notes, bass }) {
+    this.customPatternName = name;
+    this.bpm = Math.min(220, Math.max(40, Math.round(bpm || 120)));
+    this.workingNotes = [...notes];
+    this.workingBass = [...bass];
+    this.seqStep = 0;
+    const set = new Set();
+    for (const n of this.workingNotes) if (n != null) set.add(((n % 12) + 12) % 12);
+    for (const b of this.workingBass) if (b != null) set.add(((b % 12) + 12) % 12);
+    this._cachedScaleSet = set;
+    this._cachedScaleArray = Array.from(set).sort((a, b) => a - b);
+    if (this.worklet) {
+      this.worklet.port.postMessage({
+        type: 'seqPattern',
+        notes: this.workingNotes,
+        bass: this.workingBass,
+        scale: this._cachedScaleArray,
+        bpm: this.bpm,
+        resetStep: true
+      });
+    }
+    this.emit('pattern');
+  }
+
   selectPattern(index) {
+    this.customPatternName = null;
     const idx = ((index % PATTERNS.length) + PATTERNS.length) % PATTERNS.length;
     this.patternIndex = idx;
     const pat = PATTERNS[idx];

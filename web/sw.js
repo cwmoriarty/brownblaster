@@ -1,15 +1,17 @@
-// Offline-first service worker for BrownBlaster32 / BraunPflaster
-const CACHE_NAME = 'brownblaster-v3';
+// Offline-first service worker for BrownBlaster32 / BP32
+const CACHE_NAME = 'brownblaster-v4';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './icon.png',
+  './og-image.png',
   './manifest.webmanifest',
   './js/app.js',
   './js/audio-engine.js',
   './js/dsp-processor.js',
-  './js/data.js'
+  './js/data.js',
+  './js/midi-import.js'
 ];
 
 self.addEventListener('install', (event) => {

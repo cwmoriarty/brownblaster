@@ -634,7 +634,7 @@ body {
   gap: 6px;
 }
 
-/* BRAUNPFLASTER SYNTH DECK */
+/* BP32 SYNTH DECK */
 .synth-deck {
   display: flex;
   flex-direction: column;
@@ -679,6 +679,43 @@ body {
   font-weight: 700;
   letter-spacing: 0.08em;
   color: var(--lcd-ink);
+}
+
+.play-patch-pill {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+  min-height: 28px;
+  padding: 4px 12px;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  border-color: var(--orange);
+  color: var(--orange);
+}
+
+.play-patch-pill[hidden] {
+  display: none;
+}
+
+.mid-import-btn {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  padding: 2px 7px;
+}
+
+.synth-deck.midi-drag-over {
+  outline: 2px dashed var(--orange);
+  outline-offset: 4px;
+  border-radius: 14px;
+}
+
+.dialog-credits {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
 }
 
 .lcd-engine-nav {

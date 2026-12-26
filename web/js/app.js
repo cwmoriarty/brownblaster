@@ -5,13 +5,15 @@ import {
   PATTERNS
 } from './data.js';
 import { BrownBlasterAudioEngine } from './audio-engine.js';
+import { parseMidiFile } from './midi-import.js';
 
 const engine = new BrownBlasterAudioEngine();
+let loadedFromShareHash = false;
 
 // Set initial mode before first render: URL patch hash > bp32.* / ?mode=synth > default brown
 const initParams = new URLSearchParams(window.location.search);
 if (window.location.hash.startsWith('#p=')) {
-  engine.importPatchHash(window.location.hash);
+  loadedFromShareHash = engine.importPatchHash(window.location.hash);
 } else if (window.location.hostname.toLowerCase().startsWith('bp32.') || initParams.get('mode') === 'synth') {
   engine.setInitialMode('synth');
 }
@@ -38,6 +40,7 @@ const timerSegSvg = document.getElementById('timer-seg-svg');
 const timerButtons = document.getElementById('timer-buttons');
 
 const synthScopeCanvas = document.getElementById('synth-scope-canvas');
+const playPatchBtn = document.getElementById('play-patch-btn');
 const synthEngineBadge = document.getElementById('synth-engine-badge');
 const synthEngineName = document.getElementById('synth-engine-name');
 const enginePrevBtn = document.getElementById('engine-prev-btn');
@@ -59,6 +62,8 @@ const catTabs = document.getElementById('cat-tabs');
 const patternSelect = document.getElementById('pattern-select');
 const patPrevBtn = document.getElementById('pat-prev');
 const patNextBtn = document.getElementById('pat-next');
+const midiImportBtn = document.getElementById('midi-import-btn');
+const midiFileInput = document.getElementById('midi-file-input');
 const arpBtn = document.getElementById('arp-btn');
 const arpModeLabel = document.getElementById('arp-mode-label');
 const arpHoldBtn = document.getElementById('arp-hold-btn');
@@ -441,7 +446,7 @@ bindRotaryKnob(
   () => engine.commitVolume()
 );
 
-// ---------- 7. Sleep Timer + Easter-Egg BraunPflaster Triggers ----------
+// ---------- 7. Sleep Timer + Easter-Egg BP32 Triggers ----------
 const heldTimerButtons = new Set();
 let easterEggTimer = null;
 let suppressTimerClickUntil = 0;
@@ -489,7 +494,7 @@ timerButtons.querySelectorAll('button[data-min]').forEach((btn) => {
   });
 });
 
-// ---------- 8. BraunPflaster Synth Controls ----------
+// ---------- 8. BP32 Synth Controls ----------
 function buildSynthKnobs() {
   synthKnobRow.innerHTML = '';
   synthKnobEls.length = 0;
@@ -657,17 +662,71 @@ function syncCategoryTabs() {
 function populatePatternSelect() {
   const list = PATTERNS.filter(p => p.cat === selectedCategory);
   patternSelect.innerHTML = '';
+  if (engine.customPatternName) {
+    const customOpt = document.createElement('option');
+    customOpt.value = '__custom__';
+    customOpt.textContent = engine.customPatternName;
+    customOpt.selected = true;
+    patternSelect.appendChild(customOpt);
+  }
   for (const pat of list) {
     const opt = document.createElement('option');
     opt.value = String(pat.id);
     opt.textContent = pat.name;
-    if (pat.id === engine.patternIndex) opt.selected = true;
+    if (!engine.customPatternName && pat.id === engine.patternIndex) opt.selected = true;
     patternSelect.appendChild(opt);
   }
 }
 
 patternSelect.addEventListener('change', () => {
+  if (patternSelect.value === '__custom__') return;
   engine.selectPattern(Number(patternSelect.value));
+});
+
+async function handleMidiFile(file) {
+  if (!file) return;
+  try {
+    const buf = await file.arrayBuffer();
+    const parsed = parseMidiFile(buf, file.name);
+    engine.loadCustomPattern(parsed);
+    populatePatternSelect();
+    if (!engine.seqRunning) await engine.startSequencer();
+  } catch (err) {
+    showTempLcd('Err', 'MIDI');
+    console.warn('MIDI import error:', err);
+  }
+}
+
+midiImportBtn.addEventListener('click', () => midiFileInput.click());
+midiFileInput.addEventListener('change', () => {
+  const file = midiFileInput.files && midiFileInput.files[0];
+  midiFileInput.value = '';
+  handleMidiFile(file);
+});
+
+synthDeck.addEventListener('dragover', (e) => {
+  if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
+    e.preventDefault();
+    synthDeck.classList.add('midi-drag-over');
+  }
+});
+synthDeck.addEventListener('dragleave', () => synthDeck.classList.remove('midi-drag-over'));
+synthDeck.addEventListener('drop', (e) => {
+  synthDeck.classList.remove('midi-drag-over');
+  const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (file && /\.(mid|midi)$/i.test(file.name)) {
+    e.preventDefault();
+    handleMidiFile(file);
+  }
+});
+
+playPatchBtn.addEventListener('click', async () => {
+  playPatchBtn.hidden = true;
+  loadedFromShareHash = false;
+  await engine.setPower(true);
+  if (engine.mode === 'synth' && !engine.seqRunning) {
+    await engine.startSequencer();
+  }
 });
 
 patPrevBtn.addEventListener('click', () => {
@@ -1226,16 +1285,17 @@ function updateSynthUI() {
 function updateModeChrome() {
   const isSynth = engine.mode === 'synth';
   appEl.dataset.mode = engine.mode;
-  wordmarkEl.textContent = isSynth ? 'BraunPflaster' : 'BrownBlaster32';
-  document.title = isSynth ? 'BraunPflaster' : 'BrownBlaster32';
+  wordmarkEl.textContent = isSynth ? 'BP32' : 'BrownBlaster32';
+  document.title = isSynth ? 'BP32' : 'BrownBlaster32';
   brownDeck.hidden = isSynth;
   synthDeck.hidden = !isSynth;
   resetBtn.hidden = isSynth;
+  playPatchBtn.hidden = !(loadedFromShareHash && isSynth && !engine.powerOn);
   modeToggleBtn.textContent = isSynth ? 'EQ' : 'SYNTH';
   modeToggleBtn.classList.toggle('active', isSynth);
   modeToggleBtn.setAttribute(
     'aria-label',
-    isSynth ? 'Switch to BrownBlaster32 equalizer' : 'Switch to BraunPflaster synthesizer'
+    isSynth ? 'Switch to BrownBlaster32 equalizer' : 'Switch to BP32 synthesizer'
   );
 }
 
@@ -1276,6 +1336,10 @@ engine.subscribe((event, _, detail) => {
       break;
     case 'volume':
     case 'power':
+      if (engine.powerOn) {
+        loadedFromShareHash = false;
+        playPatchBtn.hidden = true;
+      }
       updateVolumeKnobsUI();
       if (engine.mode === 'synth') updateSynthUI();
       updateTimerUI();

@@ -1,7 +1,7 @@
 {
-  "name": "BrownBlaster32 / BraunPflaster",
+  "name": "BrownBlaster32 / BP32",
   "short_name": "BrownBlaster32",
-  "description": "12-band brown noise generator and synthesizer with 11 studio FX and Web MIDI.",
+  "description": "12-band brown noise generator and BP32 synthesizer with 11 studio FX, local MIDI import, and Web MIDI.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

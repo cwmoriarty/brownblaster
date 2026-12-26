@@ -11,7 +11,12 @@
     } catch {}
   </script>
   <title>BrownBlaster32</title>
-  <meta name="description" content="Brown noise generator with 12-band equalizer, live spectrum analyzer, and BraunPflaster synthesizer.">
+  <meta name="description" content="12-band brown noise generator with live spectrum analyzer and BP32 synthesizer with 11 studio FX and Web MIDI.">
+  <meta property="og:title" content="BrownBlaster32 / BP32">
+  <meta property="og:description" content="12-band brown noise generator and BP32 synthesizer with 100 sequences, 11 studio FX, WAV recording, and Web MIDI.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="./og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="theme-color" content="#101214">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" href="./icon.png">
@@ -27,7 +32,7 @@
         <canvas id="grille-canvas" width="420" height="44" aria-hidden="true"></canvas>
       </button>
       <div class="header-actions">
-        <button type="button" class="tactile-key mode-toggle-btn" id="mode-toggle-btn" aria-label="Switch to BraunPflaster synthesizer">SYNTH</button>
+        <button type="button" class="tactile-key mode-toggle-btn" id="mode-toggle-btn" aria-label="Switch to BP32 synthesizer">SYNTH</button>
         <button type="button" class="icon-key rec-key" id="rec-btn" aria-pressed="false" aria-label="Record lossless stereo WAV" title="Record lossless stereo WAV">
           <span class="rec-dot" aria-hidden="true"></span>
         </button>
@@ -107,18 +112,19 @@
       </div>
     </section>
 
-    <!-- BRAUNPFLASTER (KERF) SYNTH DECK -->
-    <section class="deck synth-deck" id="synth-deck" hidden aria-label="BraunPflaster Synthesizer">
+    <!-- BP32 SYNTH DECK -->
+    <section class="deck synth-deck" id="synth-deck" hidden aria-label="BP32 Synthesizer">
       <!-- Top Row: Scope LCD + 7-Seg BPM + Volume -->
       <div class="synth-top-row">
         <div class="module synth-lcd-module">
           <div class="lcd-well synth-lcd-well">
             <canvas id="synth-scope-canvas" width="280" height="62" aria-hidden="true"></canvas>
+            <button type="button" class="tactile-key play-patch-pill" id="play-patch-btn" hidden>PLAY PATCH</button>
             <div class="synth-lcd-meta">
               <span class="lcd-badge" id="synth-engine-badge">KERF</span>
               <div class="lcd-engine-nav">
                 <button type="button" class="lcd-step-btn" id="engine-prev-btn" hidden aria-label="Previous synth algorithm">‹</button>
-                <span class="lcd-engine-name" id="synth-engine-name">BraunPflaster</span>
+                <span class="lcd-engine-name" id="synth-engine-name">BP32</span>
                 <button type="button" class="lcd-step-btn" id="engine-next-btn" hidden aria-label="Next synth algorithm">›</button>
               </div>
             </div>
@@ -165,8 +171,8 @@
         <div class="synth-action-row">
           <button type="button" class="tactile-key action-key" id="seq-btn" aria-pressed="false" title="Tap to play/stop; hold and drag up/down for Swing (0-128)">SEQ</button>
           <button type="button" class="tactile-key action-key" id="rnd-btn" title="Tap to randomize melody; hold and drag up/down for Turing Machine (0-128)">RND</button>
-          <button type="button" class="tactile-key action-key active" id="kerf-btn" title="BraunPflaster physical/resonant synth">KERF</button>
-          <button type="button" class="tactile-key action-key hair-key" id="hair-btn" title="Cycle 16 Mutable Plaits synth engines">HAIR</button>
+          <button type="button" class="tactile-key action-key active" id="kerf-btn" title="BP32 resonant synth">KERF</button>
+          <button type="button" class="tactile-key action-key hair-key" id="hair-btn" title="Cycle 16 macro-oscillator engines">HAIR</button>
           <button type="button" class="tactile-key action-key" id="eightbit-btn" title="Cycle 10 8-bit video game sound generators">8BIT</button>
           <button type="button" class="tactile-key action-key" id="fx-out-btn">FX/OUT</button>
         </div>
@@ -177,6 +183,8 @@
             <button type="button" class="tactile-key mini-key" id="pat-prev" aria-label="Previous melody">‹</button>
             <select id="pattern-select" class="pattern-select" aria-label="Select melody"></select>
             <button type="button" class="tactile-key mini-key" id="pat-next" aria-label="Next melody">›</button>
+            <button type="button" class="tactile-key mini-key mid-import-btn" id="midi-import-btn" title="Import local .mid file (or drag & drop)">MID</button>
+            <input type="file" id="midi-file-input" accept=".mid,.midi,audio/midi,audio/x-midi" hidden>
           </div>
         </div>
       </div>
@@ -230,6 +238,8 @@
           </div>
         </div>
       </section>
+
+      <p class="dialog-credits">HAIR macro-oscillator engines inspired by Mutable Instruments (MIT License). All processing runs locally in your browser.</p>
     </div>
   </dialog>
 
