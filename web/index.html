@@ -21,7 +21,7 @@
     <!-- Top Header Strip -->
     <header class="module header-bar">
       <h1 class="wordmark" id="wordmark">BrownBlaster32</h1>
-      <button type="button" class="speaker-grille" id="grille-btn" aria-label="Toggle spectrum analyzer" title="Toggle spectrum analyzer">
+      <button type="button" class="speaker-grille" id="grille-btn" aria-pressed="false" aria-label="Toggle spectrum analyzer" title="Toggle spectrum analyzer">
         <canvas id="grille-canvas" width="420" height="44" aria-hidden="true"></canvas>
       </button>
       <div class="header-actions">
@@ -105,7 +105,11 @@
             <canvas id="synth-scope-canvas" width="280" height="62" aria-hidden="true"></canvas>
             <div class="synth-lcd-meta">
               <span class="lcd-badge" id="synth-engine-badge">KERF</span>
-              <span class="lcd-engine-name" id="synth-engine-name">BraunPflaster</span>
+              <div class="lcd-engine-nav">
+                <button type="button" class="lcd-step-btn" id="engine-prev-btn" hidden aria-label="Previous synth algorithm">‹</button>
+                <span class="lcd-engine-name" id="synth-engine-name">BraunPflaster</span>
+                <button type="button" class="lcd-step-btn" id="engine-next-btn" hidden aria-label="Next synth algorithm">›</button>
+              </div>
             </div>
           </div>
         </div>
@@ -148,12 +152,12 @@
       <!-- Transport, Engines & Pattern Browser -->
       <div class="module synth-controls-module">
         <div class="synth-action-row">
-          <button type="button" class="tactile-key action-key" id="seq-btn" title="Tap to play/stop; hold and drag up/down for Swing (0-128)">SEQ</button>
+          <button type="button" class="tactile-key action-key" id="seq-btn" aria-pressed="false" title="Tap to play/stop; hold and drag up/down for Swing (0-128)">SEQ</button>
           <button type="button" class="tactile-key action-key" id="rnd-btn" title="Tap to randomize melody; hold and drag up/down for Turing Machine (0-128)">RND</button>
+          <button type="button" class="tactile-key action-key active" id="kerf-btn" title="BraunPflaster physical/resonant synth">KERF</button>
           <button type="button" class="tactile-key action-key hair-key" id="hair-btn" title="Cycle 16 Mutable Plaits synth engines">HAIR</button>
           <button type="button" class="tactile-key action-key" id="eightbit-btn" title="Cycle 10 8-bit video game sound generators">8BIT</button>
           <button type="button" class="tactile-key action-key" id="fx-out-btn">FX/OUT</button>
-          <button type="button" class="tactile-key action-key exit-synth-btn" id="exit-synth-btn" title="Return to BrownBlaster32">EQ</button>
         </div>
 
         <div class="pattern-bar">

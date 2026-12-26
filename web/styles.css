@@ -566,6 +566,7 @@ body {
 
 .lcd-well {
   position: relative;
+  overflow: hidden;
   background: linear-gradient(180deg, var(--lcd-top), var(--lcd-mid) 50%, var(--lcd-bottom));
   border: 1.5px solid var(--lcd-border);
   border-radius: 8px;
@@ -576,6 +577,15 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* Subtle vintage angled LCD glass reflection */
+.lcd-well::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 38%, transparent 52%);
 }
 
 .seven-seg-svg {
@@ -640,10 +650,55 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 6px;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
   color: var(--lcd-ink);
+}
+
+.lcd-engine-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.lcd-engine-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lcd-step-btn {
+  appearance: none;
+  border: 1px solid var(--lcd-border);
+  background: transparent;
+  color: var(--lcd-ink);
+  border-radius: 4px;
+  width: 18px;
+  height: 16px;
+  padding: 0;
+  line-height: 1;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lcd-step-btn[hidden] {
+  display: none;
+}
+
+.lcd-step-btn:hover {
+  background: var(--lcd-ghost);
+}
+
+.lcd-step-btn:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 1px;
 }
 
 .synth-bpm-module {
@@ -844,23 +899,22 @@ body {
 
 .piano-wrap {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.piano-accidentals {
-  display: grid;
-  grid-template-columns: repeat(10, 1fr);
-  gap: 4px;
-  height: 36px;
+  height: 102px;
+  touch-action: none;
 }
 
 .piano-naturals {
   display: grid;
-  grid-template-columns: repeat(10, 1fr);
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 4px;
-  height: 62px;
+  height: 100%;
+}
+
+.piano-accidentals-overlay {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 55%;
+  pointer-events: none;
 }
 
 .piano-key {
@@ -869,54 +923,71 @@ body {
   border-radius: 6px;
   cursor: pointer;
   display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding-bottom: 5px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  padding-bottom: 6px;
   font-family: inherit;
   font-size: 10px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   touch-action: none;
-  transition: transform 40ms ease, background 80ms ease;
+  transition: transform 40ms ease, background 80ms ease, border-color 80ms ease;
 }
 
 .piano-key.natural {
-  background: linear-gradient(180deg, var(--key-top), var(--key-bottom));
-  color: var(--muted);
-  box-shadow: 1px 2px 4px var(--key-shadow), inset 0 1px 0 var(--key-highlight);
+  background: linear-gradient(180deg, var(--key-top), var(--key-mid) 55%, var(--key-bottom));
+  color: var(--ink);
+  box-shadow: 1.5px 3px 5px var(--key-shadow), inset 0 1px 0 var(--key-highlight);
 }
 
 .piano-key.accidental {
-  background: linear-gradient(180deg, var(--thumb-top), var(--thumb-bottom));
-  color: #b7b3aa;
+  position: absolute;
+  top: 0;
+  height: 100%;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  z-index: 2;
+  background: linear-gradient(180deg, var(--thumb-crown), var(--thumb-top) 28%, var(--thumb-bottom));
+  color: #e6e2d9;
   border-color: #141517;
-  box-shadow: 1px 2px 5px var(--control-shadow);
+  box-shadow: 2px 5px 8px var(--control-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.16);
 }
 
-.piano-key.in-scale.natural {
-  color: var(--ink);
-  border-bottom: 2.5px solid var(--green);
+.latch-led {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: transparent;
+  transition: background 80ms ease, box-shadow 80ms ease;
 }
 
-.piano-key.in-scale.accidental {
-  color: #ffffff;
-  border-bottom: 2.5px solid var(--green);
+.piano-key.latched .latch-led {
+  background: var(--orange);
+  box-shadow: 0 0 6px var(--orange);
 }
 
 .piano-key.playing,
 .piano-key.latched {
   border-color: var(--orange);
-  box-shadow: 0 0 0 1.5px var(--orange) inset;
-  transform: translateY(1px);
 }
 
-.piano-key.playing {
+.piano-key.natural.playing {
+  transform: translateY(1px);
   background: var(--orange);
   color: #ffffff;
 }
 
-.piano-spacer {
-  visibility: hidden;
-  pointer-events: none;
+.piano-key.accidental.playing {
+  transform: translateX(-50%) translateY(1px);
+  background: var(--orange);
+  color: #ffffff;
+}
+
+.piano-key.playing .latch-led {
+  background: #ffffff;
+  box-shadow: 0 0 6px #ffffff;
 }
 
 /* Native Modal Dialog (FX Rack + Web MIDI) */
@@ -999,7 +1070,6 @@ dialog::backdrop {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  cursor: grab;
 }
 
 .fx-card.enabled {
@@ -1029,6 +1099,8 @@ dialog::backdrop {
   color: var(--muted);
   font-size: 14px;
   letter-spacing: -1px;
+  cursor: grab;
+  padding: 2px 4px;
 }
 
 .fx-card-actions {

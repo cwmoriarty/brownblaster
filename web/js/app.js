@@ -8,6 +8,12 @@ import { BrownBlasterAudioEngine } from './audio-engine.js';
 
 const engine = new BrownBlasterAudioEngine();
 
+// Set initial mode before first render on bp32.* or ?mode=synth
+const initParams = new URLSearchParams(window.location.search);
+if (window.location.hostname.toLowerCase().startsWith('bp32.') || initParams.get('mode') === 'synth') {
+  engine.setInitialMode('synth');
+}
+
 // DOM references
 const appEl = document.getElementById('app');
 const wordmarkEl = document.getElementById('wordmark');
@@ -30,6 +36,8 @@ const timerButtons = document.getElementById('timer-buttons');
 const synthScopeCanvas = document.getElementById('synth-scope-canvas');
 const synthEngineBadge = document.getElementById('synth-engine-badge');
 const synthEngineName = document.getElementById('synth-engine-name');
+const enginePrevBtn = document.getElementById('engine-prev-btn');
+const engineNextBtn = document.getElementById('engine-next-btn');
 const synthSegSvg = document.getElementById('synth-seg-svg');
 const synthLcdUnit = document.getElementById('synth-lcd-unit');
 const synthBpmDrag = document.getElementById('synth-bpm-drag');
@@ -39,10 +47,10 @@ const synthVolumeKnob = document.getElementById('synth-volume-knob');
 const synthKnobRow = document.getElementById('synth-knob-row');
 const seqBtn = document.getElementById('seq-btn');
 const rndBtn = document.getElementById('rnd-btn');
+const kerfBtn = document.getElementById('kerf-btn');
 const hairBtn = document.getElementById('hair-btn');
 const eightbitBtn = document.getElementById('eightbit-btn');
 const fxOutBtn = document.getElementById('fx-out-btn');
-const exitSynthBtn = document.getElementById('exit-synth-btn');
 const catTabs = document.getElementById('cat-tabs');
 const patternSelect = document.getElementById('pattern-select');
 const patPrevBtn = document.getElementById('pat-prev');
@@ -63,7 +71,10 @@ const clockSeg = document.getElementById('clock-seg');
 
 let spectrumVisible = false;
 let selectedCategory = 0;
-let temporaryLcdOverride = null; // { text, unit, until }
+let temporaryLcdOverride = null; // { text, unit }
+let tempLcdTimer = null;
+let rafId = 0;
+let lastMidiOutPortsSignature = null;
 const faderInputs = [];
 const synthKnobEls = [];
 
@@ -75,6 +86,12 @@ function getCurrentScheme() {
   const stored = colorSchemeMeta.content;
   if (stored === 'light' || stored === 'dark') return stored;
   return darkMQ.matches ? 'dark' : 'light';
+}
+
+function onSchemeChanged() {
+  drawSpeakerGrille();
+  drawScopeFrame();
+  ensureVisualLoop();
 }
 
 themeBtn.addEventListener('click', () => {
@@ -91,17 +108,17 @@ themeBtn.addEventListener('click', () => {
   } catch {
     colorSchemeMeta.content = target;
   }
-  drawSpeakerGrille();
+  onSchemeChanged();
 });
 
 window.addEventListener('storage', (e) => {
   if (e.key === 'color-scheme') {
     colorSchemeMeta.content = e.newValue ?? 'light dark';
-    drawSpeakerGrille();
+    onSchemeChanged();
   }
 });
 
-darkMQ.addEventListener('change', () => drawSpeakerGrille());
+darkMQ.addEventListener('change', onSchemeChanged);
 
 // ---------- 2. Safari closedby="any" Fallback (modern-web-guidance) ----------
 if (!('closedBy' in HTMLDialogElement.prototype)) {
@@ -118,7 +135,7 @@ if (!('closedBy' in HTMLDialogElement.prototype)) {
   }
 }
 
-// ---------- 3. Crisp SVG 7-Segment Display ----------
+// ---------- 3. Memoized Crisp SVG 7-Segment Display ----------
 const SEG_MAP = {
   '0': 0b1111110, '1': 0b0110000, '2': 0b1101101, '3': 0b1111001,
   '4': 0b0110011, '5': 0b1011011, '6': 0b1011111, '7': 0b1110000,
@@ -130,18 +147,22 @@ const SEG_MAP = {
 };
 
 function renderSevenSeg(svgEl, text, showColon = false) {
+  const cacheKey = `${text}|${showColon ? 1 : 0}`;
+  if (svgEl.dataset.rendered === cacheKey) return;
+  svgEl.dataset.rendered = cacheKey;
+
   const chars = text.split('');
   const digitW = 28;
   const gap = 8;
   const colonW = showColon ? 12 : 0;
   const totalW = chars.length * digitW + (chars.length - 1) * gap + colonW;
-  svgEl.setAttribute('viewBox', `0 0 ${Math.max(120, totalW + 12)} 46`);
+  const boxW = Math.max(120, totalW + 12);
+  svgEl.setAttribute('viewBox', `0 0 ${boxW} 46`);
 
-  let x = (Math.max(120, totalW + 12) - totalW) * 0.5;
+  let x = (boxW - totalW) * 0.5;
   let markup = '';
 
   const segPolys = (ox) => [
-    // a (top), b (top-right), c (bot-right), d (bot), e (bot-left), f (top-left), g (mid)
     `${ox + 4},4 ${ox + 22},4 ${ox + 19},8 ${ox + 7},8`,
     `${ox + 23},5 ${ox + 25},8 ${ox + 24},21 ${ox + 21},22 ${ox + 19},19 ${ox + 20},8`,
     `${ox + 21},24 ${ox + 24},25 ${ox + 23},38 ${ox + 21},41 ${ox + 18},38 ${ox + 19},26`,
@@ -153,8 +174,9 @@ function renderSevenSeg(svgEl, text, showColon = false) {
 
   chars.forEach((ch, idx) => {
     if (showColon && idx === 2) {
-      markup += `<circle cx="${x + 4}" cy="15" r="2.4" class="seg-on"/>`;
-      markup += `<circle cx="${x + 4}" cy="31" r="2.4" class="seg-on"/>`;
+      const colonClass = text === '----' ? 'seg-off' : 'seg-on';
+      markup += `<circle cx="${x + 4}" cy="15" r="2.4" class="${colonClass}"/>`;
+      markup += `<circle cx="${x + 4}" cy="31" r="2.4" class="${colonClass}"/>`;
       x += colonW;
     }
     const mask = SEG_MAP[ch] ?? 0;
@@ -169,24 +191,41 @@ function renderSevenSeg(svgEl, text, showColon = false) {
   svgEl.innerHTML = markup;
 }
 
-// ---------- 4. Speaker Grille Perforations ----------
+// ---------- 4. Retina DPR Speaker Grille Perforations ----------
 function drawSpeakerGrille() {
+  const rect = grilleCanvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = rect.width > 10 ? rect.width : 420;
+  const cssH = rect.height > 8 ? rect.height : 28;
+  const targetW = Math.round(cssW * dpr);
+  const targetH = Math.round(cssH * dpr);
+  if (grilleCanvas.width !== targetW || grilleCanvas.height !== targetH) {
+    grilleCanvas.width = targetW;
+    grilleCanvas.height = targetH;
+  }
+
   const ctx = grilleCanvas.getContext('2d');
-  const w = grilleCanvas.width;
-  const h = grilleCanvas.height;
-  ctx.clearRect(0, 0, w, h);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssW, cssH);
 
   const isDark = getCurrentScheme() === 'dark';
   const holeColor = isDark ? 'rgba(7,8,10,0.94)' : 'rgba(39,38,36,0.82)';
   const rimColor = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.72)';
 
-  const spacing = 8;
-  const radius = 1.65;
-  for (let y = 6; y <= h - 6; y += spacing) {
-    for (let x = 8; x <= w - 8; x += spacing) {
+  const spacing = 7;
+  const radius = 1.45;
+  const cols = Math.max(1, Math.floor((cssW - 12) / spacing));
+  const rows = Math.max(1, Math.floor((cssH - 8) / spacing));
+  const startX = (cssW - cols * spacing) * 0.5;
+  const startY = (cssH - rows * spacing) * 0.5;
+
+  for (let r = 0; r <= rows; r++) {
+    const y = startY + r * spacing;
+    for (let c = 0; c <= cols; c++) {
+      const x = startX + c * spacing;
       ctx.fillStyle = rimColor;
       ctx.beginPath();
-      ctx.arc(x + 0.5, y + 0.8, radius, 0, Math.PI * 2);
+      ctx.arc(x + 0.45, y + 0.65, radius, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = holeColor;
@@ -205,11 +244,20 @@ grilleBtn.addEventListener('click', () => {
   spectrumVisible = !spectrumVisible;
   eqBay.classList.toggle('spectrum-mode', spectrumVisible);
   grilleBtn.classList.toggle('active', spectrumVisible);
+  grilleBtn.setAttribute('aria-pressed', String(spectrumVisible));
+  ensureVisualLoop();
 });
 
 // ---------- 5. 12-Band EQ Faders (Native <input type="range">) ----------
+function syncSingleFaderDOM(input, val) {
+  if (parseFloat(input.value) !== val) input.value = String(val);
+  input.style.setProperty('--control-value', String(val));
+  input.setAttribute('aria-valuetext', `${val.toFixed(1)} dB`);
+}
+
 function buildFaders() {
   faderBank.innerHTML = '';
+  faderInputs.length = 0;
   BAND_LABELS.forEach((label, i) => {
     const col = document.createElement('div');
     col.className = 'fader-col';
@@ -230,23 +278,17 @@ function buildFaders() {
     input.max = '12';
     input.step = '0.1';
     input.value = String(engine.bandGains[i]);
+    input.style.setProperty('--attr-min', '-12');
+    input.style.setProperty('--attr-max', '12');
     input.setAttribute('aria-label', `${label} Hz band`);
-    input.setAttribute('aria-valuetext', `${engine.bandGains[i].toFixed(1)} dB`);
-
-    const syncSlider = () => {
-      const val = parseFloat(input.value);
-      input.style.setProperty('--attr-min', input.min);
-      input.style.setProperty('--attr-max', input.max);
-      input.style.setProperty('--control-value', String(val));
-      input.setAttribute('aria-valuetext', `${val.toFixed(1)} dB`);
-    };
+    syncSingleFaderDOM(input, engine.bandGains[i]);
 
     input.addEventListener('input', () => {
-      syncSlider();
-      engine.setBandGain(i, parseFloat(input.value));
+      const val = parseFloat(input.value);
+      syncSingleFaderDOM(input, val);
+      engine.setBandGain(i, val);
     });
 
-    syncSlider();
     faderInputs.push(input);
     trackWrap.appendChild(input);
 
@@ -260,13 +302,8 @@ function buildFaders() {
   });
 }
 
-function syncFadersFromEngine() {
-  faderInputs.forEach((input, i) => {
-    const val = engine.bandGains[i];
-    input.value = String(val);
-    input.style.setProperty('--control-value', String(val));
-    input.setAttribute('aria-valuetext', `${val.toFixed(1)} dB`);
-  });
+function syncAllFadersFromEngine() {
+  faderInputs.forEach((input, i) => syncSingleFaderDOM(input, engine.bandGains[i]));
 }
 
 resetBtn.addEventListener('click', () => engine.resetBands());
@@ -287,19 +324,25 @@ function buildVolumeTicks() {
 }
 
 function setKnobAngle(el, norm, isOff = false) {
-  const deg = -135 + Math.min(1, Math.max(0, norm)) * 270;
-  el.style.transform = `rotate(${deg}deg)`;
+  const clamped = Math.min(1, Math.max(0, norm));
+  const pct = Math.round(clamped * 100);
+  const deg = -135 + clamped * 270;
+  el.style.transform = `rotate(${deg.toFixed(2)}deg)`;
   el.classList.toggle('off', isOff);
-  el.setAttribute('aria-valuenow', String(Math.round(norm * 100)));
+  el.setAttribute('aria-valuenow', String(pct));
+  el.setAttribute('aria-valuetext', isOff ? 'Off' : `${pct}%`);
 }
 
-function bindRotaryKnob(el, getVal, setVal, onTap = null) {
+function bindRotaryKnob(el, getVal, setVal, onTap = null, onCommit = null) {
   let startY = 0;
   let startVal = 0;
   let moved = false;
+  let activePid = null;
 
   el.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
     e.preventDefault();
+    activePid = e.pointerId;
     el.setPointerCapture(e.pointerId);
     startY = e.clientY;
     startVal = getVal();
@@ -307,27 +350,38 @@ function bindRotaryKnob(el, getVal, setVal, onTap = null) {
   });
 
   el.addEventListener('pointermove', (e) => {
-    if (!el.hasPointerCapture(e.pointerId)) return;
+    if (e.pointerId !== activePid) return;
     const dy = startY - e.clientY;
-    if (Math.abs(dy) > 4) moved = true;
+    if (!moved && Math.abs(dy) > 4) moved = true;
     if (moved) {
       const next = Math.min(1, Math.max(0, startVal + dy / 150));
       setVal(next);
     }
   });
 
-  el.addEventListener('pointerup', (e) => {
+  const finish = (e, allowTap) => {
+    if (e.pointerId !== activePid) return;
+    activePid = null;
     if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
-    if (!moved && onTap) onTap();
-  });
+    if (moved) {
+      if (onCommit) onCommit();
+    } else if (allowTap && onTap) {
+      onTap();
+    }
+  };
+
+  el.addEventListener('pointerup', (e) => finish(e, true));
+  el.addEventListener('pointercancel', (e) => finish(e, false));
 
   el.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowUp' || e.key === 'ArrowRight') {
       e.preventDefault();
       setVal(Math.min(1, getVal() + 0.05));
+      if (onCommit) onCommit();
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') {
       e.preventDefault();
       setVal(Math.max(0, getVal() - 0.05));
+      if (onCommit) onCommit();
     } else if ((e.key === 'Enter' || e.key === ' ') && onTap) {
       e.preventDefault();
       onTap();
@@ -339,19 +393,22 @@ bindRotaryKnob(
   volumeKnob,
   () => (engine.powerOn ? engine.volume : 0),
   (v) => engine.setVolume(v),
-  () => engine.togglePower()
+  () => engine.togglePower(),
+  () => engine.commitVolume()
 );
 
 bindRotaryKnob(
   synthVolumeKnob,
   () => (engine.powerOn ? engine.volume : 0),
   (v) => engine.setVolume(v),
-  () => engine.togglePower()
+  () => engine.togglePower(),
+  () => engine.commitVolume()
 );
 
-// ---------- 7. Sleep Timer + Hidden BraunPflaster Triggers ----------
+// ---------- 7. Sleep Timer + Easter-Egg BraunPflaster Triggers ----------
 const heldTimerButtons = new Set();
 let easterEggTimer = null;
+let suppressTimerClickUntil = 0;
 
 timerButtons.querySelectorAll('button[data-min]').forEach((btn) => {
   const mins = Number(btn.dataset.min);
@@ -361,15 +418,16 @@ timerButtons.querySelectorAll('button[data-min]').forEach((btn) => {
     btn.classList.add('pressed');
     clearTimeout(easterEggTimer);
 
-    // Trigger 1: Hold 15 + 60 together
     if (heldTimerButtons.has(15) && heldTimerButtons.has(60)) {
       easterEggTimer = setTimeout(() => {
+        suppressTimerClickUntil = performance.now() + 1200;
+        heldTimerButtons.clear();
         engine.setMode('synth');
       }, 550);
-    }
-    // Trigger 2: All sliders at min + hold 60
-    else if (mins === 60 && engine.allBandsAtMin()) {
+    } else if (mins === 60 && engine.allBandsAtMin()) {
       easterEggTimer = setTimeout(() => {
+        suppressTimerClickUntil = performance.now() + 1200;
+        heldTimerButtons.clear();
         engine.setMode('synth');
       }, 650);
     }
@@ -383,12 +441,11 @@ timerButtons.querySelectorAll('button[data-min]').forEach((btn) => {
 
   btn.addEventListener('pointerup', release);
   btn.addEventListener('pointercancel', release);
-  btn.addEventListener('pointerleave', release);
 
   btn.addEventListener('click', async () => {
-    if (engine.mode === 'synth') return;
+    if (engine.mode === 'synth' || performance.now() < suppressTimerClickUntil) return;
     if (!engine.powerOn) await engine.setPower(true);
-    if (engine.sleepRemainingSec > 0 && Math.ceil(engine.sleepRemainingSec / 60) === mins) {
+    if (engine.sleepPresetMin === mins && engine.sleepRemainingSec > 0) {
       engine.clearSleepTimer();
     } else {
       engine.setSleepMinutes(mins);
@@ -428,13 +485,26 @@ function buildSynthKnobs() {
   });
 }
 
+function showTempLcd(text, unit) {
+  temporaryLcdOverride = { text, unit };
+  clearTimeout(tempLcdTimer);
+  tempLcdTimer = setTimeout(() => {
+    temporaryLcdOverride = null;
+    updateSynthLcdReadout();
+  }, 1400);
+  updateSynthLcdReadout();
+}
+
 function bindHoldDragButton(btn, onTap, getVal, setVal, label) {
   let startY = 0;
   let startVal = 0;
   let dragging = false;
   let holdTimer = null;
+  let activePid = null;
 
   btn.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    activePid = e.pointerId;
     btn.setPointerCapture(e.pointerId);
     startY = e.clientY;
     startVal = getVal();
@@ -446,9 +516,9 @@ function bindHoldDragButton(btn, onTap, getVal, setVal, label) {
   });
 
   btn.addEventListener('pointermove', (e) => {
-    if (!btn.hasPointerCapture(e.pointerId)) return;
+    if (e.pointerId !== activePid) return;
     const dy = startY - e.clientY;
-    if (Math.abs(dy) > 10) {
+    if (!dragging && Math.abs(dy) > 10) {
       clearTimeout(holdTimer);
       dragging = true;
     }
@@ -459,16 +529,16 @@ function bindHoldDragButton(btn, onTap, getVal, setVal, label) {
     }
   });
 
-  btn.addEventListener('pointerup', (e) => {
+  const end = (e, allowTap) => {
+    if (e.pointerId !== activePid) return;
+    activePid = null;
     clearTimeout(holdTimer);
     if (btn.hasPointerCapture(e.pointerId)) btn.releasePointerCapture(e.pointerId);
-    if (!dragging) onTap();
-  });
-}
+    if (allowTap && !dragging) onTap();
+  };
 
-function showTempLcd(text, unit) {
-  temporaryLcdOverride = { text, unit, until: performance.now() + 1400 };
-  updateSynthUI();
+  btn.addEventListener('pointerup', (e) => end(e, true));
+  btn.addEventListener('pointercancel', (e) => end(e, false));
 }
 
 bindHoldDragButton(
@@ -487,28 +557,36 @@ bindHoldDragButton(
   'TURING'
 );
 
+kerfBtn.addEventListener('click', () => engine.setKerfMode());
 hairBtn.addEventListener('click', () => engine.cycleHairMode());
 eightbitBtn.addEventListener('click', () => engine.cycleEightBitMode());
-exitSynthBtn.addEventListener('click', () => engine.setMode('brown'));
+enginePrevBtn.addEventListener('click', () => engine.stepSubEngine(-1));
+engineNextBtn.addEventListener('click', () => engine.stepSubEngine(1));
 bpmDownBtn.addEventListener('click', () => engine.setBpm(engine.bpm - 2));
 bpmUpBtn.addEventListener('click', () => engine.setBpm(engine.bpm + 2));
 
 // Drag BPM LCD up/down
+let bpmDragPid = null;
 let bpmDragStartY = 0;
 let bpmDragStartVal = 120;
 synthBpmDrag.addEventListener('pointerdown', (e) => {
+  bpmDragPid = e.pointerId;
   synthBpmDrag.setPointerCapture(e.pointerId);
   bpmDragStartY = e.clientY;
   bpmDragStartVal = engine.bpm;
 });
 synthBpmDrag.addEventListener('pointermove', (e) => {
-  if (!synthBpmDrag.hasPointerCapture(e.pointerId)) return;
+  if (e.pointerId !== bpmDragPid) return;
   const dy = bpmDragStartY - e.clientY;
   engine.setBpm(bpmDragStartVal + dy * 0.5);
 });
-synthBpmDrag.addEventListener('pointerup', (e) => {
+const endBpmDrag = (e) => {
+  if (e.pointerId !== bpmDragPid) return;
+  bpmDragPid = null;
   if (synthBpmDrag.hasPointerCapture(e.pointerId)) synthBpmDrag.releasePointerCapture(e.pointerId);
-});
+};
+synthBpmDrag.addEventListener('pointerup', endBpmDrag);
+synthBpmDrag.addEventListener('pointercancel', endBpmDrag);
 
 // Category Tabs & 100 Patterns
 function buildCategoryTabs() {
@@ -524,11 +602,20 @@ function buildCategoryTabs() {
       selectedCategory = idx;
       const firstInCat = PATTERNS.find(p => p.cat === idx);
       if (firstInCat) engine.selectPattern(firstInCat.id);
-      buildCategoryTabs();
+      syncCategoryTabs();
       populatePatternSelect();
     });
     catTabs.appendChild(btn);
   });
+}
+
+function syncCategoryTabs() {
+  const tabs = catTabs.children;
+  for (let i = 0; i < tabs.length; i++) {
+    const active = i === selectedCategory;
+    tabs[i].classList.toggle('active', active);
+    tabs[i].setAttribute('aria-selected', String(active));
+  }
 }
 
 function populatePatternSelect() {
@@ -549,16 +636,26 @@ patternSelect.addEventListener('change', () => {
 
 patPrevBtn.addEventListener('click', () => {
   engine.selectPattern(engine.patternIndex - 1);
-  selectedCategory = PATTERNS[engine.patternIndex].cat;
-  buildCategoryTabs();
-  populatePatternSelect();
+  const cat = PATTERNS[engine.patternIndex].cat;
+  if (cat !== selectedCategory) {
+    selectedCategory = cat;
+    syncCategoryTabs();
+    populatePatternSelect();
+  } else {
+    patternSelect.value = String(engine.patternIndex);
+  }
 });
 
 patNextBtn.addEventListener('click', () => {
   engine.selectPattern(engine.patternIndex + 1);
-  selectedCategory = PATTERNS[engine.patternIndex].cat;
-  buildCategoryTabs();
-  populatePatternSelect();
+  const cat = PATTERNS[engine.patternIndex].cat;
+  if (cat !== selectedCategory) {
+    selectedCategory = cat;
+    syncCategoryTabs();
+    populatePatternSelect();
+  } else {
+    patternSelect.value = String(engine.patternIndex);
+  }
 });
 
 // Arpeggiator buttons
@@ -566,110 +663,286 @@ arpBtn.addEventListener('click', () => engine.cycleArpMode());
 arpHoldBtn.addEventListener('click', () => engine.toggleArpLatch());
 arpClrBtn.addEventListener('click', () => engine.clearArpLatch());
 
-// ---------- 9. Piano Keyboard (Accidentals Above Naturals) ----------
-const NATURAL_NOTES = [
-  { note: 60, label: 'C' }, { note: 62, label: 'D' }, { note: 64, label: 'E' },
-  { note: 65, label: 'F' }, { note: 67, label: 'G' }, { note: 69, label: 'A' },
-  { note: 71, label: 'B' }, { note: 72, label: 'C5' }, { note: 74, label: 'D5' },
-  { note: 76, label: 'E5' }
-];
-const ACCIDENTAL_SLOTS = [
-  { note: 61, label: 'C#' }, { note: 63, label: 'D#' }, null,
-  { note: 66, label: 'F#' }, { note: 68, label: 'G#' }, { note: 70, label: 'A#' },
-  null, { note: 73, label: 'C#' }, { note: 75, label: 'D#' }, null
-];
+// ---------- 9. In-Scale / In-Sequence Multi-Touch & Glissando Braun Keyboard ----------
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const NATURAL_PCS = new Set([0, 2, 4, 5, 7, 9, 11]);
 const pianoKeyEls = new Map();
+const pointerToNote = new Map(); // pointerId -> midiNote (supports multi-touch chords & finger glissando)
+let currentKeyboardNaturals = [];
+let currentKeyboardAccidentals = [];
+
+function buildInScaleLayout(rawPitchClasses) {
+  const pcs = rawPitchClasses && rawPitchClasses.size > 0 ? rawPitchClasses : NATURAL_PCS;
+
+  // Primary octave C4..C5 (60..72)
+  const natMidis = [];
+  for (let m = 60; m <= 72; m++) {
+    const pc = m % 12;
+    if (pcs.has(pc) && NATURAL_PCS.has(pc)) natMidis.push(m);
+  }
+  if (natMidis.length < 5) {
+    for (let m = 73; m <= 79 && natMidis.length < 6; m++) {
+      const pc = m % 12;
+      if (pcs.has(pc) && NATURAL_PCS.has(pc)) natMidis.push(m);
+    }
+  }
+
+  const minScan = Math.min(60, (natMidis[0] ?? 60) - 1);
+  const maxScan = Math.max(71, natMidis[natMidis.length - 1] ?? 72);
+  let accMidis = [];
+  for (let m = minScan; m <= maxScan; m++) {
+    const pc = m % 12;
+    if (pcs.has(pc) && !NATURAL_PCS.has(pc)) accMidis.push(m);
+  }
+
+  if (natMidis.length === 0) {
+    const fallback = accMidis.length > 0 ? accMidis : [60, 62, 64, 67, 69];
+    return {
+      naturals: fallback.map((midi, idx) => ({ midi, label: NOTE_NAMES[midi % 12], seamIndex: idx })),
+      accidentals: []
+    };
+  }
+
+  // Deduplicate accidental pitch classes
+  const seenAcc = new Set();
+  accMidis = accMidis.filter((m) => {
+    const pc = m % 12;
+    if (seenAcc.has(pc)) return false;
+    seenAcc.add(pc);
+    return true;
+  });
+
+  const seenNat = new Set();
+  const naturals = natMidis.map((midi, idx) => {
+    const base = NOTE_NAMES[midi % 12];
+    const label = seenNat.has(base) ? `${base}${Math.floor(midi / 12) - 1}` : base;
+    seenNat.add(base);
+    return { midi, label, seamIndex: idx };
+  });
+
+  // Group accidentals by insertion seam between naturals so multiple accidentals never overlap
+  const buckets = new Map();
+  for (const midi of accMidis) {
+    let k = natMidis.findIndex((n) => n > midi);
+    if (k === -1) k = natMidis.length;
+    if (!buckets.has(k)) buckets.set(k, []);
+    buckets.get(k).push(midi);
+  }
+
+  const accidentals = [];
+  for (const [k, group] of buckets.entries()) {
+    const count = group.length;
+    group.forEach((midi, j) => {
+      const offset = count === 1 ? 0 : (j - (count - 1) * 0.5) * 0.42;
+      const seam = Math.max(0.35, Math.min(naturals.length - 0.35, k + offset));
+      accidentals.push({ midi, label: NOTE_NAMES[midi % 12], seamIndex: seam });
+    });
+  }
+  accidentals.sort((a, b) => a.midi - b.midi);
+  return { naturals, accidentals };
+}
 
 function buildPiano() {
+  const { naturals, accidentals } = buildInScaleLayout(engine.getPatternPitchClasses());
+  currentKeyboardNaturals = naturals;
+  currentKeyboardAccidentals = accidentals;
+
   pianoWrap.innerHTML = '';
   pianoKeyEls.clear();
 
-  const accRow = document.createElement('div');
-  accRow.className = 'piano-accidentals';
-  ACCIDENTAL_SLOTS.forEach((slot) => {
-    if (!slot) {
-      const sp = document.createElement('span');
-      sp.className = 'piano-spacer';
-      accRow.appendChild(sp);
-      return;
-    }
-    const key = makePianoKey(slot.note, slot.label, 'accidental');
-    accRow.appendChild(key);
-  });
-
   const natRow = document.createElement('div');
   natRow.className = 'piano-naturals';
-  NATURAL_NOTES.forEach((slot) => {
-    const key = makePianoKey(slot.note, slot.label, 'natural');
-    natRow.appendChild(key);
+  natRow.style.gridTemplateColumns = `repeat(${Math.max(1, naturals.length)}, minmax(0, 1fr))`;
+  naturals.forEach((slot) => {
+    natRow.appendChild(makePianoKey(slot.midi, slot.label, 'natural'));
   });
-
-  pianoWrap.appendChild(accRow);
   pianoWrap.appendChild(natRow);
+
+  if (accidentals.length > 0) {
+    const accLayer = document.createElement('div');
+    accLayer.className = 'piano-accidentals-overlay';
+    const natCount = Math.max(1, naturals.length);
+    const widthPct = Math.min(13.5, (100 / natCount) * 0.64);
+    accidentals.forEach((slot) => {
+      const key = makePianoKey(slot.midi, slot.label, 'accidental');
+      const centerPct = (slot.seamIndex / natCount) * 100;
+      key.style.left = `${Math.max(widthPct * 0.52, Math.min(100 - widthPct * 0.52, centerPct)).toFixed(2)}%`;
+      key.style.width = `${widthPct.toFixed(2)}%`;
+      accLayer.appendChild(key);
+    });
+    pianoWrap.appendChild(accLayer);
+  }
+  updateAllPianoKeysVisual();
 }
 
 function makePianoKey(midiNote, label, kind) {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = `piano-key ${kind}`;
-  btn.textContent = label;
   btn.dataset.note = String(midiNote);
-
-  btn.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    btn.setPointerCapture(e.pointerId);
-    btn.classList.add('playing');
-    engine.noteOn(midiNote, 0.85, true);
+  btn.innerHTML = `<span class="latch-led" aria-hidden="true"></span><span>${label}</span>`;
+  btn.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) {
+      e.preventDefault();
+      if (engine.arpMode > 0 && engine.arpLatch) {
+        engine.toggleArpLatchNote(midiNote);
+      } else {
+        engine.noteOn(midiNote, 0.85, true);
+      }
+    }
   });
-
-  const stop = () => {
-    btn.classList.remove('playing');
-    engine.noteOff(midiNote, true);
-  };
-  btn.addEventListener('pointerup', stop);
-  btn.addEventListener('pointercancel', stop);
-
+  btn.addEventListener('keyup', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (!(engine.arpMode > 0 && engine.arpLatch)) {
+        engine.noteOff(midiNote, true);
+      }
+    }
+  });
   pianoKeyEls.set(midiNote, btn);
   return btn;
 }
 
-// Computer keyboard -> Piano + Shift+B shortcut for BraunPflaster
-const KEY_MAP = {
-  a: 60, w: 61, s: 62, e: 63, d: 64, f: 65, t: 66, g: 67, y: 68, h: 69, u: 70, j: 71,
-  k: 72, o: 73, l: 74, p: 75, ';': 76
-};
-const activeKeys = new Set();
+function noteAtPoint(clientX, clientY) {
+  const el = document.elementFromPoint(clientX, clientY);
+  const keyBtn = el && el.closest ? el.closest('.piano-key') : null;
+  return keyBtn ? Number(keyBtn.dataset.note) : null;
+}
+
+function refreshSinglePianoKeyVisual(note) {
+  const btn = pianoKeyEls.get(note);
+  if (!btn) return;
+  let pointerHeld = false;
+  for (const n of pointerToNote.values()) {
+    if (n === note) { pointerHeld = true; break; }
+  }
+  const active = pointerHeld ||
+    engine.activeStepNote === note ||
+    engine.heldNotes.has(note) ||
+    engine.directActiveNotes.has(note);
+  btn.classList.toggle('playing', active);
+  btn.classList.toggle('latched', engine.latchedNotes.has(note));
+}
+
+pianoWrap.addEventListener('pointerdown', (e) => {
+  const note = noteAtPoint(e.clientX, e.clientY);
+  if (note == null) return;
+  e.preventDefault();
+  pianoWrap.setPointerCapture(e.pointerId);
+  if (engine.arpMode > 0 && engine.arpLatch) {
+    pointerToNote.set(e.pointerId, note);
+    engine.toggleArpLatchNote(note);
+    refreshSinglePianoKeyVisual(note);
+    return;
+  }
+  pointerToNote.set(e.pointerId, note);
+  engine.noteOn(note, 0.85, true);
+  refreshSinglePianoKeyVisual(note);
+});
+
+pianoWrap.addEventListener('pointermove', (e) => {
+  if (!pointerToNote.has(e.pointerId)) return;
+  const prev = pointerToNote.get(e.pointerId);
+  const next = noteAtPoint(e.clientX, e.clientY);
+  if (next === prev) return;
+  if (engine.arpMode > 0 && engine.arpLatch) {
+    pointerToNote.set(e.pointerId, next);
+    if (next != null) engine.toggleArpLatchNote(next);
+    if (prev != null) refreshSinglePianoKeyVisual(prev);
+    if (next != null) refreshSinglePianoKeyVisual(next);
+    return;
+  }
+  if (prev != null) {
+    pointerToNote.set(e.pointerId, null);
+    engine.noteOff(prev, true);
+    refreshSinglePianoKeyVisual(prev);
+  }
+  if (next != null) {
+    pointerToNote.set(e.pointerId, next);
+    engine.noteOn(next, 0.85, true);
+    refreshSinglePianoKeyVisual(next);
+  }
+});
+
+function releasePianoPointer(e) {
+  if (!pointerToNote.has(e.pointerId)) return;
+  const prev = pointerToNote.get(e.pointerId);
+  pointerToNote.delete(e.pointerId);
+  if (pianoWrap.hasPointerCapture(e.pointerId)) {
+    pianoWrap.releasePointerCapture(e.pointerId);
+  }
+  if (prev != null && !(engine.arpMode > 0 && engine.arpLatch)) {
+    engine.noteOff(prev, true);
+  }
+  if (prev != null) refreshSinglePianoKeyVisual(prev);
+}
+
+pianoWrap.addEventListener('pointerup', releasePianoPointer);
+pianoWrap.addEventListener('pointercancel', releasePianoPointer);
+
+// Dynamic In-Scale Computer Keyboard -> Active Naturals (A..;) & Accidentals (W..P)
+const NAT_KEY_ORDER = ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', ';'];
+const ACC_KEY_ORDER = ['w', 'e', 't', 'y', 'u', 'o', 'p'];
+const activeKeyNotes = new Map(); // keyChar -> midiNote
+
+function resolveKeyMidi(k) {
+  const ni = NAT_KEY_ORDER.indexOf(k);
+  if (ni >= 0 && ni < currentKeyboardNaturals.length) return currentKeyboardNaturals[ni].midi;
+  const ai = ACC_KEY_ORDER.indexOf(k);
+  if (ai >= 0 && ai < currentKeyboardAccidentals.length) return currentKeyboardAccidentals[ai].midi;
+  return null;
+}
+
+function releaseAllInputNotes() {
+  activeKeyNotes.clear();
+  pointerToNote.clear();
+  engine.releaseAllManualNotes();
+}
+
+window.addEventListener('blur', releaseAllInputNotes);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) releaseAllInputNotes();
+});
 
 window.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
-  if (e.shiftKey && e.key.toLowerCase() === 'b') {
+  if (e.shiftKey && e.key.toLowerCase() === 'b' && !e.repeat) {
     engine.setMode(engine.mode === 'brown' ? 'synth' : 'brown');
     return;
   }
-  if (engine.mode !== 'synth') return;
+  if (engine.mode !== 'synth' || fxDialog.open) return;
   const k = e.key.toLowerCase();
-  if (KEY_MAP[k] && !activeKeys.has(k)) {
-    activeKeys.add(k);
-    const note = KEY_MAP[k];
-    pianoKeyEls.get(note)?.classList.add('playing');
-    engine.noteOn(note, 0.85, true);
+  if (!activeKeyNotes.has(k)) {
+    const note = resolveKeyMidi(k);
+    if (note != null) {
+      activeKeyNotes.set(k, note);
+      if (engine.arpMode > 0 && engine.arpLatch) {
+        engine.toggleArpLatchNote(note);
+      } else {
+        engine.noteOn(note, 0.85, true);
+      }
+      refreshSinglePianoKeyVisual(note);
+    }
   }
 });
 
 window.addEventListener('keyup', (e) => {
   const k = e.key.toLowerCase();
-  if (KEY_MAP[k] && activeKeys.has(k)) {
-    activeKeys.delete(k);
-    const note = KEY_MAP[k];
-    pianoKeyEls.get(note)?.classList.remove('playing');
-    engine.noteOff(note, true);
+  if (activeKeyNotes.has(k)) {
+    const note = activeKeyNotes.get(k);
+    activeKeyNotes.delete(k);
+    if (!(engine.arpMode > 0 && engine.arpLatch)) {
+      engine.noteOff(note, true);
+    }
+    refreshSinglePianoKeyVisual(note);
   }
 });
 
 // ---------- 10. FX/OUT Native Modal Dialog (11 Reorderable FX + Web MIDI) ----------
 fxOutBtn.addEventListener('click', () => {
   renderFXList();
-  updateMidiUI();
+  updateMidiUI(true);
   fxDialog.showModal();
 });
 
@@ -680,15 +953,34 @@ function renderFXList() {
   engine.fxChain.forEach((fx, idx) => {
     const card = document.createElement('div');
     card.className = `fx-card${fx.enabled ? ' enabled' : ''}`;
-    card.draggable = true;
     card.dataset.index = String(idx);
+
+    const top = document.createElement('div');
+    top.className = 'fx-card-top';
+
+    const title = document.createElement('div');
+    title.className = 'fx-card-title';
+    const handle = document.createElement('span');
+    handle.className = 'fx-drag-handle';
+    handle.setAttribute('aria-hidden', 'true');
+    handle.textContent = '⋮⋮';
+    // Only enable HTML5 card drag when grabbing the drag handle so knob drags never collide
+    handle.addEventListener('pointerdown', () => { card.draggable = true; });
+    handle.addEventListener('pointerup', () => { card.draggable = false; });
+
+    const nameSpan = document.createElement('span');
+    nameSpan.textContent = fx.name;
+    title.append(handle, nameSpan);
 
     card.addEventListener('dragstart', (e) => {
       dragSrcIdx = idx;
       card.classList.add('dragging');
       e.dataTransfer.effectAllowed = 'move';
     });
-    card.addEventListener('dragend', () => card.classList.remove('dragging'));
+    card.addEventListener('dragend', () => {
+      card.draggable = false;
+      card.classList.remove('dragging');
+    });
     card.addEventListener('dragover', (e) => {
       e.preventDefault();
       e.dataTransfer.dropEffect = 'move';
@@ -701,13 +993,6 @@ function renderFXList() {
       }
       dragSrcIdx = -1;
     });
-
-    const top = document.createElement('div');
-    top.className = 'fx-card-top';
-
-    const title = document.createElement('div');
-    title.className = 'fx-card-title';
-    title.innerHTML = `<span class="fx-drag-handle" aria-hidden="true">⋮⋮</span><span>${fx.name}</span>`;
 
     const actions = document.createElement('div');
     actions.className = 'fx-card-actions';
@@ -732,6 +1017,7 @@ function renderFXList() {
     togBtn.type = 'button';
     togBtn.className = `tactile-key mini-toggle${fx.enabled ? ' active' : ''}`;
     togBtn.textContent = fx.enabled ? 'ON' : 'OFF';
+    togBtn.setAttribute('aria-pressed', String(fx.enabled));
     togBtn.addEventListener('click', () => { engine.toggleFX(idx); renderFXList(); });
 
     actions.append(upBtn, dnBtn, togBtn);
@@ -781,7 +1067,7 @@ midiConnectBtn.addEventListener('click', async () => {
   midiStatus.textContent = res.supported
     ? `${res.inputs} in · ${res.outputs} out`
     : res.message;
-  updateMidiUI();
+  updateMidiUI(true);
 });
 
 midiOutSelect.addEventListener('change', () => {
@@ -798,31 +1084,46 @@ clockSeg.querySelectorAll('button[data-clock]').forEach((btn) => {
   });
 });
 
-function updateMidiUI() {
+function updateMidiUI(forcePorts = false) {
   if (engine.midiAccess) {
     midiStatus.textContent = `${engine.midiInputs.length} in · ${engine.midiOutputs.length} out`;
     midiOutSelect.disabled = engine.midiOutputs.length === 0;
-    midiOutSelect.innerHTML = '';
-    if (engine.midiOutputs.length === 0) {
-      midiOutSelect.innerHTML = '<option value="">No MIDI outputs</option>';
-    } else {
-      for (const out of engine.midiOutputs) {
-        const opt = document.createElement('option');
-        opt.value = out.id;
-        opt.textContent = out.name || out.id;
-        if (out.id === engine.selectedMidiOutId) opt.selected = true;
-        midiOutSelect.appendChild(opt);
+    const sig = engine.midiOutputs.map(o => `${o.id}:${o.name}`).join('|');
+    if (forcePorts || sig !== lastMidiOutPortsSignature) {
+      lastMidiOutPortsSignature = sig;
+      midiOutSelect.innerHTML = '';
+      if (engine.midiOutputs.length === 0) {
+        midiOutSelect.innerHTML = '<option value="">No MIDI outputs</option>';
+      } else {
+        for (const out of engine.midiOutputs) {
+          const opt = document.createElement('option');
+          opt.value = out.id;
+          opt.textContent = out.name || out.id;
+          if (out.id === engine.selectedMidiOutId) opt.selected = true;
+          midiOutSelect.appendChild(opt);
+        }
       }
+    } else if (midiOutSelect.value !== engine.selectedMidiOutId) {
+      midiOutSelect.value = engine.selectedMidiOutId;
     }
   }
   midiOutToggle.textContent = engine.midiOutEnabled ? 'OUT ON' : 'OUT OFF';
   midiOutToggle.classList.toggle('active', engine.midiOutEnabled);
+  midiOutToggle.setAttribute('aria-pressed', String(engine.midiOutEnabled));
   clockSeg.querySelectorAll('button[data-clock]').forEach((btn) => {
-    btn.classList.toggle('active', Number(btn.dataset.clock) === engine.clockMode);
+    const active = Number(btn.dataset.clock) === engine.clockMode;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
   });
 }
 
-// ---------- 11. UI State Sync & Animation Loop ----------
+// ---------- 11. Targeted UI State Sync & On-Demand rAF Loop ----------
+function updateVolumeKnobsUI() {
+  const displayVol = engine.powerOn ? engine.volume : 0;
+  setKnobAngle(volumeKnob, displayVol, !engine.powerOn);
+  setKnobAngle(synthVolumeKnob, displayVol, !engine.powerOn);
+}
+
 function updateTimerUI() {
   const sec = engine.sleepRemainingSec;
   if (sec > 0) {
@@ -832,26 +1133,13 @@ function updateTimerUI() {
   } else {
     renderSevenSeg(timerSegSvg, '----', true);
   }
-  const activeMin = sec > 0 ? Math.ceil(sec / 60) : 0;
   timerButtons.querySelectorAll('button[data-min]').forEach((btn) => {
-    btn.classList.toggle('active', Number(btn.dataset.min) === activeMin);
+    btn.classList.toggle('active', sec > 0 && Number(btn.dataset.min) === engine.sleepPresetMin);
   });
 }
 
-function updateSynthUI() {
-  const badge = engine.getActiveEngineBadge();
-  synthEngineBadge.textContent = badge.tag;
-  synthEngineName.textContent = badge.name;
-
-  const labels = engine.getActiveKnobLabels();
-  synthKnobEls.forEach((item, idx) => {
-    item.lbl.textContent = labels[idx];
-    item.knob.setAttribute('aria-label', labels[idx]);
-    setKnobAngle(item.knob, engine[item.key], !engine.powerOn);
-  });
-
-  const now = performance.now();
-  if (temporaryLcdOverride && now < temporaryLcdOverride.until) {
+function updateSynthLcdReadout() {
+  if (temporaryLcdOverride) {
     renderSevenSeg(synthSegSvg, temporaryLcdOverride.text, false);
     synthLcdUnit.textContent = temporaryLcdOverride.unit;
   } else if (engine.clockMode === 2) {
@@ -861,26 +1149,45 @@ function updateSynthUI() {
     renderSevenSeg(synthSegSvg, String(engine.bpm).padStart(3, ' '), false);
     synthLcdUnit.textContent = 'BPM';
   }
+}
+
+function updateAllPianoKeysVisual() {
+  pianoKeyEls.forEach((_, note) => refreshSinglePianoKeyVisual(note));
+}
+
+function updateSynthUI() {
+  const badge = engine.getActiveEngineBadge();
+  synthEngineBadge.textContent = badge.tag;
+  synthEngineName.textContent = badge.name;
+  enginePrevBtn.hidden = !badge.hasSubEngines;
+  engineNextBtn.hidden = !badge.hasSubEngines;
+
+  const labels = engine.getActiveKnobLabels();
+  synthKnobEls.forEach((item, idx) => {
+    if (item.lbl.textContent !== labels[idx]) {
+      item.lbl.textContent = labels[idx];
+      item.knob.setAttribute('aria-label', labels[idx]);
+    }
+    setKnobAngle(item.knob, engine[item.key], !engine.powerOn);
+  });
+
+  updateSynthLcdReadout();
 
   seqBtn.classList.toggle('active', engine.seqRunning);
+  seqBtn.setAttribute('aria-pressed', String(engine.seqRunning));
+  kerfBtn.classList.toggle('active', engine.synthMode === 'kerf');
   hairBtn.classList.toggle('hair-active', engine.synthMode === 'hair');
   eightbitBtn.classList.toggle('active', engine.synthMode === 'eightbit');
 
   arpModeLabel.textContent = ARP_MODES[engine.arpMode];
   arpBtn.classList.toggle('active', engine.arpMode > 0);
   arpHoldBtn.classList.toggle('active', engine.arpLatch);
+  arpHoldBtn.setAttribute('aria-pressed', String(engine.arpLatch));
 
-  // Highlight scale notes & latched/active notes
-  const scalePC = engine.getPatternPitchClasses();
-  pianoKeyEls.forEach((btn, note) => {
-    const pc = ((note % 12) + 12) % 12;
-    btn.classList.toggle('in-scale', scalePC.has(pc));
-    btn.classList.toggle('latched', engine.latchedNotes.has(note));
-    btn.classList.toggle('playing', engine.activeStepNote === note || engine.heldNotes.has(note));
-  });
+  updateAllPianoKeysVisual();
 }
 
-function updateAllUI() {
+function updateModeChrome() {
   const isSynth = engine.mode === 'synth';
   appEl.dataset.mode = engine.mode;
   wordmarkEl.textContent = isSynth ? 'BraunPflaster' : 'BrownBlaster32';
@@ -890,87 +1197,201 @@ function updateAllUI() {
   resetBtn.hidden = isSynth;
   modeToggleBtn.textContent = isSynth ? 'EQ' : 'SYNTH';
   modeToggleBtn.classList.toggle('active', isSynth);
-  modeToggleBtn.setAttribute('aria-label', isSynth ? 'Switch to BrownBlaster32 equalizer' : 'Switch to BraunPflaster synthesizer');
-
-  const displayVol = engine.powerOn ? engine.volume : 0;
-  setKnobAngle(volumeKnob, displayVol, !engine.powerOn);
-  setKnobAngle(synthVolumeKnob, displayVol, !engine.powerOn);
-
-  syncFadersFromEngine();
-  updateTimerUI();
-  updateSynthUI();
-  updateMidiUI();
+  modeToggleBtn.setAttribute(
+    'aria-label',
+    isSynth ? 'Switch to BrownBlaster32 equalizer' : 'Switch to BraunPflaster synthesizer'
+  );
 }
 
-engine.subscribe(() => updateAllUI());
+function updateAllUI() {
+  updateModeChrome();
+  updateVolumeKnobsUI();
+  syncAllFadersFromEngine();
+  updateTimerUI();
+  updateSynthUI();
+  updateMidiUI(false);
+  ensureVisualLoop();
+}
 
-// Live Canvas Render Loop (Spectrum Analyzer + Synth Scope)
-function renderVisuals() {
-  if (engine.mode === 'brown' && spectrumVisible) {
-    const dpr = window.devicePixelRatio || 1;
-    const rect = spectrumCanvas.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0) {
-      const targetW = Math.round(rect.width * dpr);
-      const targetH = Math.round(rect.height * dpr);
-      if (spectrumCanvas.width !== targetW || spectrumCanvas.height !== targetH) {
-        spectrumCanvas.width = targetW;
-        spectrumCanvas.height = targetH;
+// Targeted O(1) event subscription — zero DOM thrashing during sequencer steps or knob drags
+engine.subscribe((event, _, detail) => {
+  switch (event) {
+    case 'step':
+      if (detail) {
+        if (detail.prevNote != null) refreshSinglePianoKeyVisual(detail.prevNote);
+        if (detail.note != null) refreshSinglePianoKeyVisual(detail.note);
       }
-      const ctx = spectrumCanvas.getContext('2d');
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, rect.width, rect.height);
-
-      const pts = engine.getSpectrumPoints(96);
-      const isDark = getCurrentScheme() === 'dark';
-      const stroke = isDark ? 'rgba(220, 240, 220, 0.92)' : 'rgba(28, 32, 27, 0.84)';
-      const fillTop = isDark ? 'rgba(184, 224, 190, 0.36)' : 'rgba(28, 32, 27, 0.30)';
-      const fillBot = isDark ? 'rgba(106, 163, 117, 0.02)' : 'rgba(28, 32, 27, 0.03)';
-
-      const padTop = 14;
-      const padBot = 28;
-      const plotH = Math.max(20, rect.height - padTop - padBot);
-
-      ctx.beginPath();
-      for (let i = 0; i < pts.length; i++) {
-        const x = (i / (pts.length - 1)) * rect.width;
-        const y = padTop + (1 - pts[i]) * plotH;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
+      break;
+    case 'note':
+    case 'arp':
+      arpModeLabel.textContent = ARP_MODES[engine.arpMode];
+      arpBtn.classList.toggle('active', engine.arpMode > 0);
+      arpHoldBtn.classList.toggle('active', engine.arpLatch);
+      arpHoldBtn.setAttribute('aria-pressed', String(engine.arpLatch));
+      pianoKeyEls.forEach((_, note) => refreshSinglePianoKeyVisual(note));
+      break;
+    case 'band':
+      if (detail && faderInputs[detail.index]) {
+        syncSingleFaderDOM(faderInputs[detail.index], detail.db);
       }
-
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      ctx.lineTo(rect.width, padTop + plotH);
-      ctx.lineTo(0, padTop + plotH);
-      ctx.closePath();
-      const grad = ctx.createLinearGradient(0, padTop, 0, padTop + plotH);
-      grad.addColorStop(0, fillTop);
-      grad.addColorStop(1, fillBot);
-      ctx.fillStyle = grad;
-      ctx.fill();
-    }
-  } else if (engine.mode === 'synth') {
-    const ctx = synthScopeCanvas.getContext('2d');
-    const w = synthScopeCanvas.width;
-    const h = synthScopeCanvas.height;
-    ctx.clearRect(0, 0, w, h);
-
-    const isDark = getCurrentScheme() === 'dark';
-    ctx.strokeStyle = isDark ? 'rgba(217, 230, 214, 0.88)' : 'rgba(28, 32, 27, 0.82)';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    const s = engine.scopeSamples;
-    for (let i = 0; i < s.length; i++) {
-      const x = (i / (s.length - 1)) * w;
-      const y = h * 0.5 - Math.max(-1, Math.min(1, s[i] * 2.1)) * (h * 0.42);
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
+      break;
+    case 'bands':
+      syncAllFadersFromEngine();
+      break;
+    case 'volume':
+    case 'power':
+      updateVolumeKnobsUI();
+      if (engine.mode === 'synth') updateSynthUI();
+      updateTimerUI();
+      drawScopeFrame();
+      ensureVisualLoop();
+      break;
+    case 'timer':
+      updateTimerUI();
+      break;
+    case 'bpm':
+    case 'swing':
+    case 'turing':
+      updateSynthLcdReadout();
+      break;
+    case 'pattern':
+      buildPiano();
+      updateSynthUI();
+      ensureVisualLoop();
+      break;
+    case 'synth':
+    case 'seq':
+      updateSynthUI();
+      ensureVisualLoop();
+      break;
+    case 'midi':
+      updateMidiUI(false);
+      updateSynthLcdReadout();
+      break;
+    case 'fxParam':
+    case 'fx':
+      break;
+    default:
+      updateAllUI();
+      break;
   }
-  requestAnimationFrame(renderVisuals);
+});
+
+// Retina DPR Oscilloscope Frame + On-Demand Spectrum / Scope Animation Loop
+function drawScopeFrame() {
+  if (engine.mode !== 'synth') return;
+  const rect = synthScopeCanvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = rect.width > 20 ? rect.width : 280;
+  const cssH = rect.height > 12 ? rect.height : 54;
+  const targetW = Math.round(cssW * dpr);
+  const targetH = Math.round(cssH * dpr);
+  if (synthScopeCanvas.width !== targetW || synthScopeCanvas.height !== targetH) {
+    synthScopeCanvas.width = targetW;
+    synthScopeCanvas.height = targetH;
+  }
+
+  const ctx = synthScopeCanvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssW, cssH);
+
+  const isDark = getCurrentScheme() === 'dark';
+  ctx.strokeStyle = isDark ? 'rgba(217, 230, 214, 0.88)' : 'rgba(28, 32, 27, 0.82)';
+  ctx.lineWidth = 1.8;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  const s = engine.scopeSamples;
+  for (let i = 0; i < s.length; i++) {
+    const x = (i / (s.length - 1)) * cssW;
+    const y = cssH * 0.5 - Math.max(-1, Math.min(1, s[i] * 2.1)) * (cssH * 0.42);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+}
+
+function drawSpectrumFrame() {
+  const dpr = window.devicePixelRatio || 1;
+  const rect = spectrumCanvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return false;
+
+  const targetW = Math.round(rect.width * dpr);
+  const targetH = Math.round(rect.height * dpr);
+  if (spectrumCanvas.width !== targetW || spectrumCanvas.height !== targetH) {
+    spectrumCanvas.width = targetW;
+    spectrumCanvas.height = targetH;
+  }
+  const ctx = spectrumCanvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, rect.width, rect.height);
+
+  const { points: pts, active } = engine.getSpectrumPoints();
+  if (!active && !engine.powerOn) return false;
+
+  const isDark = getCurrentScheme() === 'dark';
+  const stroke = isDark ? 'rgba(220, 240, 220, 0.92)' : 'rgba(28, 32, 27, 0.84)';
+  const fillTop = isDark ? 'rgba(184, 224, 190, 0.36)' : 'rgba(28, 32, 27, 0.30)';
+  const fillBot = isDark ? 'rgba(106, 163, 117, 0.02)' : 'rgba(28, 32, 27, 0.03)';
+
+  const padTop = 14;
+  const padBot = 28;
+  const plotH = Math.max(20, rect.height - padTop - padBot);
+
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const x = (i / (pts.length - 1)) * rect.width;
+    const y = padTop + (1 - pts[i]) * plotH;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.lineTo(rect.width, padTop + plotH);
+  ctx.lineTo(0, padTop + plotH);
+  ctx.closePath();
+  const grad = ctx.createLinearGradient(0, padTop, 0, padTop + plotH);
+  grad.addColorStop(0, fillTop);
+  grad.addColorStop(1, fillBot);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  return active;
+}
+
+function tickVisuals() {
+  rafId = 0;
+  let keepRunning = false;
+  if (engine.mode === 'brown' && spectrumVisible) {
+    keepRunning = drawSpectrumFrame();
+  } else if (engine.mode === 'synth') {
+    drawScopeFrame();
+    keepRunning = engine.powerOn;
+  }
+  if (keepRunning) {
+    rafId = requestAnimationFrame(tickVisuals);
+  }
+}
+
+function ensureVisualLoop() {
+  const shouldRun =
+    (engine.mode === 'brown' && spectrumVisible) ||
+    (engine.mode === 'synth' && engine.powerOn);
+  if (shouldRun && !rafId) {
+    rafId = requestAnimationFrame(tickVisuals);
+  }
+}
+
+// Redraw Retina canvases cleanly on resize / orientation change
+if (typeof ResizeObserver !== 'undefined') {
+  const ro = new ResizeObserver(() => {
+    drawSpeakerGrille();
+    if (engine.mode === 'synth') drawScopeFrame();
+    ensureVisualLoop();
+  });
+  ro.observe(grilleBtn);
+  ro.observe(synthScopeCanvas);
 }
 
 // Initialize
@@ -980,13 +1401,6 @@ buildSynthKnobs();
 buildCategoryTabs();
 populatePatternSelect();
 buildPiano();
-drawSpeakerGrille();
-
-// Default to BraunPflaster synth mode on bp32.* or ?mode=synth
-const params = new URLSearchParams(window.location.search);
-if (window.location.hostname.toLowerCase().startsWith('bp32.') || params.get('mode') === 'synth') {
-  engine.mode = 'synth';
-}
-
 updateAllUI();
-requestAnimationFrame(renderVisuals);
+drawSpeakerGrille();
+drawScopeFrame();
