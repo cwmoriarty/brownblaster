@@ -122,6 +122,7 @@ data class KerfActions(
     val onDisableArp: () -> Unit = {},
     val onToggleArpHoldOrClear: () -> Unit = {},
     val onToggleArpNote: (Int) -> Unit = {},
+    val onShiftOctave: (Int) -> Unit = {},
     val onToggleFX: (KerfFXType) -> Unit = {},
     val onSetFXParam: (KerfFXType, Int, Float) -> Unit = { _, _, _ -> },
     val onMoveFX: (Int, Int) -> Unit = { _, _ -> },
@@ -997,11 +998,13 @@ private fun KerfBlockViewport(
                 arpMode = uiState.kerfArpMode,
                 arpLatch = uiState.kerfArpLatch,
                 latchedCount = uiState.kerfArpLatchedNotes.size,
+                octaveShift = uiState.kerfOctaveShift,
                 compact = compact,
                 scale = scale,
                 onCycleArpMode = actions.onCycleArpMode,
                 onDisableArp = actions.onDisableArp,
                 onToggleHoldOrClear = actions.onToggleArpHoldOrClear,
+                onShiftOctave = actions.onShiftOctave,
                 modifier = Modifier
                     .width(((if (compact) 38f else 44f) * scale).dp)
                     .fillMaxHeight(),
@@ -1009,6 +1012,7 @@ private fun KerfBlockViewport(
 
             KerfInScaleKeyboard(
                 activePitchClasses = activePitchClasses,
+                octaveShift = uiState.kerfOctaveShift,
                 isArpLatchMode = uiState.kerfArpMode != KerfArpMode.OFF && uiState.kerfArpLatch,
                 latchedNotes = uiState.kerfArpLatchedNotes,
                 arpPlayingNote = uiState.kerfArpPlayingNote,
@@ -1029,11 +1033,13 @@ private fun KerfArpControlColumn(
     arpMode: KerfArpMode,
     arpLatch: Boolean,
     latchedCount: Int,
+    octaveShift: Int,
     compact: Boolean,
     scale: Float,
     onCycleArpMode: () -> Unit,
     onDisableArp: () -> Unit,
     onToggleHoldOrClear: () -> Unit,
+    onShiftOctave: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalBraunColors.current
@@ -1153,6 +1159,62 @@ private fun KerfArpControlColumn(
                 maxLines = 1,
                 softWrap = false,
             )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(((if (compact) 17f else 20f) * scale).dp),
+            horizontalArrangement = Arrangement.spacedBy((2.5f * scale).dp),
+        ) {
+            BraunKeycap(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onShiftOctave(-1)
+                },
+                cornerRadius = (4f * scale).dp,
+                isActive = octaveShift < 0,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .semantics {
+                        contentDescription = "Octave down"
+                        role = Role.Button
+                    },
+            ) {
+                Text(
+                    text = "−",
+                    style = TextStyle(
+                        fontSize = ((if (compact) 9f else 10f) * scale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (octaveShift < 0) palette.orange else palette.charcoal.copy(alpha = 0.84f),
+                    ),
+                )
+            }
+            BraunKeycap(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onShiftOctave(1)
+                },
+                cornerRadius = (4f * scale).dp,
+                isActive = octaveShift > 0,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .semantics {
+                        contentDescription = "Octave up"
+                        role = Role.Button
+                    },
+            ) {
+                Text(
+                    text = "+",
+                    style = TextStyle(
+                        fontSize = ((if (compact) 9f else 10f) * scale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (octaveShift > 0) palette.orange else palette.charcoal.copy(alpha = 0.84f),
+                    ),
+                )
+            }
         }
     }
 }
@@ -2377,32 +2439,35 @@ private val NATURAL_PITCH_CLASSES = setOf(0, 2, 4, 5, 7, 9, 11)
 
 private fun buildInKeyKeyboardLayout(
     rawPitchClasses: Set<Int>,
+    octaveShift: Int = 0,
 ): Pair<List<KeyboardKeySpec>, List<KeyboardKeySpec>> {
     val pcs = rawPitchClasses.ifEmpty { NATURAL_PITCH_CLASSES }
+    val octOff = octaveShift.coerceIn(-2, 2) * 12
 
-    val natMidis = (60..72)
-        .filter { (it % 12) in pcs && (it % 12) in NATURAL_PITCH_CLASSES }
+    val natMidis = ((60 + octOff)..(72 + octOff))
+        .filter { (((it % 12) + 12) % 12) in pcs && (((it % 12) + 12) % 12) in NATURAL_PITCH_CLASSES }
         .toMutableList()
     if (natMidis.size < 5) {
-        for (m in 73..79) {
+        for (m in (73 + octOff)..(79 + octOff)) {
             if (natMidis.size >= 6) break
-            if ((m % 12) in pcs && (m % 12) in NATURAL_PITCH_CLASSES) {
+            val pc = ((m % 12) + 12) % 12
+            if (pc in pcs && pc in NATURAL_PITCH_CLASSES) {
                 natMidis.add(m)
             }
         }
     }
 
-    val minScan = min(60, (natMidis.firstOrNull() ?: 60) - 1)
-    val maxScan = max(71, natMidis.lastOrNull() ?: 72)
+    val minScan = min(60 + octOff, (natMidis.firstOrNull() ?: (60 + octOff)) - 1)
+    val maxScan = max(71 + octOff, natMidis.lastOrNull() ?: (72 + octOff))
     val seenAccPc = mutableSetOf<Int>()
     val accMidis = (minScan..maxScan)
-        .filter { (it % 12) in pcs && (it % 12) !in NATURAL_PITCH_CLASSES }
-        .filter { seenAccPc.add(it % 12) }
+        .filter { (((it % 12) + 12) % 12) in pcs && (((it % 12) + 12) % 12) !in NATURAL_PITCH_CLASSES }
+        .filter { seenAccPc.add(((it % 12) + 12) % 12) }
 
     if (natMidis.isEmpty()) {
-        val fallback = accMidis.ifEmpty { listOf(60, 62, 64, 67, 69) }
+        val fallback = accMidis.ifEmpty { listOf(60, 62, 64, 67, 69).map { it + octOff } }
         return fallback.mapIndexed { idx, m ->
-            KeyboardKeySpec(NOTE_NAMES[m % 12], m, idx.toFloat())
+            KeyboardKeySpec(NOTE_NAMES[((m % 12) + 12) % 12], m, idx.toFloat())
         } to emptyList()
     }
 
@@ -2445,6 +2510,7 @@ private fun buildInKeyKeyboardLayout(
 @Composable
 private fun KerfInScaleKeyboard(
     activePitchClasses: Set<Int>,
+    octaveShift: Int,
     isArpLatchMode: Boolean,
     latchedNotes: Set<Int>,
     arpPlayingNote: Int,
@@ -2460,7 +2526,7 @@ private fun KerfInScaleKeyboard(
     val currentNoteOff by rememberUpdatedState(onNoteOff)
     val currentToggleArp by rememberUpdatedState(onToggleArpNote)
     val currentArpLatchMode by rememberUpdatedState(isArpLatchMode)
-    val layout = remember(activePitchClasses) { buildInKeyKeyboardLayout(activePitchClasses) }
+    val layout = remember(activePitchClasses, octaveShift) { buildInKeyKeyboardLayout(activePitchClasses, octaveShift) }
     val naturals = layout.first
     val accidentals = layout.second
     val currentNaturals by rememberUpdatedState(naturals)

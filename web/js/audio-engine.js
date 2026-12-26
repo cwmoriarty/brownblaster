@@ -103,6 +103,7 @@ export class BrownBlasterAudioEngine {
 
     this.listeners = new Set();
     this._persistTimer = null;
+    this._wakeLock = null;
     this._loadPersisted();
     this._rebuildScaleCache();
 
@@ -110,12 +111,30 @@ export class BrownBlasterAudioEngine {
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) {
           this._tickSleepTimer();
-          if (this.powerOn && this.ctx && (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted')) {
-            this.ctx.resume().catch(() => {});
+          if (this.powerOn) {
+            this._syncWakeLock(true);
+            if (this.ctx && (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted')) {
+              this.ctx.resume().catch(() => {});
+            }
           }
         }
       });
     }
+  }
+
+  async _syncWakeLock(wantActive) {
+    if (typeof navigator === 'undefined' || !navigator.wakeLock) return;
+    try {
+      if (wantActive) {
+        if (!this._wakeLock || this._wakeLock.released) {
+          this._wakeLock = await navigator.wakeLock.request('screen');
+        }
+      } else if (this._wakeLock) {
+        const wl = this._wakeLock;
+        this._wakeLock = null;
+        await wl.release();
+      }
+    } catch { /* ignore unsupported or background tab restriction */ }
   }
 
   setInitialMode(mode) {
@@ -520,6 +539,7 @@ export class BrownBlasterAudioEngine {
       this.worklet.port.postMessage({ type: 'power', on: this.powerOn });
       this.worklet.port.postMessage({ type: 'volume', value: this.volume });
     }
+    this._syncWakeLock(this.powerOn);
     this.emit('power');
   }
 

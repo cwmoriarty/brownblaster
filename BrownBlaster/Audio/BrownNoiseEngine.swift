@@ -191,6 +191,12 @@ nonisolated enum BrownBandCurve {
         return Float(base)
     }
 
+    /// Perceptual audio-taper volume curve: fine low-volume bedtime control, full output at top.
+    static func audioTaperGain(_ volume: Float) -> Float {
+        let v = min(max(volume, 0.0), 1.0)
+        return v * (0.28 + 0.72 * v)
+    }
+
     /// Piecewise-log mapping from normalized x (0...1 across the 12 equal-width fader columns)
     /// to frequency in Hz so that each band center lines up directly over its fader label.
     static func frequency(forNormalizedX u: Double) -> Double {
@@ -763,6 +769,15 @@ final class BrownNoiseEngine {
         }
     }
     private(set) var kerfArpLatchedNotes: Set<Int> = []
+    private(set) var kerfOctaveShift: Int = 0 // -2...2
+
+    func shiftKerfOctave(_ delta: Int) {
+        let next = min(max(kerfOctaveShift + delta, -2), 2)
+        guard next != kerfOctaveShift else { return }
+        kerfOctaveShift = next
+        let label = next < 0 ? "-\(abs(next))" : (next > 0 ? " \(next)" : " 0")
+        flashKerfLCD(label, unit: "OCT")
+    }
     private(set) var kerfArpPlayingNote: Int = -1
     var kerfGestureLoopEnabled: Bool = false
     private(set) var kerfGestureTrail: [KerfGesturePoint] = []
@@ -1484,7 +1499,9 @@ final class BrownNoiseEngine {
     }
 
     private func applyMixerVolume() {
-        audioEngine.mainMixerNode.outputVolume = isCastingExternally ? 0.0 : (volume * fadeMultiplier)
+        audioEngine.mainMixerNode.outputVolume = isCastingExternally
+            ? 0.0
+            : (BrownBandCurve.audioTaperGain(volume) * fadeMultiplier)
     }
 
     private func notifyStateChanged() {

@@ -72,6 +72,12 @@ object BrownBandCurve {
         return base.toFloat()
     }
 
+    /** Perceptual audio-taper volume curve: fine low-volume bedtime control, full output at top. */
+    fun audioTaperGain(volume: Float): Float {
+        val v = volume.coerceIn(0.0f, 1.0f)
+        return v * (0.28f + 0.72f * v)
+    }
+
     /**
      * Piecewise-log mapping from normalized x (0..1 across the 12 equal-width fader columns)
      * to frequency in Hz so that each band center lines up directly over its fader label.

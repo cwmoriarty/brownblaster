@@ -190,6 +190,7 @@ class MainActivity : ComponentActivity() {
                             onDisableArp = engine::disableKerfArp,
                             onToggleArpHoldOrClear = engine::toggleKerfArpHoldOrClear,
                             onToggleArpNote = engine::toggleKerfArpNote,
+                            onShiftOctave = engine::shiftKerfOctave,
                             onToggleFX = engine::toggleKerfFX,
                             onSetFXParam = engine::setKerfFXParam,
                             onMoveFX = engine::moveKerfFX,

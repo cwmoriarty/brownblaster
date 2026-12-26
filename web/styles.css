@@ -815,13 +815,23 @@ body {
 }
 
 .small-dial {
-  width: 66px;
-  height: 66px;
+  width: 82px;
+  height: 82px;
+}
+
+.small-ticks .dial-tick {
+  top: 2px;
+  height: 5px;
+  transform-origin: 50% 39px;
+}
+
+.small-ticks .dial-tick.major {
+  height: 7px;
 }
 
 .small-knob {
-  width: 58px;
-  height: 58px;
+  width: 56px;
+  height: 56px;
 }
 
 .small-knob .knob-indicator {
@@ -847,12 +857,27 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+}
+
+.param-dial {
+  width: 86px;
+  height: 86px;
+}
+
+.param-ticks .dial-tick {
+  top: 2px;
+  height: 5px;
+  transform-origin: 50% 41px;
+}
+
+.param-ticks .dial-tick.major {
+  height: 7.5px;
 }
 
 .param-knob {
-  width: 64px;
-  height: 64px;
+  width: 60px;
+  height: 60px;
 }
 
 .param-knob .knob-indicator {
@@ -860,6 +885,16 @@ body {
   height: 16px;
   width: 3px;
   margin-left: -1.5px;
+}
+
+/* Engraved ivory index line on synth knobs at rest; Braun orange when live */
+.param-knob.off {
+  opacity: 0.96;
+}
+
+.param-knob.off .knob-indicator {
+  background: #e6e1d7;
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.45);
 }
 
 .knob-label {
@@ -925,7 +960,8 @@ body {
   line-height: 30px;
   border-radius: 7px;
   border: 1px solid var(--border);
-  background: var(--well-recess);
+  background: linear-gradient(180deg, var(--key-bottom), var(--key-top));
+  box-shadow: inset 0 1px 2px var(--inner-shadow);
   color: var(--ink);
   font-family: inherit;
   font-size: 12px;
@@ -1296,18 +1332,27 @@ dialog::backdrop {
     order: 1;
   }
 
-  .dial-wrap {
+  .volume-module .dial-wrap {
     width: 118px;
     height: 118px;
   }
 
-  .dial-tick {
+  .volume-module .dial-tick {
     transform-origin: 50% 55px;
   }
 
-  .rotary-knob {
+  .volume-module .rotary-knob {
     width: 80px;
     height: 80px;
+  }
+
+  .small-ticks .dial-tick {
+    transform-origin: 50% 39px;
+  }
+
+  .small-knob {
+    width: 56px;
+    height: 56px;
   }
 
   .timer-grid {
@@ -1322,6 +1367,25 @@ dialog::backdrop {
     grid-column: 1 / -1;
   }
 
+  .synth-bpm-module {
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .param-dial {
+    width: 74px;
+    height: 74px;
+  }
+
+  .param-ticks .dial-tick {
+    transform-origin: 50% 35px;
+  }
+
+  .param-knob {
+    width: 52px;
+    height: 52px;
+  }
+
   .synth-action-row {
     grid-template-columns: repeat(3, 1fr);
   }
@@ -1332,5 +1396,22 @@ dialog::backdrop {
 
   .arp-column {
     flex-direction: row;
+    align-items: stretch;
   }
+
+  .oct-row {
+    flex: 0 0 78px;
+    gap: 4px;
+  }
+
+  .oct-key {
+    min-height: 32px;
+    font-size: 14px;
+  }
+}
+
+.dialog-credits a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }

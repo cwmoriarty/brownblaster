@@ -196,10 +196,15 @@ class BrownBlasterProcessor extends AudioWorkletProcessor {
     this.synthMode = 'kerf';
     this.hairEngine = 0;
     this.eightBitEngine = 0;
-    this.p1 = 0.48;
-    this.p2 = 0.52;
-    this.p3 = 0.36;
-    this.p4 = 0.55;
+    this.p1 = 0.44;
+    this.p2 = 0.56;
+    this.p3 = 0.42;
+    this.p4 = 0.58;
+    // Block-smoothed synth parameters (eliminates zipper noise on fast knob/MIDI CC sweeps)
+    this.sP1 = 0.44;
+    this.sP2 = 0.56;
+    this.sP3 = 0.42;
+    this.sP4 = 0.58;
     this.noiseSeed = 0x5A17D3F1;
 
     // 6-voice polyphonic pool (includes Karplus-Strong string waveguide per voice!)
@@ -768,7 +773,7 @@ class BrownBlasterProcessor extends AudioWorkletProcessor {
   // Block-processed Voice Engine (zero switch per sample; LUT trig; physical modeling)
   _renderVoiceBlock(v, mixL, mixR, startFrame, endFrame, attackStep, sustainMul, releaseMul) {
     const dt = v.freq * this.invSr;
-    const p1 = this.p1, p2 = this.p2, p3 = this.p3, p4 = this.p4;
+    const p1 = this.sP1, p2 = this.sP2, p3 = this.sP3, p4 = this.sP4;
     const panL = v.panL * v.vel * 0.34;
     const panR = v.panR * v.vel * 0.34;
     const sr = this.sr;
@@ -1494,9 +1499,15 @@ class BrownBlasterProcessor extends AudioWorkletProcessor {
     mixL.fill(0);
     mixR.fill(0);
 
+    // Smooth main synth parameters once per 128-sample block (~10 ms time constant)
+    this.sP1 += (this.p1 - this.sP1) * 0.25;
+    this.sP2 += (this.p2 - this.sP2) * 0.25;
+    this.sP3 += (this.p3 - this.sP3) * 0.25;
+    this.sP4 += (this.p4 - this.sP4) * 0.25;
+
     const isPerc = this.synthMode === 'hair' && this.hairEngine >= 13;
     const attackStep = 1.0 / (this.sr * (isPerc ? 0.0008 : 0.0024));
-    const decaySec = 0.06 + Math.pow(this.p4, 1.8) * 2.2;
+    const decaySec = 0.06 + Math.pow(this.sP4, 1.8) * 2.2;
     const sustainMul = Math.exp(-1.0 / (decaySec * this.sr));
     const releaseMul = Math.exp(-1.0 / (Math.min(decaySec, 0.16) * this.sr));
 

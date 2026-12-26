@@ -68,6 +68,11 @@ class KerfSynthDspTest {
         repeat(16) { dsp.renderInterleaved(buf, 2048) }
         val silentPeak = buf.maxOf { abs(it) }
         assertEquals("Exiting Kerf with all bands OFF must return to exact 0.0f", 0.0f, silentPeak, 0.0f)
+
+        // Perceptual audio-taper volume curve: 0 -> 0, 1 -> 1, 0.25 -> 0.115 (-18.8 dB)
+        assertEquals(0.0f, BrownBandCurve.audioTaperGain(0.0f), 1e-6f)
+        assertEquals(1.0f, BrownBandCurve.audioTaperGain(1.0f), 1e-6f)
+        assertEquals(0.115f, BrownBandCurve.audioTaperGain(0.25f), 1e-4f)
     }
 
     @Test

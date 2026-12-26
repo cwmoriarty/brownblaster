@@ -86,6 +86,7 @@ data class BrownBlasterUiState(
     val kerfArpLatch: Boolean = true,
     val kerfArpLatchedNotes: Set<Int> = emptySet(),
     val kerfArpPlayingNote: Int = -1,
+    val kerfOctaveShift: Int = 0, // -2..2
     val kerfGestureLoopEnabled: Boolean = false,
     val kerfGestureTrail: List<KerfGesturePoint> = emptyList(),
     val kerfGestureCursor: Pair<Float, Float>? = null,
@@ -343,7 +344,7 @@ class BrownNoiseEngine(context: Context) {
                 while (isActive) {
                     val st = _uiState.value
                     val activeGain = if (audioRunning && !st.isCastingExternally) {
-                        st.volume * fadeMultiplier * duckMultiplier
+                        BrownBandCurve.audioTaperGain(st.volume) * fadeMultiplier * duckMultiplier
                     } else if (st.isPlaying && st.isCastingExternally) {
                         // When casting, keep subtle preview decay since local audio thread is muted
                         0.0f
@@ -674,6 +675,15 @@ class BrownNoiseEngine(context: Context) {
 
     fun releaseKerfMidiNote(midi: Int) {
         dsp.kerfDsp.enqueueMidiNoteOff(midi = midi, fromExternalMidi = false)
+    }
+
+    fun shiftKerfOctave(delta: Int) {
+        val current = _uiState.value.kerfOctaveShift
+        val next = (current + delta).coerceIn(-2, 2)
+        if (next == current) return
+        _uiState.update { it.copy(kerfOctaveShift = next) }
+        val label = if (next < 0) "-${-next}" else " $next"
+        flashKerfLcd(label, unit = "OCT")
     }
 
     fun cycleKerfArpMode() {
@@ -1082,7 +1092,7 @@ class BrownNoiseEngine(context: Context) {
         val effective = if (st.isCastingExternally) {
             0.0f
         } else {
-            st.volume * fadeMultiplier * duckMultiplier
+            BrownBandCurve.audioTaperGain(st.volume) * fadeMultiplier * duckMultiplier
         }
         dsp.setTargetOutputGain(effective)
     }

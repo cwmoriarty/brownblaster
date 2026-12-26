@@ -223,8 +223,8 @@ function drawSpeakerGrille() {
   ctx.clearRect(0, 0, cssW, cssH);
 
   const isDark = getCurrentScheme() === 'dark';
-  const holeColor = isDark ? 'rgba(7,8,10,0.94)' : 'rgba(39,38,36,0.82)';
-  const rimColor = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.72)';
+  const holeColor = isDark ? 'rgba(4,5,7,0.96)' : 'rgba(39,38,36,0.82)';
+  const rimColor = isDark ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.72)';
 
   const spacing = 7;
   const radius = 1.45;
@@ -364,15 +364,21 @@ window.addEventListener('hashchange', () => {
 });
 
 // ---------- 6. Rotary Knobs (Volume + Synth + FX) ----------
-function buildVolumeTicks() {
-  volumeTicks.innerHTML = '';
-  for (let i = 0; i <= 20; i++) {
+function buildDialTicks(container, count = 20, majorEvery = 2) {
+  if (!container) return;
+  container.innerHTML = '';
+  for (let i = 0; i <= count; i++) {
     const tick = document.createElement('span');
-    tick.className = `dial-tick${i % 2 === 0 ? ' major' : ''}`;
-    const deg = -135 + (i / 20) * 270;
+    tick.className = `dial-tick${i % majorEvery === 0 ? ' major' : ''}`;
+    const deg = -135 + (i / count) * 270;
     tick.style.transform = `rotate(${deg}deg)`;
-    volumeTicks.appendChild(tick);
+    container.appendChild(tick);
   }
+}
+
+function buildVolumeTicks() {
+  buildDialTicks(volumeTicks, 20, 2);
+  buildDialTicks(document.getElementById('synth-volume-ticks'), 12, 3);
 }
 
 function setKnobAngle(el, norm, isOff = false) {
@@ -538,6 +544,14 @@ function buildSynthKnobs() {
     const cell = document.createElement('div');
     cell.className = 'knob-cell';
 
+    const dialWrap = document.createElement('div');
+    dialWrap.className = 'dial-wrap param-dial';
+
+    const ticks = document.createElement('div');
+    ticks.className = 'dial-ticks param-ticks';
+    ticks.setAttribute('aria-hidden', 'true');
+    buildDialTicks(ticks, 10, 2);
+
     const knob = document.createElement('div');
     knob.className = 'rotary-knob param-knob';
     knob.tabIndex = 0;
@@ -546,6 +560,9 @@ function buildSynthKnobs() {
     knob.setAttribute('aria-valuemax', '100');
     knob.setAttribute('aria-label', labels[idx]);
     knob.innerHTML = '<span class="knob-indicator"></span>';
+
+    dialWrap.appendChild(ticks);
+    dialWrap.appendChild(knob);
 
     bindRotaryKnob(
       knob,
@@ -569,7 +586,7 @@ function buildSynthKnobs() {
     lbl.className = 'knob-label';
     lbl.textContent = labels[idx];
 
-    cell.appendChild(knob);
+    cell.appendChild(dialWrap);
     cell.appendChild(lbl);
     synthKnobRow.appendChild(cell);
     synthKnobEls.push({ knob, lbl, key });

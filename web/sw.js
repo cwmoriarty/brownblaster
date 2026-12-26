@@ -1,5 +1,5 @@
 // Offline-first service worker for BrownBlaster32 / BP32
-const CACHE_NAME = 'brownblaster-v5';
+const CACHE_NAME = 'brownblaster-v7';
 const ASSETS = [
   './',
   './index.html',

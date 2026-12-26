@@ -471,6 +471,7 @@ struct KerfSynthView: View {
 
                 KerfInScaleKeyboard(
                     activePitchClasses: activeKeyboardPitchClasses,
+                    octaveShift: engine.kerfOctaveShift,
                     isArpLatchMode: engine.kerfArpMode != .off && engine.kerfArpLatch,
                     latchedNotes: engine.kerfArpLatchedNotes,
                     arpPlayingNote: engine.kerfArpPlayingNote,
@@ -549,6 +550,33 @@ struct KerfSynthView: View {
             )
             .accessibilityLabel(hasLatched ? "Clear latched arpeggiator notes" : "Arpeggiator latch hold")
             .accessibilityValue(hasLatched ? "\(engine.kerfArpLatchedNotes.count) notes latched" : (engine.kerfArpLatch ? "Hold on" : "Momentary"))
+
+            HStack(spacing: 2.5 * scale) {
+                Button {
+                    feedback.impactOccurred(intensity: 0.45)
+                    engine.shiftKerfOctave(-1)
+                } label: {
+                    Text("−")
+                        .font(BraunTypography.keycap(size: (compact ? 9.0 : 10.0) * scale, weight: .bold))
+                        .foregroundStyle(engine.kerfOctaveShift < 0 ? BraunPalette.orange : BraunPalette.charcoal.opacity(0.84))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 4 * scale, isActive: engine.kerfOctaveShift < 0))
+                .accessibilityLabel("Octave down")
+
+                Button {
+                    feedback.impactOccurred(intensity: 0.45)
+                    engine.shiftKerfOctave(1)
+                } label: {
+                    Text("+")
+                        .font(BraunTypography.keycap(size: (compact ? 9.0 : 10.0) * scale, weight: .bold))
+                        .foregroundStyle(engine.kerfOctaveShift > 0 ? BraunPalette.orange : BraunPalette.charcoal.opacity(0.84))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 4 * scale, isActive: engine.kerfOctaveShift > 0))
+                .accessibilityLabel("Octave up")
+            }
+            .frame(height: (compact ? 17 : 20) * scale)
         }
     }
 
@@ -1278,6 +1306,7 @@ private struct KerfKeyboardNote: Identifiable {
 
 private struct KerfInScaleKeyboard: View {
     let activePitchClasses: Set<Int>
+    let octaveShift: Int
     let isArpLatchMode: Bool
     let latchedNotes: Set<Int>
     let arpPlayingNote: Int
@@ -1294,7 +1323,7 @@ private struct KerfInScaleKeyboard: View {
     @State private var feedback = UIImpactFeedbackGenerator(style: .light)
 
     private var layout: (naturals: [KerfKeyboardNote], accidentals: [KerfKeyboardNote]) {
-        Self.buildLayout(for: activePitchClasses)
+        Self.buildLayout(for: activePitchClasses, octaveShift: octaveShift)
     }
 
     var body: some View {
@@ -1469,31 +1498,33 @@ private struct KerfInScaleKeyboard: View {
         return naturals[idx].midi
     }
 
-    private static func buildLayout(for rawPitchClasses: Set<Int>) -> (naturals: [KerfKeyboardNote], accidentals: [KerfKeyboardNote]) {
+    private static func buildLayout(for rawPitchClasses: Set<Int>, octaveShift: Int = 0) -> (naturals: [KerfKeyboardNote], accidentals: [KerfKeyboardNote]) {
         let pcs = rawPitchClasses.isEmpty ? naturalPitchClasses : rawPitchClasses
+        let octOff = min(max(octaveShift, -2), 2) * 12
 
-        // Primary octave C4..C5 (60...72)
-        var natMidis = (60...72).filter { pcs.contains($0 % 12) && naturalPitchClasses.contains($0 % 12) }
+        // Primary octave C4..C5 shifted by octaveShift
+        var natMidis = ((60 + octOff)...(72 + octOff)).filter { pcs.contains((($0 % 12) + 12) % 12) && naturalPitchClasses.contains((($0 % 12) + 12) % 12) }
         // If sparse (e.g. pentatonic / narrow motif), expand slightly upward so bottom row has 5+ comfortable keys
         if natMidis.count < 5 {
-            for m in 73...79 where natMidis.count < 6 {
-                if pcs.contains(m % 12) && naturalPitchClasses.contains(m % 12) {
+            for m in (73 + octOff)...(79 + octOff) where natMidis.count < 6 {
+                let pc = ((m % 12) + 12) % 12
+                if pcs.contains(pc) && naturalPitchClasses.contains(pc) {
                     natMidis.append(m)
                 }
             }
         }
 
-        // Collect strictly in-key accidentals spanning the natural key range (plus adjacent edges within 60...72)
-        let minScan = min(60, (natMidis.first ?? 60) - 1)
-        let maxScan = max(71, (natMidis.last ?? 72))
-        var accMidis = (minScan...maxScan).filter { pcs.contains($0 % 12) && !naturalPitchClasses.contains($0 % 12) }
+        // Collect strictly in-key accidentals spanning the natural key range
+        let minScan = min(60 + octOff, (natMidis.first ?? (60 + octOff)) - 1)
+        let maxScan = max(71 + octOff, (natMidis.last ?? (72 + octOff)))
+        var accMidis = (minScan...maxScan).filter { pcs.contains((($0 % 12) + 12) % 12) && !naturalPitchClasses.contains((($0 % 12) + 12) % 12) }
 
         // Edge fallback: if a pitch set has zero naturals, place accidentals directly on the main row
         if natMidis.isEmpty {
-            let fallback = accMidis.isEmpty ? [60, 62, 64, 67, 69] : accMidis
+            let fallback = accMidis.isEmpty ? [60, 62, 64, 67, 69].map { $0 + octOff } : accMidis
             return (
                 naturals: fallback.enumerated().map { idx, m in
-                    KerfKeyboardNote(midi: m, label: noteNames[m % 12], seamIndex: CGFloat(idx))
+                    KerfKeyboardNote(midi: m, label: noteNames[((m % 12) + 12) % 12], seamIndex: CGFloat(idx))
                 },
                 accidentals: []
             )
