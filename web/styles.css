@@ -209,6 +209,30 @@ body {
   letter-spacing: 0.08em;
 }
 
+.rec-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--orange);
+  opacity: 0.72;
+  transition: transform 120ms ease, opacity 120ms ease, box-shadow 120ms ease;
+}
+
+.rec-key.recording {
+  border-color: var(--orange);
+}
+
+.rec-key.recording .rec-dot {
+  opacity: 1;
+  transform: scale(1.12);
+  box-shadow: 0 0 8px var(--orange);
+}
+
+.icon-key.copied {
+  border-color: var(--green);
+  color: var(--green);
+}
+
 /* Tactile Braun Hardware Keycaps */
 .icon-key,
 .tactile-key {

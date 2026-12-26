@@ -88,6 +88,13 @@ export class BrownBlasterAudioEngine {
     this.midiOutEnabled = false;
     this.clockMode = 0; // 0=OFF, 1=SEND, 2=EXT
 
+    // Lossless stereo WAV recorder state
+    this.isRecording = false;
+    this._recChunksL = [];
+    this._recChunksR = [];
+    this._recTotalFrames = 0;
+    this._recMaxFrames = 48000 * 600; // 10-minute safety cap
+
     this.listeners = new Set();
     this._persistTimer = null;
     this._loadPersisted();
@@ -231,6 +238,21 @@ export class BrownBlasterAudioEngine {
       for (let i = 0; i < msg.count; i++) this._sendMidiRaw([0xF8]);
       return;
     }
+    if (msg.type === 'recChunk') {
+      if (msg.left && msg.left.length > 0) {
+        this._recChunksL.push(msg.left);
+        this._recChunksR.push(msg.right);
+        this._recTotalFrames += msg.left.length;
+        if (this._recTotalFrames >= this._recMaxFrames && this.isRecording) {
+          this.stopRecording();
+          return;
+        }
+      }
+      if (msg.final) {
+        this._finalizeWavDownload();
+      }
+      return;
+    }
     if (msg.type === 'step') {
       const prevNote = this.activeStepNote;
       this.seqStep = msg.step;
@@ -284,6 +306,174 @@ export class BrownBlasterAudioEngine {
     });
     this._syncArpToWorklet(true);
     p.postMessage({ type: 'fxChain', chain: this.fxChain });
+  }
+
+  async startRecording() {
+    if (this.isRecording) return;
+    await this.ensureAudio();
+    if (!this.powerOn) await this.setPower(true);
+    this._recChunksL = [];
+    this._recChunksR = [];
+    this._recTotalFrames = 0;
+    this._recMaxFrames = Math.round((this.ctx?.sampleRate || 48000) * 600);
+    this.isRecording = true;
+    this.worklet.port.postMessage({ type: 'record', on: true });
+    this.emit('record');
+  }
+
+  stopRecording() {
+    if (!this.isRecording) return;
+    this.isRecording = false;
+    if (this.worklet) {
+      this.worklet.port.postMessage({ type: 'record', on: false });
+    }
+    this.emit('record');
+  }
+
+  async toggleRecording() {
+    if (this.isRecording) this.stopRecording();
+    else await this.startRecording();
+  }
+
+  _finalizeWavDownload() {
+    const total = this._recTotalFrames;
+    const chunksL = this._recChunksL;
+    const chunksR = this._recChunksR;
+    this._recChunksL = [];
+    this._recChunksR = [];
+    this._recTotalFrames = 0;
+    if (total === 0) return;
+
+    const sr = this.ctx?.sampleRate || 48000;
+    const dataBytes = total * 4; // 2 channels * 2 bytes (16-bit PCM)
+    const buf = new ArrayBuffer(44 + dataBytes);
+    const view = new DataView(buf);
+    const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + dataBytes, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true); // PCM
+    view.setUint16(22, 2, true); // Stereo
+    view.setUint32(24, sr, true);
+    view.setUint32(28, sr * 4, true);
+    view.setUint16(32, 4, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    view.setUint32(40, dataBytes, true);
+
+    let byteOff = 44;
+    for (let c = 0; c < chunksL.length; c++) {
+      const l = chunksL[c];
+      const r = chunksR[c];
+      for (let i = 0; i < l.length; i++) {
+        const sL = Math.max(-1, Math.min(1, l[i]));
+        const sR = Math.max(-1, Math.min(1, r[i]));
+        view.setInt16(byteOff, sL < 0 ? sL * 0x8000 : sL * 0x7FFF, true);
+        view.setInt16(byteOff + 2, sR < 0 ? sR * 0x8000 : sR * 0x7FFF, true);
+        byteOff += 4;
+      }
+    }
+
+    const blob = new Blob([buf], { type: 'audio/wav' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const ts = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+    a.href = url;
+    a.download = `${this.mode === 'synth' ? 'braunpflaster' : 'brownblaster'}-${ts}.wav`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  exportPatchHash() {
+    const r2 = (n) => Math.round(n * 100) / 100;
+    const payload = {
+      v: 1,
+      m: this.mode === 'synth' ? 1 : 0,
+      g: this.bandGains.map((v) => Math.round(v * 10) / 10),
+      sm: this.synthMode === 'hair' ? 1 : (this.synthMode === 'eightbit' ? 2 : 0),
+      he: this.hairEngine,
+      ee: this.eightBitEngine,
+      p: [r2(this.p1), r2(this.p2), r2(this.p3), r2(this.p4)],
+      pat: this.patternIndex,
+      bpm: this.bpm,
+      sw: this.swing,
+      tu: this.turing,
+      arp: [this.arpMode, this.arpLatch ? 1 : 0],
+      fx: this.fxChain.map((f) => [f.id, f.enabled ? 1 : 0, r2(f.p1), r2(f.p2), r2(f.p3), r2(f.p4)])
+    };
+    const json = JSON.stringify(payload);
+    const b64 = btoa(unescape(encodeURIComponent(json)))
+      .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return `#p=${b64}`;
+  }
+
+  importPatchHash(hash) {
+    if (!hash || !hash.startsWith('#p=')) return false;
+    try {
+      const b64 = hash.slice(3).replace(/-/g, '+').replace(/_/g, '/');
+      const pad = b64 + '==='.slice((b64.length + 3) % 4);
+      const json = decodeURIComponent(escape(atob(pad)));
+      const d = JSON.parse(json);
+      if (!d || typeof d !== 'object') return false;
+
+      if (Array.isArray(d.g) && d.g.length === 12) {
+        this.bandGains = d.g.map((v) => Math.min(12, Math.max(-12, Number(v) || 0)));
+      }
+      this.mode = d.m === 1 ? 'synth' : 'brown';
+      this.synthMode = d.sm === 1 ? 'hair' : (d.sm === 2 ? 'eightbit' : 'kerf');
+      if (Number.isInteger(d.he)) this.hairEngine = ((d.he % PLAITS_ENGINES.length) + PLAITS_ENGINES.length) % PLAITS_ENGINES.length;
+      if (Number.isInteger(d.ee)) this.eightBitEngine = ((d.ee % EIGHT_BIT_ENGINES.length) + EIGHT_BIT_ENGINES.length) % EIGHT_BIT_ENGINES.length;
+      if (Array.isArray(d.p) && d.p.length === 4) {
+        this.p1 = Math.min(1, Math.max(0, Number(d.p[0]) || 0));
+        this.p2 = Math.min(1, Math.max(0, Number(d.p[1]) || 0));
+        this.p3 = Math.min(1, Math.max(0, Number(d.p[2]) || 0));
+        this.p4 = Math.min(1, Math.max(0, Number(d.p[3]) || 0));
+      }
+      if (Number.isInteger(d.pat)) {
+        const idx = ((d.pat % PATTERNS.length) + PATTERNS.length) % PATTERNS.length;
+        this.patternIndex = idx;
+        this.workingNotes = [...PATTERNS[idx].notes];
+        this.workingBass = [...PATTERNS[idx].bass];
+        this._rebuildScaleCache();
+      }
+      if (Number.isFinite(d.bpm)) this.bpm = Math.min(220, Math.max(40, Math.round(d.bpm)));
+      if (Number.isFinite(d.sw)) this.swing = Math.min(128, Math.max(0, Math.round(d.sw)));
+      if (Number.isFinite(d.tu)) this.turing = Math.min(128, Math.max(0, Math.round(d.tu)));
+      if (Array.isArray(d.arp)) {
+        this.arpMode = Math.min(4, Math.max(0, Number(d.arp[0]) || 0));
+        this.arpLatch = !!d.arp[1];
+      }
+      if (Array.isArray(d.fx) && d.fx.length === 11) {
+        const byId = new Map(FX_DEFS.map((def) => [def.id, def]));
+        const next = [];
+        const seen = new Set();
+        for (const row of d.fx) {
+          const id = Number(row[0]);
+          const def = byId.get(id);
+          if (!def || seen.has(id)) continue;
+          seen.add(id);
+          next.push({
+            id: def.id, key: def.key, name: def.name, short: def.short, knobs: def.knobs,
+            enabled: !!row[1],
+            p1: Math.min(1, Math.max(0, Number(row[2]) || 0)),
+            p2: Math.min(1, Math.max(0, Number(row[3]) || 0)),
+            p3: Math.min(1, Math.max(0, Number(row[4]) || 0)),
+            p4: Math.min(1, Math.max(0, Number(row[5]) || 0))
+          });
+        }
+        if (next.length === 11) this.fxChain = next;
+      }
+      if (this.worklet) this._syncAllToWorklet();
+      this.emit('patch');
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   async setPower(on) {

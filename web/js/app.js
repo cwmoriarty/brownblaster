@@ -8,9 +8,11 @@ import { BrownBlasterAudioEngine } from './audio-engine.js';
 
 const engine = new BrownBlasterAudioEngine();
 
-// Set initial mode before first render on bp32.* or ?mode=synth
+// Set initial mode before first render: URL patch hash > bp32.* / ?mode=synth > default brown
 const initParams = new URLSearchParams(window.location.search);
-if (window.location.hostname.toLowerCase().startsWith('bp32.') || initParams.get('mode') === 'synth') {
+if (window.location.hash.startsWith('#p=')) {
+  engine.importPatchHash(window.location.hash);
+} else if (window.location.hostname.toLowerCase().startsWith('bp32.') || initParams.get('mode') === 'synth') {
   engine.setInitialMode('synth');
 }
 
@@ -22,6 +24,8 @@ const grilleCanvas = document.getElementById('grille-canvas');
 const resetBtn = document.getElementById('reset-btn');
 const themeBtn = document.getElementById('theme-btn');
 const modeToggleBtn = document.getElementById('mode-toggle-btn');
+const recBtn = document.getElementById('rec-btn');
+const shareBtn = document.getElementById('share-btn');
 
 const brownDeck = document.getElementById('brown-deck');
 const synthDeck = document.getElementById('synth-deck');
@@ -286,6 +290,7 @@ function buildFaders() {
     input.addEventListener('input', () => {
       const val = parseFloat(input.value);
       syncSingleFaderDOM(input, val);
+      if (!engine.powerOn) engine.setPower(true);
       engine.setBandGain(i, val);
     });
 
@@ -309,6 +314,37 @@ function syncAllFadersFromEngine() {
 resetBtn.addEventListener('click', () => engine.resetBands());
 modeToggleBtn.addEventListener('click', () => {
   engine.setMode(engine.mode === 'brown' ? 'synth' : 'brown');
+});
+
+recBtn.addEventListener('click', () => engine.toggleRecording());
+
+let shareFlashTimer = null;
+shareBtn.addEventListener('click', async () => {
+  const hash = engine.exportPatchHash();
+  try { history.replaceState(null, '', hash); } catch {}
+  const fullUrl = `${window.location.origin}${window.location.pathname}${window.location.search}${hash}`;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(fullUrl);
+    }
+  } catch { /* URL is already updated in address bar */ }
+  shareBtn.classList.add('copied');
+  shareBtn.title = 'Patch link copied';
+  clearTimeout(shareFlashTimer);
+  shareFlashTimer = setTimeout(() => {
+    shareBtn.classList.remove('copied');
+    shareBtn.title = 'Copy shareable patch link';
+  }, 1500);
+});
+
+window.addEventListener('hashchange', () => {
+  if (window.location.hash.startsWith('#p=') && engine.importPatchHash(window.location.hash)) {
+    selectedCategory = PATTERNS[engine.patternIndex].cat;
+    syncCategoryTabs();
+    populatePatternSelect();
+    buildPiano();
+    updateAllUI();
+  }
 });
 
 // ---------- 6. Rotary Knobs (Volume + Synth + FX) ----------
@@ -1268,6 +1304,18 @@ engine.subscribe((event, _, detail) => {
       updateMidiUI(false);
       updateSynthLcdReadout();
       break;
+    case 'record':
+      recBtn.classList.toggle('recording', engine.isRecording);
+      recBtn.setAttribute('aria-pressed', String(engine.isRecording));
+      recBtn.title = engine.isRecording ? 'Stop recording and save WAV' : 'Record lossless stereo WAV';
+      break;
+    case 'patch':
+      selectedCategory = PATTERNS[engine.patternIndex].cat;
+      syncCategoryTabs();
+      populatePatternSelect();
+      buildPiano();
+      updateAllUI();
+      break;
     case 'fxParam':
     case 'fx':
       break;
@@ -1395,6 +1443,7 @@ if (typeof ResizeObserver !== 'undefined') {
 }
 
 // Initialize
+selectedCategory = PATTERNS[engine.patternIndex].cat;
 buildFaders();
 buildVolumeTicks();
 buildSynthKnobs();
@@ -1404,3 +1453,10 @@ buildPiano();
 updateAllUI();
 drawSpeakerGrille();
 drawScopeFrame();
+
+// Register offline PWA service worker (HTTPS / localhost only)
+if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}

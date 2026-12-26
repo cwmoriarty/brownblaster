@@ -278,6 +278,13 @@ class BrownBlasterProcessor extends AudioWorkletProcessor {
     this.scopeSendSamples = 0;
     this.scopeSendPeriod = Math.round(this.sr / 30);
 
+    // Lossless stereo WAV recorder (zero-copy transferable chunks of 4096 frames)
+    this.recording = false;
+    this.recChunkSize = 4096;
+    this.recL = new Float32Array(this.recChunkSize);
+    this.recR = new Float32Array(this.recChunkSize);
+    this.recIdx = 0;
+
     this.port.onmessage = (e) => this._onMessage(e.data);
   }
 
@@ -512,6 +519,40 @@ class BrownBlasterProcessor extends AudioWorkletProcessor {
           if (this.fxChain[msg.index].id === 9 && msg.enabled) this.frzPrimed = 0;
         }
         break;
+      case 'record':
+        if (msg.on) {
+          this.recording = true;
+          this.recIdx = 0;
+        } else if (this.recording) {
+          this.recording = false;
+          this._flushRecChunk(true);
+        }
+        break;
+    }
+  }
+
+  _flushRecChunk(isFinal = false) {
+    if (this.recIdx > 0) {
+      const left = this.recL.slice(0, this.recIdx);
+      const right = this.recR.slice(0, this.recIdx);
+      this.recIdx = 0;
+      this.port.postMessage({ type: 'recChunk', left, right, final: isFinal }, [left.buffer, right.buffer]);
+    } else if (isFinal) {
+      this.port.postMessage({ type: 'recChunk', left: new Float32Array(0), right: new Float32Array(0), final: true });
+    }
+  }
+
+  _captureRecording(outL, outR, frames) {
+    if (!this.recording) return;
+    let srcOff = 0;
+    while (srcOff < frames) {
+      const space = this.recChunkSize - this.recIdx;
+      const take = Math.min(space, frames - srcOff);
+      this.recL.set(outL.subarray(srcOff, srcOff + take), this.recIdx);
+      this.recR.set(outR.subarray(srcOff, srcOff + take), this.recIdx);
+      this.recIdx += take;
+      srcOff += take;
+      if (this.recIdx >= this.recChunkSize) this._flushRecChunk(false);
     }
   }
 
@@ -1439,6 +1480,7 @@ class BrownBlasterProcessor extends AudioWorkletProcessor {
 
     if (this.mode === 'brown') {
       this._renderBrownBlock(outL, outR, frames, targetVol);
+      this._captureRecording(outL, outR, frames);
       return true;
     }
 
@@ -1525,6 +1567,7 @@ class BrownBlasterProcessor extends AudioWorkletProcessor {
     this.smoothVol = sv;
     this.scopeWrite = sw;
     this.scopeDecim = dec;
+    this._captureRecording(outL, outR, frames);
 
     this.scopeSendSamples += frames;
     if (this.scopeSendSamples >= this.scopeSendPeriod) {
