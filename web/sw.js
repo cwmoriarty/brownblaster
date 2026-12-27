@@ -1,5 +1,5 @@
 // Offline-first service worker for BrownBlaster32 / BP32
-const CACHE_NAME = 'brownblaster-v7';
+const CACHE_NAME = 'brownblaster-v8';
 const ASSETS = [
   './',
   './index.html',
@@ -10,6 +10,7 @@ const ASSETS = [
   './js/app.js',
   './js/audio-engine.js',
   './js/dsp-processor.js',
+  './js/bach1024.js',
   './js/data.js',
   './js/midi-import.js'
 ];

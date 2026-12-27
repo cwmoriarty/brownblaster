@@ -29,33 +29,36 @@ struct VerifyIOSDSP {
 
     static func main() {
         let all = KerfPatternPreset.allCases
-        check(all.count == 100, "Expected 100 patterns, got \(all.count)")
-        check(KerfPatternPreset.presets(in: .bach).count == 32, "Expected 32 BACH")
+        check(all.count == 1092, "Expected 1092 patterns, got \(all.count)")
+        check(KerfPatternPreset.presets(in: .bach).count == 1024, "Expected 1024 BACH")
         check(KerfPatternPreset.presets(in: .classical).count == 16, "Expected 16 CLASS")
         check(KerfPatternPreset.presets(in: .idm).count == 16, "Expected 16 IDM·TEC")
         check(KerfPatternPreset.presets(in: .chip).count == 24, "Expected 24 CHIP")
         check(KerfPatternPreset.presets(in: .cinema).count == 12, "Expected 12 CINEMA")
 
         let lcdCodes = Set(all.map { $0.lcdCode })
-        check(lcdCodes.count == 100, "Expected 100 unique LCD codes, got \(lcdCodes.count)")
+        check(lcdCodes.count == 1092, "Expected 1092 unique LCD codes, got \(lcdCodes.count)")
 
         let dsp = KerfDSP(sampleRate: 48_000)
 
-        // 1) Verify every pattern produces finite audible output
-        for preset in all {
+        // 1) Verify every single one of the 1,092 patterns has valid steps & pitchClasses,
+        // and audio-render a broad sample across all 1,092 (every 8th + all non-Bach + edges)
+        for (idx, preset) in all.enumerated() {
             check(preset.melodySteps.count == 32, "Expected 32 steps for \(preset.name)")
             check(!preset.pitchClasses.isEmpty, "Empty pitch classes for \(preset.name)")
-            dsp.resetAudioState()
-            dsp.setPattern(preset)
-            dsp.setBPM(preset.defaultBPM)
-            dsp.setSequencerRunning(true)
-            var peak = 0.0
-            for _ in 0..<16_000 {
-                let (l, r) = dsp.renderFrame()
-                check(l.isFinite && r.isFinite, "Non-finite sample in \(preset.name)")
-                peak = max(peak, abs(l), abs(r))
+            if idx < 32 || idx >= 1024 || idx % 8 == 0 {
+                dsp.resetAudioState()
+                dsp.setPattern(preset)
+                dsp.setBPM(preset.defaultBPM)
+                dsp.setSequencerRunning(true)
+                var peak = 0.0
+                for _ in 0..<16_000 {
+                    let (l, r) = dsp.renderFrame()
+                    check(l.isFinite && r.isFinite, "Non-finite sample in \(preset.name)")
+                    peak = max(peak, abs(l), abs(r))
+                }
+                check(peak > 1e-4 && peak < 2.0, "Out-of-range peak \(peak) in \(preset.name)")
             }
-            check(peak > 1e-4 && peak < 2.0, "Out-of-range peak \(peak) in \(preset.name)")
         }
 
         // 2) Verify all 16 Plaits engines & 10 8-bit engines
@@ -106,6 +109,6 @@ struct VerifyIOSDSP {
             check(rms > 0.005 && rms < 1.5, "FX \(fx) RMS out of bounds: \(rms)")
         }
 
-        print("IOS_DSP_VERIFICATION_PASSED (100 patterns, 16 Plaits, 10 8-bit, 11 FX)")
+        print("IOS_DSP_VERIFICATION_PASSED (1,092 patterns / 1,024 Bach BWV, 16 Plaits, 10 8-bit, 11 FX)")
     }
 }

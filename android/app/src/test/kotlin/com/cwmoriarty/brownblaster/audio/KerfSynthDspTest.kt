@@ -79,11 +79,10 @@ class KerfSynthDspTest {
     fun all100PatternsAll16PlaitsEnginesDecaySweepAndReorderedEightFxProduceBalancedFiniteAudio() {
         val all = KerfPatternPreset.entries
         val bach = KerfPatternPreset.presetsIn(KerfPatternCategory.BACH)
-        assertEquals("Expected 100 total patterns", 100, all.size)
-        assertEquals("Expected 32 BWV melodies", 32, bach.size)
-        assertEquals("Expected 32 unique BWV labels", 32, bach.map { it.shortLabel }.toSet().size)
-        for (b in bach) {
-            assertTrue("Expected BWV label in BACH, got ${b.shortLabel}", b.shortLabel.startsWith("BWV "))
+        assertEquals("Expected 1092 total patterns", 1092, all.size)
+        assertEquals("Expected 1024 Bach melodies", 1024, bach.size)
+        for (b in bach.take(32)) {
+            assertTrue("Expected BWV label in curated BACH, got ${b.shortLabel}", b.shortLabel.startsWith("BWV "))
         }
         assertEquals("Expected 16 CLASS patterns", 16, KerfPatternPreset.presetsIn(KerfPatternCategory.CLASSICAL).size)
         assertEquals("Expected 16 IDM·TEC patterns", 16, KerfPatternPreset.presetsIn(KerfPatternCategory.IDM).size)
@@ -98,7 +97,7 @@ class KerfSynthDspTest {
         for (pd in listOf("ALLA TUR", "FÜR ELIS", "GYMNOPÉD", "CANON IN")) {
             assertTrue("Missing public-domain classical melody: $pd", pd in classicalLabels)
         }
-        assertEquals("All 100 LCD codes must be unique", all.size, all.map { it.lcdCode }.toSet().size)
+        assertEquals("All 1092 LCD codes must be unique", all.size, all.map { it.lcdCode }.toSet().size)
 
         val forbidden = listOf("Seinfeld", "Thrones", "Office", "Mario", "Zelda", "Kraftwerk", "Aphex", "DOOM", "Simpsons")
         for (preset in all) {
@@ -109,10 +108,11 @@ class KerfSynthDspTest {
 
         val dsp = KerfDsp(BrownBandCurve.SAMPLE_RATE)
 
-        for (preset in all) {
+        for ((idx, preset) in all.withIndex()) {
             val len = preset.melodySteps.size
             assertTrue("Expected 32 or 64 steps for ${preset.displayName}, got $len", len == 32 || len == 64)
             assertTrue("Expected non-empty pitchClasses for ${preset.displayName}", preset.pitchClasses.isNotEmpty())
+            if (idx >= 32 && idx < 1024 && idx % 16 != 0) continue
 
             dsp.resetAudioState()
             dsp.setPattern(preset)

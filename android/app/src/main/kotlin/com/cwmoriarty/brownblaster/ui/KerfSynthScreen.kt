@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1234,7 +1236,6 @@ private fun KerfSequencerViewport(
     val tabH = ((if (compact) 20f else 22f) * scale).dp
     val stripH = ((if (compact) 22f else 25f) * scale).dp
     val categoryPresets = remember(selectedCategory) { KerfPatternPreset.presetsIn(selectedCategory) }
-    val stripScroll = rememberScrollState()
 
     Column(
         modifier = modifier,
@@ -1291,15 +1292,14 @@ private fun KerfSequencerViewport(
             }
         }
 
-        // One-tap pattern buttons for the selected category
-        Row(
+        // One-tap pattern buttons for the selected category (LazyRow for smooth 1,024-Bach scrolling)
+        LazyRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(stripH)
-                .horizontalScroll(stripScroll),
+                .height(stripH),
             horizontalArrangement = Arrangement.spacedBy((4.5f * scale).dp),
         ) {
-            for (preset in categoryPresets) {
+            items(categoryPresets, key = { it.ordinal }) { preset ->
                 val selected = preset == uiState.kerfPattern
                 BraunKeycap(
                     onClick = {

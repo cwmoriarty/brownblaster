@@ -729,20 +729,24 @@ function syncCategoryTabs() {
 function populatePatternSelect() {
   const list = PATTERNS.filter(p => p.cat === selectedCategory);
   patternSelect.innerHTML = '';
+  const frag = document.createDocumentFragment();
   if (engine.customPatternName) {
     const customOpt = document.createElement('option');
     customOpt.value = '__custom__';
     customOpt.textContent = engine.customPatternName;
     customOpt.selected = true;
-    patternSelect.appendChild(customOpt);
+    frag.appendChild(customOpt);
   }
-  for (const pat of list) {
+  const isLargeBach = selectedCategory === 0 && list.length > 99;
+  for (let i = 0; i < list.length; i++) {
+    const pat = list[i];
     const opt = document.createElement('option');
     opt.value = String(pat.id);
-    opt.textContent = pat.name;
+    opt.textContent = isLargeBach ? `${String(i + 1).padStart(4, '0')} · ${pat.name}` : pat.name;
     if (!engine.customPatternName && pat.id === engine.patternIndex) opt.selected = true;
-    patternSelect.appendChild(opt);
+    frag.appendChild(opt);
   }
+  patternSelect.appendChild(frag);
 }
 
 patternSelect.addEventListener('change', () => {
@@ -796,8 +800,9 @@ playPatchBtn.addEventListener('click', async () => {
   }
 });
 
-patPrevBtn.addEventListener('click', () => {
-  engine.selectPattern(engine.patternIndex - 1);
+patPrevBtn.addEventListener('click', (e) => {
+  const step = e.shiftKey ? 32 : 1;
+  engine.selectPattern(engine.patternIndex - step);
   const cat = PATTERNS[engine.patternIndex].cat;
   if (cat !== selectedCategory) {
     selectedCategory = cat;
@@ -808,8 +813,9 @@ patPrevBtn.addEventListener('click', () => {
   }
 });
 
-patNextBtn.addEventListener('click', () => {
-  engine.selectPattern(engine.patternIndex + 1);
+patNextBtn.addEventListener('click', (e) => {
+  const step = e.shiftKey ? 32 : 1;
+  engine.selectPattern(engine.patternIndex + step);
   const cat = PATTERNS[engine.patternIndex].cat;
   if (cat !== selectedCategory) {
     selectedCategory = cat;

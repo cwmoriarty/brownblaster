@@ -14,7 +14,7 @@ import kotlin.math.sin
 import kotlin.math.tan
 import kotlin.math.tanh
 
-// MARK: - Sequencer Pattern Library (32 PD Bach BWV + 16 PD Classical + 16 Original IDM/Techno + 24 Original Chiptune/PD Folk + 12 Original Cinema = 100)
+// MARK: - Sequencer Pattern Library (1,024 PD Bach BWV + 16 PD Classical + 16 Original IDM/Techno + 24 Original Chiptune/PD Folk + 12 Original Cinema = 1,092)
 
 enum class KerfPatternCategory(val label: String) {
     BACH("BACH"),
@@ -32,122 +32,30 @@ data class KerfMelodyStep(
     val cut: Boolean = false,
 )
 
-enum class KerfPatternPreset(
+data class KerfPatternPreset(
+    val ordinal: Int,
     val category: KerfPatternCategory,
     val displayName: String,
     val shortLabel: String,
     val defaultBpm: Float,
+    val melodySteps: List<KerfMelodyStep>,
 ) {
-    BACH_C_MINOR_FUGUE(KerfPatternCategory.BACH, "Bach · C Min Fugue", "BWV 847", 94f),
-    BACH_LITTLE_GMINOR(KerfPatternCategory.BACH, "Bach · Little G Min", "BWV 578", 102f),
-    BACH_DMINOR_TOCCATA(KerfPatternCategory.BACH, "Bach · D Min Fugue", "BWV 565", 112f),
-    BACH_INVENTION_13(KerfPatternCategory.BACH, "Bach · Inv. 13 A Min", "BWV 784", 104f),
-    BACH_CMAJOR_FUGUE(KerfPatternCategory.BACH, "Bach · C Maj BWV 846", "BWV 846", 86f),
-    BACH_GMINOR_WTC(KerfPatternCategory.BACH, "Bach · G Min BWV 861", "BWV 861", 84f),
-    BACH_ART_OF_FUGUE(KerfPatternCategory.BACH, "Bach · Art of Fugue", "BWV 1080", 82f),
-    BACH_EMINOR_FUGUE(KerfPatternCategory.BACH, "Bach · E Min BWV 855", "BWV 855", 108f),
-    BACH_CELLO_SUITE_1(KerfPatternCategory.BACH, "Bach · Cello Suite 1", "BWV 1007", 92f),
-    BACH_BADINERIE(KerfPatternCategory.BACH, "Bach · Badinerie", "BWV 1067", 128f),
-    BACH_AIR_GSTRING(KerfPatternCategory.BACH, "Bach · Air on G String", "BWV 1068", 72f),
-    BACH_JESU_JOY(KerfPatternCategory.BACH, "Bach · Jesu, Joy", "BWV 147", 96f),
-    BACH_GOLDBERG_ARIA(KerfPatternCategory.BACH, "Bach · Goldberg Aria", "BWV 988", 76f),
-    BACH_INVENTION_1(KerfPatternCategory.BACH, "Bach · Inv. 1 C Maj", "BWV 772", 104f),
-    BACH_INVENTION_4(KerfPatternCategory.BACH, "Bach · Inv. 4 D Min", "BWV 775", 116f),
-    BACH_INVENTION_8(KerfPatternCategory.BACH, "Bach · Inv. 8 F Maj", "BWV 779", 118f),
-    BACH_WTC_1_DMINOR(KerfPatternCategory.BACH, "Bach · D Min BWV 851", "BWV 851", 112f),
-    BACH_WTC_1_FMINOR(KerfPatternCategory.BACH, "Bach · F Min BWV 857", "BWV 857", 78f),
-    BACH_WTC_1_BB_MINOR(KerfPatternCategory.BACH, "Bach · Bb Min BWV 867", "BWV 867", 74f),
-    BACH_WTC_2_CMINOR(KerfPatternCategory.BACH, "Bach · C Min BWV 871", "BWV 871", 92f),
-    BACH_WTC_2_FMINOR(KerfPatternCategory.BACH, "Bach · F Min BWV 881", "BWV 881", 106f),
-    BACH_CHACONNE(KerfPatternCategory.BACH, "Bach · Chaconne D Min", "BWV 1004", 84f),
-    BACH_PARTITA_3_PRELUDIO(KerfPatternCategory.BACH, "Bach · Partita 3 E Maj", "BWV 1006", 126f),
-    BACH_DOUBLE_VIOLIN(KerfPatternCategory.BACH, "Bach · Double Violin", "BWV 1043", 114f),
-    BACH_BRANDENBURG_3(KerfPatternCategory.BACH, "Bach · Brandenburg 3", "BWV 1048", 116f),
-    BACH_BRANDENBURG_5(KerfPatternCategory.BACH, "Bach · Brandenburg 5", "BWV 1050", 120f),
-    BACH_HARPSICHORD_DMIN(KerfPatternCategory.BACH, "Bach · Concerto D Min", "BWV 1052", 118f),
-    BACH_MUSICAL_OFFERING(KerfPatternCategory.BACH, "Bach · Musical Offering", "BWV 1079", 78f),
-    BACH_PASSACAGLIA(KerfPatternCategory.BACH, "Bach · Passacaglia C Min", "BWV 582", 86f),
-    BACH_GREAT_GMINOR(KerfPatternCategory.BACH, "Bach · Great G Min", "BWV 542", 110f),
-    BACH_ICH_RUF_ZU_DIR(KerfPatternCategory.BACH, "Bach · Ich ruf zu dir", "BWV 639", 74f),
-    BACH_MINUET_G(KerfPatternCategory.BACH, "Bach · Minuet in G", "BWV 114", 108f),
-    PD_MOZART_TURCA(KerfPatternCategory.CLASSICAL, "Mozart · Alla Turca", "ALLA TUR", 126f),
-    PD_MOZART_K_525(KerfPatternCategory.CLASSICAL, "Mozart · Eine Kleine", "EINE KLE", 132f),
-    PD_MOZART_SYM_40(KerfPatternCategory.CLASSICAL, "Mozart · Sym. 40 G Min", "SYM. 40", 136f),
-    PD_BEETHOVEN_ELISE(KerfPatternCategory.CLASSICAL, "Beethoven · Für Elise", "FÜR ELIS", 104f),
-    PD_BEETHOVEN_MOONLIGHT(KerfPatternCategory.CLASSICAL, "Beethoven · Moonlight", "MOONLIGH", 72f),
-    PD_BEETHOVEN_ODE(KerfPatternCategory.CLASSICAL, "Beethoven · Ode to Joy", "ODE TO J", 118f),
-    PD_BEETHOVEN_SYM_5(KerfPatternCategory.CLASSICAL, "Beethoven · Sym. 5 C Min", "SYM. 5 C", 116f),
-    PD_SATIE_GYMNO_1(KerfPatternCategory.CLASSICAL, "Satie · Gymnopédie 1", "GYMNOPÉD", 76f),
-    PD_SATIE_GNOS_1(KerfPatternCategory.CLASSICAL, "Satie · Gnossienne 1", "GNOSSIEN", 82f),
-    PD_CHOPIN_NOCTURNE(KerfPatternCategory.CLASSICAL, "Chopin · Nocturne Eb", "NOCTURNE", 78f),
-    PD_CHOPIN_PREL_4(KerfPatternCategory.CLASSICAL, "Chopin · Prelude E Min", "PRELUDE", 74f),
-    PD_SCARLATTI_K_141(KerfPatternCategory.CLASSICAL, "Scarlatti · Sonata K.141", "SONATA K", 138f),
-    PD_PAGANINI_CAP_24(KerfPatternCategory.CLASSICAL, "Paganini · Caprice 24", "CAPRICE", 128f),
-    PD_PACHELBEL_CANON(KerfPatternCategory.CLASSICAL, "Pachelbel · Canon in D", "CANON IN", 96f),
-    PD_VIVALDI_WINTER(KerfPatternCategory.CLASSICAL, "Vivaldi · Winter Allegro", "WINTER A", 136f),
-    PD_DEBUSSY_CLAIR(KerfPatternCategory.CLASSICAL, "Debussy · Clair de Lune", "CLAIR DE", 76f),
-    ORIG_ACID_303(KerfPatternCategory.IDM, "Acid · 303 Squelch", "303 SQUE", 132f),
-    ORIG_BERLIN_132(KerfPatternCategory.IDM, "Berlin · Warehouse 132", "WAREHOUS", 132f),
-    ORIG_IDM_CLOCK(KerfPatternCategory.IDM, "IDM · Broken Clock", "BROKEN C", 118f),
-    ORIG_IDM_GLASS(KerfPatternCategory.IDM, "IDM · Glass Rain", "GLASS RA", 104f),
-    ORIG_ELECTRO_WALK(KerfPatternCategory.IDM, "Electro · Robotic Walk", "ROBOTIC", 124f),
-    ORIG_DUB_ECHO(KerfPatternCategory.IDM, "Dub · Chord Echo", "CHORD EC", 114f),
-    ORIG_DETROIT_ARP(KerfPatternCategory.IDM, "Detroit · Motor Arp", "MOTOR AR", 128f),
-    ORIG_MINIMAL_16(KerfPatternCategory.IDM, "Minimal · Micro Pulse", "MICRO PU", 126f),
-    ORIG_TAPE_DRIFT(KerfPatternCategory.IDM, "Ambient · Tape Drift", "TAPE DRI", 86f),
-    ORIG_POLY_BREAK(KerfPatternCategory.IDM, "IDM · Polyrhythm 5/16", "POLYRHYT", 134f),
-    ORIG_SYNTH_84(KerfPatternCategory.IDM, "Synth · Arpeggio 84", "ARPEGGIO", 120f),
-    ORIG_HYPNO_16(KerfPatternCategory.IDM, "Techno · Hypnotic 16", "HYPNOTIC", 136f),
-    ORIG_MUSIC_BOX(KerfPatternCategory.IDM, "IDM · Toy Piano", "TOY PIAN", 98f),
-    ORIG_VOCODER(KerfPatternCategory.IDM, "Electro · Vocoder Line", "VOCODER", 122f),
-    ORIG_SILVER_SLIDE(KerfPatternCategory.IDM, "Acid · Silver Slide", "SILVER S", 130f),
-    ORIG_SUB_HORIZON(KerfPatternCategory.IDM, "Ambient · Sub Horizon", "SUB HORI", 82f),
-    CHIP_OVERWORLD(KerfPatternCategory.CHIP, "8-Bit · Overworld Run", "OVERWORL", 140f),
-    CHIP_DUNGEON(KerfPatternCategory.CHIP, "8-Bit · Dungeon Crawl", "DUNGEON", 128f),
-    CHIP_BOSS(KerfPatternCategory.CHIP, "8-Bit · Boss Phase", "BOSS PHA", 150f),
-    CHIP_SKY_CASTLE(KerfPatternCategory.CHIP, "8-Bit · Sky Castle", "SKY CAST", 132f),
-    CHIP_STARLIGHT(KerfPatternCategory.CHIP, "8-Bit · Starlight Stage", "STARLIGH", 134f),
-    CHIP_WARP(KerfPatternCategory.CHIP, "8-Bit · Warp Zone", "WARP ZON", 142f),
-    C_64_SID_ARP(KerfPatternCategory.CHIP, "C64 · SID Arpeggio", "SID ARPE", 136f),
-    C_64_NINJA(KerfPatternCategory.CHIP, "C64 · Shadow Alley", "SHADOW A", 124f),
-    C_64_MARCH(KerfPatternCategory.CHIP, "C64 · Pixel March", "PIXEL MA", 132f),
-    C_64_CYBER(KerfPatternCategory.CHIP, "C64 · Cyber Runner", "CYBER RU", 138f),
-    ARC_MAZE(KerfPatternCategory.CHIP, "Arcade · Maze Chase", "MAZE CHA", 136f),
-    ARC_SPACE(KerfPatternCategory.CHIP, "Arcade · Lunar Patrol", "LUNAR PA", 126f),
-    ARC_CANYON(KerfPatternCategory.CHIP, "Arcade · Canyon Jump", "CANYON J", 132f),
-    ARC_RACER(KerfPatternCategory.CHIP, "Arcade · Neon Racer", "NEON RAC", 144f),
-    DOS_METAL(KerfPatternCategory.CHIP, "DOS · Heavy Riff", "HEAVY RI", 146f),
-    DOS_COMMANDER(KerfPatternCategory.CHIP, "DOS · Mars Explorer", "MARS EXP", 128f),
-    DOS_CAVE(KerfPatternCategory.CHIP, "DOS · Crystal Cavern", "CRYSTAL", 120f),
-    DOS_PIRATE(KerfPatternCategory.CHIP, "DOS · Harbor Jig", "HARBOR J", 124f),
-    DOS_JETPACK(KerfPatternCategory.CHIP, "DOS · Sky Fortress", "SKY FORT", 136f),
-    PD_KOROBEINIKI(KerfPatternCategory.CHIP, "Folk · Korobeiniki (PD)", "KOROBEIN", 138f),
-    PD_GREENSLEEVES(KerfPatternCategory.CHIP, "Folk · Greensleeves (PD)", "GREENSLE", 98f),
-    PD_MOUNTAIN_KING(KerfPatternCategory.CHIP, "Grieg · Mountain King (PD)", "MOUNTAIN", 126f),
-    CHIP_WALTZ(KerfPatternCategory.CHIP, "Chip · Underwater Waltz", "UNDERWAT", 108f),
-    CHIP_FANFARE(KerfPatternCategory.CHIP, "Chip · Victory Fanfare", "VICTORY", 136f),
-    CIN_NOIR_FOG(KerfPatternCategory.CINEMA, "Noir · Pine Fog", "PINE FOG", 86f),
-    CIN_ANALOG_PULSE(KerfPatternCategory.CINEMA, "Sci-Fi · Analog Pulse", "ANALOG P", 88f),
-    CIN_MIDNIGHT(KerfPatternCategory.CINEMA, "Mystery · Midnight Signal", "MIDNIGHT", 116f),
-    CIN_GALLOP(KerfPatternCategory.CINEMA, "Time · Galloping Bass", "GALLOPIN", 124f),
-    CIN_ODD_METER(KerfPatternCategory.CINEMA, "Tension · Odd Meter", "ODD METE", 126f),
-    CIN_SNEAK(KerfPatternCategory.CINEMA, "Heist · Chromatic Sneak", "CHROMATI", 108f),
-    CIN_SPY_54(KerfPatternCategory.CINEMA, "Spy · 5/4 Pulse", "5/4 PULS", 132f),
-    CIN_HIGHWAY(KerfPatternCategory.CINEMA, "Synth · Highway Night", "HIGHWAY", 118f),
-    CIN_STRINGS(KerfPatternCategory.CINEMA, "Drama · Minor Strings", "MINOR ST", 92f),
-    CIN_MUSIC_BOX(KerfPatternCategory.CINEMA, "Suspense · Music Box", "MUSIC BO", 90f),
-    CIN_ORBIT(KerfPatternCategory.CINEMA, "Space · Deep Orbit", "DEEP ORB", 84f),
-    CIN_RAIN_ALLEY(KerfPatternCategory.CINEMA, "Noir · Rainy Alley", "RAINY AL", 94f);
-
     val stepsPerBeat: Double = 4.0
 
     val lcdCode: String
         get() = when (category) {
-            KerfPatternCategory.BACH -> String.format(Locale.US, "b-%02d", ordinal + 1)
-            KerfPatternCategory.CLASSICAL -> String.format(Locale.US, "C-%02d", ordinal - 31)
-            KerfPatternCategory.IDM -> String.format(Locale.US, "I-%02d", ordinal - 47)
-            KerfPatternCategory.CHIP -> String.format(Locale.US, "H-%02d", ordinal - 63)
-            KerfPatternCategory.CINEMA -> String.format(Locale.US, "F-%02d", ordinal - 87)
+            KerfPatternCategory.BACH -> {
+                val n = ordinal + 1
+                when {
+                    n < 100 -> String.format(Locale.US, "b-%02d", n)
+                    n < 1000 -> String.format(Locale.US, "b%03d", n)
+                    else -> String.format(Locale.US, "%04d", n)
+                }
+            }
+            KerfPatternCategory.CLASSICAL -> String.format(Locale.US, "C-%02d", ordinal - BACH_COUNT + 1)
+            KerfPatternCategory.IDM -> String.format(Locale.US, "I-%02d", ordinal - BACH_COUNT - 15)
+            KerfPatternCategory.CHIP -> String.format(Locale.US, "H-%02d", ordinal - BACH_COUNT - 31)
+            KerfPatternCategory.CINEMA -> String.format(Locale.US, "F-%02d", ordinal - BACH_COUNT - 55)
         }
 
     val pitchClasses: Set<Int> by lazy {
@@ -159,616 +67,31 @@ enum class KerfPatternPreset(
         }
     }
 
-    val melodySteps: List<KerfMelodyStep> by lazy {
-        when (this) {
-            BACH_C_MINOR_FUGUE -> makeSteps(
-                listOf(72, 71, 72, 67, 68, 72, 71, 72, 74, 67, 72, 71, 72, 74, 65, 67,
-                    68, 67, 65, 63, 65, 63, 62, 60, 62, 60, 59, 60, 62, 55, 60, 63),
-                listOf(48, null, null, null, null, null, null, null, 55, null, null, null, null, null, 53, null,
-                    56, null, null, null, 53, null, null, null, 55, null, null, null, null, 43, 48, null),
-            )
-            BACH_LITTLE_GMINOR -> makeSteps(
-                listOf(67, null, 74, null, 70, null, 69, 67, 70, 69, 67, 66, 69, null, 62, null,
-                    67, 62, 69, 62, 70, 69, 67, 69, 62, 67, 62, 69, 62, 70, 69, 67),
-                listOf(43, null, null, null, 46, null, null, null, 50, null, null, null, 50, null, 38, null,
-                    43, null, null, null, 46, null, null, null, 50, null, null, null, null, 43, null, null),
-            )
-            BACH_DMINOR_TOCCATA -> makeSteps(
-                listOf(69, 67, 69, null, null, null, 67, 65, 64, 62, 61, null, 62, null, null, null,
-                    69, 67, 69, 65, 69, 64, 69, 62, 69, 61, 69, 62, 69, 64, 65, 67),
-                listOf(38, null, null, null, null, null, null, null, 45, null, null, null, 38, null, null, null,
-                    50, null, null, null, 45, null, null, null, 45, null, null, null, 50, null, null, null),
-            )
-            BACH_INVENTION_13 -> makeSteps(
-                listOf(null, 64, 69, 72, 71, 64, 71, 74, 72, 76, 68, 76, 69, 64, 60, 64,
-                    65, 69, 74, 77, 76, 74, 72, 71, 72, 69, 68, 71, 69, 64, 60, 57),
-                listOf(45, null, null, null, 44, null, null, null, 45, null, 52, null, 57, null, null, null,
-                    50, null, null, null, 52, null, null, null, 45, null, 40, null, 45, null, null, null),
-            )
-            BACH_CMAJOR_FUGUE -> makeSteps(
-                listOf(null, 60, 62, 64, 65, null, 67, 65, 64, 69, 62, 67, null, 65, 64, 62,
-                    64, 67, 69, 71, 72, null, 74, 72, 71, 69, 67, 65, 64, 62, 60, null),
-                listOf(48, null, null, null, 53, null, 48, null, 52, null, 50, 43, null, null, 48, null,
-                    55, null, null, null, 48, null, 50, null, 43, null, 48, null, 52, 55, 48, null),
-            )
-            BACH_GMINOR_WTC -> makeSteps(
-                listOf(null, 62, 63, 62, 67, null, 66, 67, 69, 67, 66, 67, 62, null, 70, 69,
-                    67, 65, 63, 62, 63, 65, 67, 69, 70, null, 69, 67, 66, 69, 67, null),
-                listOf(43, null, null, null, 46, null, 50, null, 43, null, 50, null, 46, null, 43, null,
-                    48, null, 50, null, 51, null, 48, null, 46, null, 50, null, 38, null, 43, null),
-            )
-            BACH_ART_OF_FUGUE -> makeSteps(
-                listOf(62, null, 69, null, 65, null, 62, null, 61, null, 62, 64, 65, null, 64, 62,
-                    69, null, 74, null, 72, null, 70, 69, 67, 65, 64, 62, 61, 64, 62, null),
-                listOf(38, null, null, null, 45, null, null, null, 45, null, null, null, 50, null, 48, null,
-                    45, null, 50, null, 48, null, 46, null, 43, null, 45, null, 33, null, 38, null),
-            )
-            BACH_EMINOR_FUGUE -> makeSteps(
-                listOf(64, 67, 71, 69, 71, 68, 69, 67, 66, 67, 64, 66, 63, 64, 59, 64,
-                    67, 71, 76, 75, 76, 72, 71, 69, 67, 66, 64, 63, 64, 66, 67, 64),
-                listOf(40, null, null, null, 47, null, null, null, 45, null, 43, null, 47, null, 40, null,
-                    52, null, 48, null, 47, null, 45, null, 43, null, 47, null, 40, null, 47, null),
-            )
-            BACH_CELLO_SUITE_1 -> makeSteps(
-                listOf(55, 62, 71, 69, 71, 62, 71, 62, 55, 64, 72, 71, 72, 64, 72, 64,
-                    55, 66, 72, 71, 72, 66, 72, 66, 55, 67, 71, 69, 71, 67, 71, 67),
-                listOf(43, null, null, null, null, null, null, null, 43, null, null, null, null, null, null, null,
-                    43, null, null, null, null, null, null, null, 43, null, null, null, 50, null, 43, null),
-            )
-            BACH_BADINERIE -> makeSteps(
-                listOf(71, 74, 71, 66, 71, 66, 62, 66, 59, null, 62, 66, 71, 66, 71, 74,
-                    73, 71, 73, 69, 71, 69, 67, 66, 67, 66, 64, 62, 61, 66, 59, null),
-                listOf(47, null, 54, null, 47, null, 54, null, 47, null, 50, null, 54, null, 47, null,
-                    49, null, 54, null, 47, null, 52, null, 43, null, 42, null, 49, null, 47, null),
-            )
-            BACH_AIR_GSTRING -> makeSteps(
-                listOf(78, null, null, null, 76, 74, 73, 71, 69, null, 71, 73, 74, null, 71, 69,
-                    67, null, 66, 64, 66, null, 69, 71, 73, null, 74, 76, 74, null, null, null),
-                listOf(50, null, 38, null, 49, null, 37, null, 47, null, 35, null, 45, null, 33, null,
-                    43, null, 31, null, 44, null, 32, null, 45, null, 33, null, 50, null, 38, null),
-            )
-            BACH_JESU_JOY -> makeSteps(
-                listOf(67, 69, 71, 74, 72, 72, 76, 74, 74, 79, 78, 79, 74, 71, 67, 69,
-                    71, 72, 74, 76, 74, 72, 71, 69, 71, 67, 66, 67, 69, 74, 71, 67),
-                listOf(43, null, null, 47, null, null, 48, null, null, 50, null, null, 47, null, 43, null,
-                    47, null, null, 48, null, null, 50, null, 43, null, 50, null, 50, null, 43, null),
-            )
-            BACH_GOLDBERG_ARIA -> makeSteps(
-                listOf(79, null, 79, null, 81, 79, 78, 76, 74, null, 71, null, 72, 74, 76, 74,
-                    72, null, 71, 69, 67, null, 66, 67, 69, null, 71, 69, 67, null, null, null),
-                listOf(55, null, null, null, 54, null, null, null, 52, null, null, null, 50, null, null, null,
-                    47, null, null, null, 48, null, null, null, 50, null, 38, null, 43, null, null, null),
-            )
-            BACH_INVENTION_1 -> makeSteps(
-                listOf(null, 60, 62, 64, 65, 62, 64, 60, 67, 72, 71, 72, 74, 67, 69, 71,
-                    72, 69, 71, 67, 74, 76, 74, 72, 71, 69, 67, 65, 64, 62, 60, null),
-                listOf(null, null, null, null, null, null, null, null, null, 48, 50, 52, 53, 50, 52, 48,
-                    55, 60, 59, 60, 62, 55, 57, 59, 60, 53, 55, 50, 48, null, 48, null),
-            )
-            BACH_INVENTION_4 -> makeSteps(
-                listOf(62, 64, 65, 67, 69, 70, 61, 70, 69, 67, 65, 64, 65, 69, 74, 69,
-                    70, 69, 67, 65, 64, 67, 72, 67, 69, 67, 65, 64, 62, 61, 62, null),
-                listOf(38, null, null, null, 45, null, 37, null, 38, null, 41, null, 50, 52, 53, 55,
-                    57, 58, 49, 58, 57, 55, 53, 52, 53, 50, 45, 49, 50, null, 38, null),
-            )
-            BACH_INVENTION_8 -> makeSteps(
-                listOf(null, 65, 69, 65, 72, 65, 77, 76, 74, 72, 70, 69, 67, 65, 67, 69,
-                    70, 67, 72, 70, 69, 67, 65, 64, 65, 69, 72, 77, 72, 69, 65, null),
-                listOf(null, null, null, null, null, 53, 57, 53, 60, 53, 65, 64, 62, 60, 58, 57,
-                    55, 53, 55, 57, 58, 55, 60, 52, 53, null, 48, null, 41, null, 41, null),
-            )
-            BACH_WTC_1_DMINOR -> makeSteps(
-                listOf(62, 65, 69, 74, 70, 69, 67, 65, 64, 67, 70, 73, 70, 69, 67, 64,
-                    65, 69, 74, 77, 76, 74, 73, 74, 70, 69, 67, 65, 64, 61, 62, null),
-                listOf(38, null, 50, null, 38, null, 50, null, 45, null, 52, null, 45, null, 49, null,
-                    50, null, 46, null, 43, null, 45, null, 46, null, 43, null, 45, null, 38, null),
-            )
-            BACH_WTC_1_FMINOR -> makeSteps(
-                listOf(65, null, 64, null, 65, null, 61, null, 60, null, 59, null, 60, null, 67, null,
-                    68, null, 67, 65, 64, null, 65, 67, 68, 67, 65, 63, 62, 60, 65, null),
-                listOf(41, null, null, null, 41, null, 49, null, 48, null, 47, null, 48, null, 43, null,
-                    44, null, 41, null, 48, null, 41, null, 46, null, 44, null, 43, 48, 41, null),
-            )
-            BACH_WTC_1_BB_MINOR -> makeSteps(
-                listOf(70, null, null, null, 65, null, 66, null, 65, 63, 61, 60, 58, null, 57, null,
-                    58, 60, 61, 63, 65, null, 66, 65, 63, 61, 60, 58, 60, 65, 58, null),
-                listOf(46, null, null, null, 41, null, 42, null, 46, null, 49, null, 46, null, 45, null,
-                    46, null, 49, null, 41, null, 42, null, 49, null, 41, null, 45, null, 46, null),
-            )
-            BACH_WTC_2_CMINOR -> makeSteps(
-                listOf(60, 59, 60, 67, 68, 67, 65, 63, 62, 60, 62, 65, 63, 62, 60, null,
-                    72, 71, 72, 75, 74, 72, 71, 72, 68, 67, 65, 63, 62, 59, 60, null),
-                listOf(48, null, null, null, 44, null, 41, null, 43, null, 47, null, 48, 47, 48, 55,
-                    56, 55, 53, 51, 50, 48, 50, 43, 44, null, 41, null, 43, null, 48, null),
-            )
-            BACH_WTC_2_FMINOR -> makeSteps(
-                listOf(null, 60, 65, 68, 67, 65, 64, 65, 60, null, 61, 60, 58, 56, 55, 53,
-                    60, 65, 68, 72, 70, 68, 67, 65, 64, 67, 72, 70, 68, 67, 65, null),
-                listOf(41, null, 48, null, 44, null, 48, null, 41, null, 49, null, 46, null, 48, null,
-                    41, null, 44, null, 46, null, 48, null, 48, null, 43, null, 48, null, 41, null),
-            )
-            BACH_CHACONNE -> makeSteps(
-                listOf(62, null, 69, 65, 64, null, 67, 64, 65, null, 70, 69, 67, 65, 64, 61,
-                    62, 65, 69, 74, 73, 74, 70, 69, 67, 65, 64, 67, 65, 64, 62, null),
-                listOf(38, null, null, null, 49, null, null, null, 50, null, null, null, 46, null, null, null,
-                    43, null, null, null, 45, null, null, null, 46, null, 43, null, 45, null, 38, null),
-            )
-            BACH_PARTITA_3_PRELUDIO -> makeSteps(
-                listOf(76, 75, 76, 71, 68, 71, 76, 75, 76, 71, 68, 71, 76, 78, 80, 81,
-                    83, 81, 80, 78, 76, 75, 73, 71, 73, 75, 76, 78, 76, 71, 68, 76),
-                listOf(40, null, null, null, 47, null, 40, null, null, null, 47, null, 40, null, 44, null,
-                    47, null, 44, null, 40, null, 49, null, 45, null, 47, null, 40, null, 47, null),
-            )
-            BACH_DOUBLE_VIOLIN -> makeSteps(
-                listOf(62, 64, 65, 67, 69, 65, 62, 70, 69, 67, 65, 64, 62, 69, 74, 69,
-                    72, 70, 69, 67, 65, 67, 69, 65, 67, 65, 64, 62, 61, 64, 62, null),
-                listOf(38, null, 45, null, 50, null, 46, null, 45, null, 43, null, 50, 52, 53, 55,
-                    57, 53, 50, 58, 57, 55, 53, 52, 50, null, 45, null, 45, null, 38, null),
-            )
-            BACH_BRANDENBURG_3 -> makeSteps(
-                listOf(67, 66, 67, 62, 67, 66, 67, 62, 67, 69, 71, 69, 67, 66, 67, 69,
-                    71, 72, 74, 72, 71, 69, 67, 69, 71, 67, 74, 71, 69, 66, 67, null),
-                listOf(43, null, 43, 50, 43, null, 43, 50, 43, null, 47, null, 48, null, 50, null,
-                    43, null, 47, null, 48, null, 50, null, 43, null, 47, null, 50, null, 43, null),
-            )
-            BACH_BRANDENBURG_5 -> makeSteps(
-                listOf(62, 66, 69, 74, 73, 71, 69, 67, 66, 69, 74, 78, 76, 74, 73, 71,
-                    69, 73, 76, 81, 79, 78, 76, 74, 73, 74, 76, 73, 74, 69, 66, 62),
-                listOf(38, null, 45, null, 50, null, 45, null, 38, null, 42, null, 47, null, 43, null,
-                    45, null, 49, null, 43, null, 42, null, 45, null, 45, null, 38, null, 38, null),
-            )
-            BACH_HARPSICHORD_DMIN -> makeSteps(
-                listOf(62, 64, 65, 67, 69, 65, 62, 61, 64, 67, 70, 69, 67, 65, 64, 62,
-                    69, 70, 74, 70, 69, 67, 65, 64, 65, 69, 74, 70, 69, 61, 62, null),
-                listOf(38, 40, 41, 43, 45, 41, 38, 37, 40, 43, 46, 45, 43, 41, 40, 38,
-                    45, null, 46, null, 43, null, 41, null, 38, null, 46, null, 45, null, 38, null),
-            )
-            BACH_MUSICAL_OFFERING -> makeSteps(
-                listOf(60, null, 63, null, 67, null, 68, null, 59, null, null, null, 67, null, 66, null,
-                    65, null, 64, null, 63, null, 62, 61, 60, null, 59, null, 60, 62, 60, null),
-                listOf(48, null, null, null, 51, null, 44, null, 43, null, null, null, 48, null, 46, null,
-                    44, null, 43, null, 41, null, 43, null, 44, null, 43, null, 48, null, 48, null),
-            )
-            BACH_PASSACAGLIA -> makeSteps(
-                listOf(67, null, 72, null, 74, 75, 72, null, 74, null, 75, 74, 72, 71, 72, null,
-                    75, null, 74, 72, 70, null, 68, 67, 65, null, 63, 62, 60, 59, 60, null),
-                listOf(43, null, 48, null, 50, null, 51, null, 53, null, 55, null, 56, null, 53, null,
-                    55, null, 48, null, 50, null, 43, null, 48, null, 41, null, 43, null, 36, null),
-            )
-            BACH_GREAT_GMINOR -> makeSteps(
-                listOf(62, 67, 70, 69, 67, 66, 67, 62, 63, 62, 60, 58, 57, 62, 66, 69,
-                    70, 69, 67, 65, 63, 67, 70, 74, 72, 70, 69, 67, 66, 69, 67, null),
-                listOf(43, null, 46, null, 50, null, 43, null, 48, null, 43, null, 50, null, 38, null,
-                    43, null, 46, null, 48, null, 43, null, 48, null, 50, null, 38, null, 43, null),
-            )
-            BACH_ICH_RUF_ZU_DIR -> makeSteps(
-                listOf(72, null, 68, null, 67, null, 65, null, 64, null, 65, 67, 68, null, 70, null,
-                    68, null, 67, 65, 67, null, 65, 63, 61, null, 60, null, 65, null, null, null),
-                listOf(41, 41, 41, 41, 44, 44, 41, 41, 48, 48, 41, 41, 44, 44, 46, 46,
-                    44, 44, 46, 46, 48, 48, 44, 44, 49, 49, 48, 48, 41, 41, 41, null),
-            )
-            BACH_MINUET_G -> makeSteps(
-                listOf(74, null, 67, 69, 71, 72, 74, null, 67, null, 67, null, 76, null, 72, 74,
-                    76, 78, 79, null, 67, null, 67, null, 72, null, 74, 72, 71, 69, 67, null),
-                listOf(43, null, null, null, 47, null, 50, null, 47, null, 43, null, 48, null, null, null,
-                    52, null, 43, null, 47, null, 50, null, 48, null, 50, null, 47, 50, 43, null),
-            )
-            PD_MOZART_TURCA -> makeSteps(
-                listOf(71, 69, 68, 69, 72, null, 74, 72, 71, 72, 76, null, 77, 76, 75, 76,
-                    83, 81, 80, 81, 83, 81, 80, 81, 84, null, 81, 72, 71, 69, 68, 69),
-                listOf(45, null, null, null, 52, null, null, null, 45, null, null, null, 52, null, null, null,
-                    45, null, null, null, 52, null, null, null, 45, null, 52, null, 40, null, null, null),
-            )
-            PD_MOZART_K_525 -> makeSteps(
-                listOf(67, null, 62, 67, null, 62, 67, 62, 67, 71, 74, null, null, null, 72, null,
-                    69, 72, null, 69, 72, 69, 66, 69, 62, null, null, null, 67, 71, 74, 79),
-                listOf(43, null, null, null, 43, null, null, null, 43, null, 50, null, null, null, 50, null,
-                    42, null, null, null, 42, null, null, null, 38, null, null, null, 43, null, 50, null),
-            )
-            PD_MOZART_SYM_40 -> makeSteps(
-                listOf(75, 74, 74, null, 75, 74, 74, null, 75, 74, 74, null, 79, null, 79, 77,
-                    75, 75, 74, 72, 72, 70, 70, 69, 67, null, 74, 72, 72, null, 74, 72),
-                listOf(43, null, null, null, 43, null, null, null, 43, null, null, null, 46, null, null, null,
-                    48, null, null, null, 48, null, null, null, 50, null, null, null, 42, null, null, null),
-            )
-            PD_BEETHOVEN_ELISE -> makeSteps(
-                listOf(76, 75, 76, 75, 76, 71, 74, 72, 69, null, 60, 64, 69, 71, null, 64,
-                    68, 71, 72, null, 64, 76, 75, 76, 75, 76, 71, 74, 72, 69, null, null),
-                listOf(45, null, null, null, null, null, null, null, 45, 52, 57, null, null, null, 40, 47,
-                    52, null, 45, 52, 57, null, null, null, null, null, null, null, null, 45, 52, 57),
-            )
-            PD_BEETHOVEN_MOONLIGHT -> makeSteps(
-                listOf(56, 61, 64, 56, 61, 64, 56, 61, 64, 56, 61, 64, 56, 61, 64, 56,
-                    57, 61, 64, 57, 61, 64, 57, 62, 66, 57, 62, 66, 56, 60, 66, 56),
-                listOf(37, null, null, null, null, null, null, null, 35, null, null, null, null, null, null, null,
-                    33, null, null, null, null, null, 30, null, null, null, null, null, 32, null, null, null),
-            )
-            PD_BEETHOVEN_ODE -> makeSteps(
-                listOf(64, 64, 65, 67, 67, 65, 64, 62, 60, 60, 62, 64, 64, null, 62, 62,
-                    64, 64, 65, 67, 67, 65, 64, 62, 60, 60, 62, 64, 62, null, 60, 60),
-                listOf(48, null, null, null, 43, null, null, null, 48, null, null, null, 43, null, null, null,
-                    48, null, null, null, 43, null, null, null, 48, null, 41, null, 43, null, 48, null),
-            )
-            PD_BEETHOVEN_SYM_5 -> makeSteps(
-                listOf(67, 67, 67, 63, null, null, null, null, 65, 65, 65, 62, null, null, null, null,
-                    67, 67, 67, 63, 68, 68, 68, 67, 72, 72, 72, 75, 74, 72, 71, 72),
-                listOf(48, null, null, 48, null, null, null, null, 43, null, null, 43, null, null, null, null,
-                    48, null, null, 48, 44, null, null, 43, 48, null, null, 48, 43, null, 43, 48),
-            )
-            PD_SATIE_GYMNO_1 -> makeSteps(
-                listOf(null, null, 78, 81, 79, 78, 73, 71, 73, 74, null, null, 69, null, null, null,
-                    null, null, 78, 81, 79, 78, 73, 71, 73, 74, null, null, 69, null, 71, null),
-                listOf(43, null, 54, 59, null, null, 38, null, 54, 57, null, null, 43, null, 54, 59,
-                    38, null, 54, 57, null, null, 43, null, 54, 59, 38, null, 54, 57, null, null),
-            )
-            PD_SATIE_GNOS_1 -> makeSteps(
-                listOf(65, 68, 72, 71, 68, null, 65, 68, 72, 71, 68, null, 64, 67, 71, 69,
-                    67, 65, 64, null, 65, 68, 72, 74, 72, 71, 68, 65, 64, 65, null, null),
-                listOf(41, null, 53, 56, null, null, 41, null, 53, 56, null, null, 48, null, 52, 55,
-                    null, null, 48, null, 41, null, 53, 56, null, null, 48, null, 41, null, null, null),
-            )
-            PD_CHOPIN_NOCTURNE -> makeSteps(
-                listOf(58, 67, null, 65, 67, 65, 63, 58, 67, null, 72, 70, 68, 67, 65, 67,
-                    62, 63, 60, 58, null, 63, 65, 67, 68, 67, 65, 63, 62, 63, null, null),
-                listOf(39, null, 51, 55, null, null, 46, null, 51, 55, null, null, 44, null, 51, 56,
-                    46, null, 50, 53, null, null, 39, null, 51, 55, 46, null, 50, 53, 39, null),
-            )
-            PD_CHOPIN_PREL_4 -> makeSteps(
-                listOf(59, 71, null, null, null, null, 72, 71, null, null, 71, 70, 69, null, null, 69,
-                    68, 67, null, null, 66, 67, 69, 67, 66, 64, 62, 64, 66, 64, null, null),
-                listOf(40, null, 47, 52, null, null, 40, null, 47, 52, null, null, 38, null, 45, 50,
-                    36, null, 43, 48, null, null, 35, null, 42, 47, 40, null, 47, 52, null, null),
-            )
-            PD_SCARLATTI_K_141 -> makeSteps(
-                listOf(62, 69, 69, 69, 65, 69, 69, 69, 64, 69, 69, 69, 62, 69, 69, 69,
-                    65, 70, 70, 70, 64, 69, 69, 69, 62, 67, 67, 67, 61, 69, 69, 69),
-                listOf(38, null, null, null, 41, null, null, null, 40, null, null, null, 38, null, null, null,
-                    46, null, null, null, 45, null, null, null, 43, null, null, null, 45, null, null, null),
-            )
-            PD_PAGANINI_CAP_24 -> makeSteps(
-                listOf(69, null, 69, 72, 71, 69, 76, null, 76, 77, 76, 74, 72, 71, 69, null,
-                    69, null, 69, 72, 71, 69, 76, null, 76, 80, 76, 74, 72, 71, 69, null),
-                listOf(45, null, null, null, 40, null, null, null, 45, null, null, null, 40, null, 45, null,
-                    45, null, null, null, 40, null, null, null, 40, null, null, null, 40, null, 45, null),
-            )
-            PD_PACHELBEL_CANON -> makeSteps(
-                listOf(78, null, 76, null, 74, null, 73, null, 71, null, 69, null, 71, null, 73, null,
-                    74, 78, 81, 79, 78, 74, 78, 76, 74, 71, 74, 73, 71, 69, 71, 73),
-                listOf(50, null, null, null, 45, null, null, null, 47, null, null, null, 42, null, null, null,
-                    43, null, null, null, 38, null, null, null, 43, null, null, null, 45, null, null, null),
-            )
-            PD_VIVALDI_WINTER -> makeSteps(
-                listOf(72, 72, 72, 72, 73, 73, 73, 73, 74, 74, 74, 74, 75, 75, 75, 75,
-                    77, 75, 73, 72, 73, 72, 70, 68, 70, 68, 67, 65, 67, 65, 64, 65),
-                listOf(41, null, 41, null, 41, null, 41, null, 41, null, 41, null, 41, null, 41, null,
-                    41, null, 46, null, 48, null, 41, null, 46, null, 48, null, 48, null, 41, null),
-            )
-            PD_DEBUSSY_CLAIR -> makeSteps(
-                listOf(null, 77, 73, null, 70, 73, 70, 68, 70, 68, 66, 68, 66, 65, 66, 65,
-                    63, 65, 63, 61, null, 66, 68, 70, 73, 70, 68, 66, 65, 63, 61, null),
-                listOf(37, null, 49, 53, null, null, 37, null, 49, 53, null, null, 42, null, 49, 54,
-                    44, null, 51, 56, null, null, 37, null, 49, 53, 44, null, 51, 56, 37, null),
-            )
-            ORIG_ACID_303 -> makeSteps(
-                listOf(48, null, 48, 60, 51, null, 55, 48, null, 58, 60, null, 55, 51, 48, 63,
-                    48, null, 55, 60, 51, null, 48, 58, 60, null, 55, 51, 48, null, 46, 55),
-                listOf(36, null, null, null, 36, null, null, null, 36, null, null, null, 36, null, null, null,
-                    36, null, null, null, 36, null, null, null, 36, null, null, null, 36, null, 34, null),
-            )
-            ORIG_BERLIN_132 -> makeSteps(
-                listOf(57, null, 60, null, 64, 57, null, 67, 64, null, 60, 57, null, 62, 64, null,
-                    57, null, 60, 64, 69, null, 67, 64, 60, null, 57, null, 64, 62, 60, 57),
-                listOf(45, null, null, null, 45, null, null, null, 45, null, null, null, 43, null, null, null,
-                    45, null, null, null, 45, null, null, null, 41, null, null, null, 43, null, null, null),
-            )
-            ORIG_IDM_CLOCK -> makeSteps(
-                listOf(72, null, 79, 74, null, 76, null, 69, 72, 74, null, 79, 81, null, 76, 74,
-                    72, null, 67, 74, null, 76, 79, null, 74, 72, null, 69, 67, null, 72, null),
-                listOf(48, null, null, null, null, null, 43, null, null, null, 45, null, null, null, null, null,
-                    41, null, null, null, null, null, 43, null, null, null, 45, null, null, null, 48, null),
-            )
-            ORIG_IDM_GLASS -> makeSteps(
-                listOf(76, 79, 83, null, 74, 79, 81, null, 72, 76, 79, null, 71, 74, 78, null,
-                    76, 81, 83, null, 74, 79, 83, null, 72, 76, 81, null, 71, 74, 79, null),
-                listOf(40, null, null, null, 43, null, null, null, 48, null, null, null, 47, null, null, null,
-                    45, null, null, null, 43, null, null, null, 48, null, null, null, 47, null, null, null),
-            )
-            ORIG_ELECTRO_WALK -> makeSteps(
-                listOf(50, null, 50, 62, null, 53, 57, null, 55, null, 50, 62, 60, 57, 53, null,
-                    50, null, 50, 62, null, 57, 60, null, 62, null, 60, 57, 55, 53, 50, null),
-                listOf(38, null, null, null, null, null, 38, null, 41, null, null, null, 43, null, null, null,
-                    38, null, null, null, null, null, 38, null, 46, null, null, null, 45, null, 38, null),
-            )
-            ORIG_DUB_ECHO -> makeSteps(
-                listOf(60, null, null, 63, null, null, 67, null, 70, null, null, 67, null, 63, null, null,
-                    60, null, null, 65, null, null, 67, null, 72, null, null, 70, null, 67, 63, null),
-                listOf(36, null, null, null, null, null, null, null, 41, null, null, null, null, null, null, null,
-                    43, null, null, null, null, null, null, null, 36, null, null, null, null, null, null, null),
-            )
-            ORIG_DETROIT_ARP -> makeSteps(
-                listOf(62, 65, 69, 72, 74, 72, 69, 65, 60, 64, 67, 71, 72, 71, 67, 64,
-                    58, 62, 65, 69, 70, 69, 65, 62, 57, 60, 64, 67, 69, 67, 64, 60),
-                listOf(38, null, null, null, 38, null, null, null, 36, null, null, null, 36, null, null, null,
-                    34, null, null, null, 34, null, null, null, 33, null, null, null, 33, null, null, null),
-            )
-            ORIG_MINIMAL_16 -> makeSteps(
-                listOf(60, null, null, 60, null, 67, null, null, 63, null, null, 60, null, null, 65, null,
-                    60, null, 67, null, null, 63, null, 60, null, 70, null, null, 67, null, 63, null),
-                listOf(48, null, null, null, null, null, null, null, 48, null, null, null, null, null, null, null,
-                    48, null, null, null, null, null, null, null, 46, null, null, null, 48, null, null, null),
-            )
-            ORIG_TAPE_DRIFT -> makeSteps(
-                listOf(64, null, 69, null, 71, null, 76, null, 74, null, 71, null, 69, null, 64, null,
-                    67, null, 71, null, 74, null, 79, null, 76, null, 74, null, 71, null, 69, null),
-                listOf(45, null, null, null, null, null, null, null, 43, null, null, null, null, null, null, null,
-                    41, null, null, null, null, null, null, null, 40, null, null, null, null, null, null, null),
-            )
-            ORIG_POLY_BREAK -> makeSteps(
-                listOf(67, 70, 74, null, 77, 67, 70, 74, null, 79, 67, 70, 74, null, 77, 65,
-                    69, 72, null, 76, 65, 69, 72, null, 77, 65, 69, 72, null, 74, 70, 67),
-                listOf(43, null, null, null, null, 43, null, null, null, null, 43, null, null, null, null, 41,
-                    null, null, null, null, 41, null, null, null, null, 41, null, null, null, null, 43, null),
-            )
-            ORIG_SYNTH_84 -> makeSteps(
-                listOf(57, 60, 64, 69, 64, 60, 57, 64, 53, 57, 60, 65, 60, 57, 53, 60,
-                    55, 59, 62, 67, 62, 59, 55, 62, 52, 55, 59, 64, 59, 55, 52, 59),
-                listOf(45, null, null, null, 45, null, null, null, 41, null, null, null, 41, null, null, null,
-                    43, null, null, null, 43, null, null, null, 40, null, null, null, 40, null, null, null),
-            )
-            ORIG_HYPNO_16 -> makeSteps(
-                listOf(53, 53, 65, 56, 53, 60, 56, 53, 53, 65, 58, 56, 53, 60, 56, 53,
-                    53, 53, 65, 56, 53, 63, 60, 56, 53, 65, 60, 58, 56, 53, 51, 53),
-                listOf(41, null, null, null, 41, null, null, null, 41, null, null, null, 41, null, null, null,
-                    41, null, null, null, 41, null, null, null, 41, null, null, null, 39, null, 41, null),
-            )
-            ORIG_MUSIC_BOX -> makeSteps(
-                listOf(72, null, 76, 79, null, 74, 71, null, 72, 76, 81, null, 79, null, 76, 74,
-                    72, null, 77, 81, null, 79, 76, null, 74, 71, 74, 79, 76, null, 72, null),
-                listOf(48, null, null, null, 43, null, null, null, 45, null, null, null, 40, null, null, null,
-                    41, null, null, null, 48, null, null, null, 43, null, null, null, 48, null, null, null),
-            )
-            ORIG_VOCODER -> makeSteps(
-                listOf(64, null, 64, 67, 69, null, 67, 64, 62, null, 62, 64, 67, null, 64, null,
-                    60, null, 60, 64, 67, null, 64, 60, 59, null, 62, 64, 62, null, 60, null),
-                listOf(45, null, null, null, 45, null, null, null, 43, null, null, null, 43, null, null, null,
-                    41, null, null, null, 41, null, null, null, 40, null, null, null, 43, null, 45, null),
-            )
-            ORIG_SILVER_SLIDE -> makeSteps(
-                listOf(50, 62, 50, 53, 57, 62, 50, 55, 50, 60, 57, 53, 50, 62, 50, 53,
-                    50, 65, 62, 57, 53, 50, 60, 57, 55, 53, 50, 62, 57, 53, 50, 48),
-                listOf(38, null, null, null, 38, null, null, null, 38, null, null, null, 38, null, null, null,
-                    38, null, null, null, 38, null, null, null, 41, null, null, null, 38, null, 36, null),
-            )
-            ORIG_SUB_HORIZON -> makeSteps(
-                listOf(60, null, null, 67, null, null, 72, null, 74, null, null, 72, null, 67, null, null,
-                    65, null, null, 69, null, null, 72, null, 76, null, null, 74, null, 72, 67, null),
-                listOf(36, null, null, null, null, null, null, null, 36, null, null, null, null, null, null, null,
-                    41, null, null, null, null, null, null, null, 43, null, null, null, null, null, 36, null),
-            )
-            CHIP_OVERWORLD -> makeSteps(
-                listOf(72, 76, 79, null, 76, 79, 84, null, 81, 79, 76, 74, 72, null, 74, 76,
-                    79, 76, 72, 74, 76, null, 79, 81, 83, 81, 79, 76, 74, 72, 74, null),
-                listOf(48, null, 55, null, 48, null, 55, null, 41, null, 48, null, 43, null, 50, null,
-                    48, null, 55, null, 45, null, 52, null, 43, null, 50, null, 43, null, 48, null),
-            )
-            CHIP_DUNGEON -> makeSteps(
-                listOf(60, 63, 66, 67, 66, 63, 60, null, 58, 61, 64, 65, 64, 61, 58, null,
-                    60, 63, 67, 72, 70, 67, 63, null, 62, 65, 68, 71, 67, 65, 62, null),
-                listOf(36, null, null, null, 36, null, null, null, 34, null, null, null, 34, null, null, null,
-                    36, null, null, null, 43, null, null, null, 38, null, null, null, 43, null, 36, null),
-            )
-            CHIP_BOSS -> makeSteps(
-                listOf(64, 67, 71, 72, 71, 67, 64, 71, 65, 69, 72, 74, 72, 69, 65, 72,
-                    64, 68, 71, 76, 74, 71, 68, 64, 69, 72, 76, 77, 76, 72, 71, 69),
-                listOf(40, 40, null, 40, 40, null, 40, 40, 41, 41, null, 41, 41, null, 41, 41,
-                    40, 40, null, 40, 40, null, 40, 40, 45, 45, null, 45, 43, null, 40, null),
-            )
-            CHIP_SKY_CASTLE -> makeSteps(
-                listOf(74, 78, 81, null, 86, 83, 81, 78, 79, 83, 86, null, 83, 81, 79, 76,
-                    74, 78, 81, 86, 85, 81, 78, 74, 76, 79, 83, 81, 78, 76, 74, null),
-                listOf(50, null, 57, null, 50, null, 57, null, 43, null, 50, null, 45, null, 52, null,
-                    50, null, 57, null, 42, null, 49, null, 43, null, 45, null, 50, null, null, null),
-            )
-            CHIP_STARLIGHT -> makeSteps(
-                listOf(69, 72, 76, 81, 79, 76, 72, 69, 65, 69, 72, 77, 76, 72, 69, 65,
-                    67, 71, 74, 79, 77, 74, 71, 67, 64, 68, 71, 76, 74, 71, 68, 64),
-                listOf(45, null, 52, null, 45, null, 52, null, 41, null, 48, null, 41, null, 48, null,
-                    43, null, 50, null, 43, null, 50, null, 40, null, 47, null, 40, null, 47, null),
-            )
-            CHIP_WARP -> makeSteps(
-                listOf(72, 75, 79, 84, 79, 75, 72, 79, 70, 74, 77, 82, 77, 74, 70, 77,
-                    68, 72, 75, 80, 75, 72, 68, 75, 67, 71, 74, 79, 74, 71, 67, 74),
-                listOf(48, null, null, null, 48, null, null, null, 46, null, null, null, 46, null, null, null,
-                    44, null, null, null, 44, null, null, null, 43, null, null, null, 43, null, null, null),
-            )
-            C_64_SID_ARP -> makeSteps(
-                listOf(57, 60, 64, 57, 60, 64, 57, 64, 53, 57, 60, 53, 57, 60, 53, 60,
-                    55, 59, 62, 55, 59, 62, 55, 62, 52, 55, 59, 52, 55, 59, 52, 59),
-                listOf(45, null, 45, null, 45, null, 45, null, 41, null, 41, null, 41, null, 41, null,
-                    43, null, 43, null, 43, null, 43, null, 40, null, 40, null, 40, null, 40, null),
-            )
-            C_64_NINJA -> makeSteps(
-                listOf(62, null, 65, 69, 67, 65, 62, null, 60, null, 64, 67, 65, 64, 60, null,
-                    62, 65, 69, 74, 72, 69, 65, 62, 61, null, 64, 69, 67, 64, 61, null),
-                listOf(38, null, null, null, 38, null, null, null, 36, null, null, null, 36, null, null, null,
-                    38, null, null, null, 41, null, null, null, 45, null, null, null, 45, null, 38, null),
-            )
-            C_64_MARCH -> makeSteps(
-                listOf(67, 67, 70, 74, null, 70, 74, 79, 77, 74, 70, 72, 74, null, 67, null,
-                    67, 67, 70, 74, null, 72, 75, 79, 77, 75, 74, 72, 70, 69, 67, null),
-                listOf(43, null, 43, null, 43, null, 43, null, 46, null, 46, null, 50, null, 43, null,
-                    43, null, 43, null, 48, null, 48, null, 46, null, 50, null, 43, null, null, null),
-            )
-            C_64_CYBER -> makeSteps(
-                listOf(60, 67, 72, 67, 63, 67, 72, 67, 65, 68, 72, 68, 62, 67, 71, 67,
-                    60, 67, 75, 72, 68, 67, 63, 60, 62, 65, 67, 71, 74, 71, 67, 62),
-                listOf(48, null, 48, null, 48, null, 48, null, 44, null, 44, null, 43, null, 43, null,
-                    48, null, 48, null, 44, null, 44, null, 43, null, 43, null, 43, null, 48, null),
-            )
-            ARC_MAZE -> makeSteps(
-                listOf(60, 72, 67, 64, 72, 67, 64, null, 62, 74, 69, 66, 74, 69, 66, null,
-                    60, 72, 67, 64, 72, 67, 64, null, 64, 65, 66, 67, 68, 69, 71, 72),
-                listOf(48, null, null, null, 48, null, null, null, 50, null, null, null, 50, null, null, null,
-                    48, null, null, null, 48, null, null, null, 43, null, null, null, 43, null, 48, null),
-            )
-            ARC_SPACE -> makeSteps(
-                listOf(55, null, 55, 58, 60, null, 58, 55, 53, null, 53, 55, 58, null, 55, null,
-                    55, null, 58, 62, 65, null, 62, 58, 60, null, 58, 55, 53, 55, 58, null),
-                listOf(43, null, null, null, 43, null, null, null, 41, null, null, null, 43, null, null, null,
-                    43, null, null, null, 46, null, null, null, 48, null, null, null, 43, null, null, null),
-            )
-            ARC_CANYON -> makeSteps(
-                listOf(69, null, 72, 74, 76, null, 74, 72, 69, 72, 67, null, 64, 67, 69, null,
-                    72, null, 74, 76, 79, null, 76, 74, 72, 74, 76, 72, 69, null, 67, null),
-                listOf(45, null, null, null, 45, null, null, null, 43, null, null, null, 40, null, 45, null,
-                    48, null, null, null, 48, null, null, null, 43, null, null, null, 45, null, 43, null),
-            )
-            ARC_RACER -> makeSteps(
-                listOf(64, 64, 67, 69, null, 67, 69, 71, 72, 71, 69, 67, 64, null, 62, 64,
-                    67, 67, 71, 74, null, 71, 74, 76, 79, 76, 74, 71, 69, 67, 64, null),
-                listOf(40, null, 40, null, 45, null, 45, null, 48, null, 48, null, 40, null, 43, null,
-                    43, null, 43, null, 47, null, 47, null, 48, null, 43, null, 45, null, 40, null),
-            )
-            DOS_METAL -> makeSteps(
-                listOf(52, 52, 64, 52, 52, 62, 52, 52, 60, 52, 52, 58, 52, 52, 59, 60,
-                    52, 52, 64, 52, 52, 62, 52, 52, 60, 52, 52, 58, null, null, 55, 58),
-                listOf(40, null, 40, null, 40, null, 40, null, 40, null, 40, null, 40, null, 40, null,
-                    40, null, 40, null, 40, null, 40, null, 40, null, 40, null, null, null, 38, 40),
-            )
-            DOS_COMMANDER -> makeSteps(
-                listOf(60, 64, 67, null, 69, 67, 64, 60, 62, 65, 69, null, 71, 69, 65, 62,
-                    60, 64, 67, 72, 71, 69, 67, 64, 62, 67, 71, 74, 72, null, 67, null),
-                listOf(48, null, null, null, 48, null, null, null, 50, null, null, null, 43, null, null, null,
-                    48, null, null, null, 45, null, null, null, 43, null, null, null, 48, null, null, null),
-            )
-            DOS_CAVE -> makeSteps(
-                listOf(69, 72, 76, 72, 69, 72, 76, 79, 77, 74, 71, 74, 77, 74, 71, 67,
-                    69, 72, 76, 81, 79, 76, 72, 69, 68, 71, 76, 79, 76, 71, 68, 64),
-                listOf(45, null, null, null, 45, null, null, null, 43, null, null, null, 43, null, null, null,
-                    45, null, null, null, 41, null, null, null, 40, null, null, null, 40, null, 45, null),
-            )
-            DOS_PIRATE -> makeSteps(
-                listOf(67, null, 72, 74, 76, 74, 72, 71, 69, null, 72, 69, 67, null, 64, null,
-                    65, 67, 69, 72, 71, 69, 67, 65, 64, 67, 72, 74, 72, null, null, null),
-                listOf(48, null, null, null, 48, null, null, null, 45, null, null, null, 48, null, null, null,
-                    41, null, null, null, 43, null, null, null, 48, null, 43, null, 48, null, null, null),
-            )
-            DOS_JETPACK -> makeSteps(
-                listOf(62, 66, 69, 74, null, 73, 71, 69, 67, 71, 74, 79, null, 78, 76, 74,
-                    73, 69, 64, 69, 73, 76, 79, 76, 74, 71, 69, 66, 62, null, 69, null),
-                listOf(38, null, 45, null, 38, null, 45, null, 43, null, 50, null, 43, null, 50, null,
-                    45, null, 52, null, 45, null, 52, null, 50, null, 45, null, 38, null, null, null),
-            )
-            PD_KOROBEINIKI -> makeSteps(
-                listOf(76, null, 71, 72, 74, null, 72, 71, 69, null, 69, 72, 76, null, 74, 72,
-                    71, null, 71, 72, 74, null, 76, null, 72, null, 69, null, 69, null, null, null),
-                listOf(40, null, 47, null, 40, null, 47, null, 45, null, 52, null, 45, null, 52, null,
-                    40, null, 47, null, 40, null, 47, null, 45, null, 52, null, 45, null, null, null),
-            )
-            PD_GREENSLEEVES -> makeSteps(
-                listOf(69, 72, null, 74, 76, 77, 76, 74, 71, null, 67, 69, 71, 72, 69, null,
-                    69, 68, 69, 71, 68, null, 64, null, 69, 72, null, 74, 76, 74, 72, 69),
-                listOf(45, null, null, null, 48, null, null, null, 43, null, null, null, 45, null, null, null,
-                    45, null, null, null, 40, null, null, null, 45, null, null, null, 40, null, 45, null),
-            )
-            PD_MOUNTAIN_KING -> makeSteps(
-                listOf(59, 61, 62, 64, 66, 62, 66, null, 65, 61, 65, null, 64, 60, 64, null,
-                    59, 61, 62, 64, 66, 62, 66, 71, 69, 66, 62, 66, 69, null, null, null),
-                listOf(47, null, null, null, 47, null, null, null, 46, null, null, null, 45, null, null, null,
-                    47, null, null, null, 47, null, null, null, 50, null, null, null, 50, null, 47, null),
-            )
-            CHIP_WALTZ -> makeSteps(
-                listOf(64, 67, 72, 71, 69, 67, 65, 69, 74, 72, 71, 69, 67, 71, 76, 74,
-                    72, 71, 69, 72, 76, 74, 72, 69, 67, 64, 60, 64, 67, 72, null, null),
-                listOf(48, null, null, 48, null, null, 41, null, null, 41, null, null, 43, null, null, 43,
-                    null, null, 45, null, null, 41, null, null, 43, null, null, 48, null, null, null, null),
-            )
-            CHIP_FANFARE -> makeSteps(
-                listOf(72, 72, 72, 72, null, 68, null, 70, 72, null, 70, 72, null, null, 79, null,
-                    76, 79, 84, null, 81, 79, 76, 74, 72, 76, 79, 84, null, null, null, null),
-                listOf(48, null, 48, null, null, 44, null, 46, 48, null, 46, 48, null, null, 43, null,
-                    48, null, 48, null, 41, null, 43, null, 48, null, 43, 48, null, null, null, null),
-            )
-            CIN_NOIR_FOG -> makeSteps(
-                listOf(65, null, 69, 72, 74, null, 72, 69, 65, null, 69, 72, 76, null, 74, 72,
-                    67, null, 70, 74, 77, null, 74, 70, 65, null, 69, 72, 74, null, 72, 69),
-                listOf(41, null, null, null, 41, null, null, null, 45, null, null, null, 45, null, null, null,
-                    46, null, null, null, 43, null, null, null, 41, null, null, null, 41, null, null, null),
-            )
-            CIN_ANALOG_PULSE -> makeSteps(
-                listOf(60, 64, 67, 71, 72, 71, 67, 64, 60, 64, 67, 71, 72, 71, 67, 64,
-                    57, 60, 64, 67, 69, 67, 64, 60, 57, 60, 64, 67, 69, 67, 64, 60),
-                listOf(36, null, null, null, null, null, null, null, 36, null, null, null, null, null, null, null,
-                    33, null, null, null, null, null, null, null, 33, null, null, null, null, null, null, null),
-            )
-            CIN_MIDNIGHT -> makeSteps(
-                listOf(69, null, 76, 74, 76, 79, 76, null, 69, null, 76, 74, 76, 81, 76, null,
-                    69, null, 76, 74, 76, 79, 76, 74, 72, 71, 69, null, 64, null, 69, null),
-                listOf(45, null, null, null, 45, null, null, null, 41, null, null, null, 41, null, null, null,
-                    43, null, null, null, 43, null, null, null, 40, null, null, null, 45, null, null, null),
-            )
-            CIN_GALLOP -> makeSteps(
-                listOf(52, null, 52, 52, 55, null, 52, 52, 57, null, 52, 52, 59, 57, 55, 52,
-                    64, null, 67, 71, 74, null, 71, 67, 64, null, 62, 64, 59, null, 52, null),
-                listOf(40, null, 40, 40, 40, null, 40, 40, 40, null, 40, 40, 40, null, 40, 40,
-                    40, null, 40, 40, 43, null, 43, 43, 45, null, 45, 45, 47, null, 40, null),
-            )
-            CIN_ODD_METER -> makeSteps(
-                listOf(60, 64, 66, 69, 67, 64, 60, 57, 54, 54, 54, 55, null, 54, 55, 57,
-                    60, 64, 66, 69, 71, 69, 66, 64, 60, 57, 55, 57, 60, null, null, null),
-                listOf(48, null, null, null, 43, null, null, null, 42, null, null, 43, null, null, null, null,
-                    48, null, null, null, 45, null, null, null, 43, null, null, null, 48, null, null, null),
-            )
-            CIN_SNEAK -> makeSteps(
-                listOf(63, 64, null, 66, 67, null, 63, 64, 66, 67, 72, 71, 64, 67, 71, 70,
-                    null, 69, 67, 64, 62, 64, null, null, 63, 64, 66, 67, 71, 70, 69, 67),
-                listOf(40, null, null, null, 40, null, null, null, 40, null, null, null, 40, null, null, 46,
-                    null, 45, null, 40, null, 40, null, null, 40, null, null, null, 40, null, 47, null),
-            )
-            CIN_SPY_54 -> makeSteps(
-                listOf(55, null, 55, null, 58, 60, 55, null, 55, null, 53, 54, 55, null, 55, null,
-                    58, 60, 55, null, 55, null, 53, 54, 70, 67, 62, null, 70, 67, 61, null),
-                listOf(43, null, null, null, 46, 48, 43, null, null, null, 41, 42, 43, null, null, null,
-                    46, 48, 43, null, null, null, 41, 42, 43, null, 43, null, 43, null, 43, null),
-            )
-            CIN_HIGHWAY -> makeSteps(
-                listOf(64, 65, 64, 69, 64, 65, 64, 69, 64, 65, 64, 67, 65, 64, 62, 64,
-                    64, 65, 64, 71, 64, 65, 64, 72, 71, 69, 67, 65, 64, 62, 64, null),
-                listOf(40, 40, 40, 40, 40, 40, 40, 40, 41, 41, 41, 41, 43, 43, 43, 43,
-                    40, 40, 40, 40, 45, 45, 45, 45, 43, 43, 43, 43, 40, 40, 40, 40),
-            )
-            CIN_STRINGS -> makeSteps(
-                listOf(72, null, 75, 79, 74, null, 77, 80, 75, null, 79, 84, 74, null, 77, 79,
-                    72, null, 75, 79, 70, null, 74, 77, 68, null, 72, 75, 67, null, 71, 74),
-                listOf(48, null, null, null, 43, null, null, null, 48, null, null, null, 43, null, null, null,
-                    48, null, null, null, 46, null, null, null, 44, null, null, null, 43, null, null, null),
-            )
-            CIN_MUSIC_BOX -> makeSteps(
-                listOf(72, 79, 76, 72, 71, 79, 74, 71, 69, 76, 72, 69, 68, 76, 71, 68,
-                    72, 81, 76, 72, 71, 79, 74, 71, 69, 77, 72, 69, 68, 76, 71, null),
-                listOf(48, null, null, null, 47, null, null, null, 45, null, null, null, 44, null, null, null,
-                    48, null, null, null, 47, null, null, null, 45, null, null, null, 40, null, null, null),
-            )
-            CIN_ORBIT -> makeSteps(
-                listOf(62, null, 69, null, 74, null, 76, 74, 69, null, 65, null, 69, null, 72, 69,
-                    62, null, 69, null, 77, null, 76, 74, 72, null, 69, null, 67, null, 69, null),
-                listOf(38, null, null, null, null, null, null, null, 41, null, null, null, null, null, null, null,
-                    46, null, null, null, null, null, null, null, 45, null, null, null, 38, null, null, null),
-            )
-            CIN_RAIN_ALLEY -> makeSteps(
-                listOf(60, 63, 67, null, 70, 67, 63, 62, 60, 63, 67, null, 72, 70, 67, 63,
-                    65, 68, 72, null, 70, 68, 65, 63, 62, 65, 67, 71, 74, 71, 67, null),
-                listOf(36, null, null, null, 36, null, null, null, 48, null, null, null, 46, null, null, null,
-                    41, null, null, null, 41, null, null, null, 43, null, null, null, 43, null, 36, null),
-            )
-        }
-    }
+    override fun equals(other: Any?): Boolean = other is KerfPatternPreset && other.ordinal == ordinal
+    override fun hashCode(): Int = ordinal
 
     companion object {
-        fun fromOrdinal(ord: Int): KerfPatternPreset = entries.getOrElse(ord) { BACH_C_MINOR_FUGUE }
+        const val BACH_COUNT = 1024
+
+        val entries: List<KerfPatternPreset> by lazy {
+            val bach = loadBach1024()
+            bach + buildNonBachPresets(startIndex = bach.size)
+        }
+
+        val BACH_C_MINOR_FUGUE: KerfPatternPreset
+            get() = entries[0]
+
+        val ORIG_ACID_303: KerfPatternPreset
+            get() = entries[BACH_COUNT + 16]
+
+        private val byCategory: Map<KerfPatternCategory, List<KerfPatternPreset>> by lazy {
+            KerfPatternCategory.entries.associateWith { cat -> entries.filter { it.category == cat } }
+        }
+
+        fun fromOrdinal(ord: Int): KerfPatternPreset = entries.getOrElse(ord) { entries[0] }
 
         fun presetsIn(category: KerfPatternCategory): List<KerfPatternPreset> =
-            entries.filter { it.category == category }
+            byCategory[category].orEmpty()
 
         private fun makeSteps(
             melody: List<Int?>,
@@ -793,6 +116,139 @@ enum class KerfPatternPreset(
                     cut = i in cutSteps,
                 )
             }
+        }
+
+        private fun loadBach1024(): List<KerfPatternPreset> {
+            val stream = KerfPatternPreset::class.java.classLoader?.getResourceAsStream("bach1024.bin")
+            val data = stream?.use { it.readBytes() }
+            if (data == null || data.size < 12 ||
+                data[0].toInt() != 0x42 || data[1].toInt() != 0x50 ||
+                data[2].toInt() != 0x42 || data[3].toInt() != 0x31
+            ) {
+                return listOf(
+                    KerfPatternPreset(
+                        ordinal = 0,
+                        category = KerfPatternCategory.BACH,
+                        displayName = "Bach · C Min Fugue",
+                        shortLabel = "BWV 847",
+                        defaultBpm = 94f,
+                        melodySteps = makeSteps(
+                            listOf(72, 71, 72, 67, 68, 72, 71, 72, 74, 67, 72, 71, 72, 74, 65, 67,
+                                68, 67, 65, 63, 65, 63, 62, 60, 62, 60, 59, 60, 62, 55, 60, 63),
+                            listOf(48, null, null, null, null, null, null, null, 55, null, null, null, null, null, 53, null,
+                                56, null, null, null, 53, null, null, null, 55, null, null, null, null, 43, 48, null),
+                        ),
+                    ),
+                )
+            }
+            val count = (data[4].toInt() and 0xFF) or ((data[5].toInt() and 0xFF) shl 8)
+            val recordsEnd = 8 + count * 65
+            if (data.size < recordsEnd + 4) return emptyList()
+            val metaLen = (data[recordsEnd].toInt() and 0xFF) or
+                ((data[recordsEnd + 1].toInt() and 0xFF) shl 8) or
+                ((data[recordsEnd + 2].toInt() and 0xFF) shl 16) or
+                ((data[recordsEnd + 3].toInt() and 0xFF) shl 24)
+            val metaEnd = min(data.size, recordsEnd + 4 + metaLen)
+            val lines = String(data, recordsEnd + 4, metaEnd - (recordsEnd + 4), Charsets.UTF_8).split('\n')
+
+            return List(count) { i ->
+                val off = 8 + i * 65
+                val bpm = (data[off].toInt() and 0xFF).toFloat()
+                val mel = List(32) { s ->
+                    val v = data[off + 1 + s].toInt() and 0xFF
+                    if (v == 0) null else v
+                }
+                val bass = List(32) { s ->
+                    val v = data[off + 33 + s].toInt() and 0xFF
+                    if (v == 0) null else v
+                }
+                val line = lines.getOrElse(i) { "BWV\tBach" }
+                val tab = line.indexOf('\t')
+                val shortLbl = if (tab >= 0) line.substring(0, tab) else line
+                val fullName = if (tab >= 0) line.substring(tab + 1) else shortLbl
+                KerfPatternPreset(
+                    ordinal = i,
+                    category = KerfPatternCategory.BACH,
+                    displayName = fullName,
+                    shortLabel = shortLbl,
+                    defaultBpm = bpm,
+                    melodySteps = makeSteps(mel, bass),
+                )
+            }
+        }
+
+        private fun buildNonBachPresets(startIndex: Int): List<KerfPatternPreset> {
+            val out = ArrayList<KerfPatternPreset>(68)
+            var idx = startIndex
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CLASSICAL, "Mozart · Alla Turca", "ALLA TUR", 126f, makeSteps(listOf(71, 69, 68, 69, 72, null, 74, 72, 71, 72, 76, null, 77, 76, 75, 76, 83, 81, 80, 81, 83, 81, 80, 81, 84, null, 81, 72, 71, 69, 68, 69), listOf(45, null, null, null, 52, null, null, null, 45, null, null, null, 52, null, null, null, 45, null, null, null, 52, null, null, null, 45, null, 52, null, 40, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CLASSICAL, "Mozart · Eine Kleine", "EINE KLE", 132f, makeSteps(listOf(67, null, 62, 67, null, 62, 67, 62, 67, 71, 74, null, null, null, 72, null, 69, 72, null, 69, 72, 69, 66, 69, 62, null, null, null, 67, 71, 74, 79), listOf(43, null, null, null, 43, null, null, null, 43, null, 50, null, null, null, 50, null, 42, null, null, null, 42, null, null, null, 38, null, null, null, 43, null, 50, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CLASSICAL, "Mozart · Sym. 40 G Min", "SYM. 40", 136f, makeSteps(listOf(75, 74, 74, null, 75, 74, 74, null, 75, 74, 74, null, 79, null, 79, 77, 75, 75, 74, 72, 72, 70, 70, 69, 67, null, 74, 72, 72, null, 74, 72), listOf(43, null, null, null, 43, null, null, null, 43, null, null, null, 46, null, null, null, 48, null, null, null, 48, null, null, null, 50, null, null, null, 42, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CLASSICAL, "Beethoven · Für Elise", "FÜR ELIS", 104f, makeSteps(listOf(76, 75, 76, 75, 76, 71, 74, 72, 69, null, 60, 64, 69, 71, null, 64, 68, 71, 72, null, 64, 76, 75, 76, 75, 76, 71, 74, 72, 69, null, null), listOf(45, null, null, null, null, null, null, null, 45, 52, 57, null, null, null, 40, 47, 52, null, 45, 52, 57, null, null, null, null, null, null, null, null, 45, 52, 57))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CLASSICAL, "Beethoven · Moonlight", "MOONLIGH", 72f, makeSteps(listOf(56, 61, 64, 56, 61, 64, 56, 61, 64, 56, 61, 64, 56, 61, 64, 56, 57, 61, 64, 57, 61, 64, 57, 62, 66, 57, 62, 66, 56, 60, 66, 56), listOf(37, null, null, null, null, null, null, null, 35, null, null, null, null, null, null, null, 33, null, null, null, null, null, 30, null, null, null, null, null, 32, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CLASSICAL, "Beethoven · Ode to Joy", "ODE TO J", 118f, makeSteps(listOf(64, 64, 65, 67, 67, 65, 64, 62, 60, 60, 62, 64, 64, null, 62, 62, 64, 64, 65, 67, 67, 65, 64, 62, 60, 60, 62, 64, 62, null, 60, 60), listOf(48, null, null, null, 43, null, null, null, 48, null, null, null, 43, null, null, null, 48, null, null, null, 43, null, null, null, 48, null, 41, null, 43, null, 48, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CLASSICAL, "Beethoven · Sym. 5 C Min", "SYM. 5 C", 116f, makeSteps(listOf(67, 67, 67, 63, null, null, null, null, 65, 65, 65, 62, null, null, null, null, 67, 67, 67, 63, 68, 68, 68, 67, 72, 72, 72, 75, 74, 72, 71, 72), listOf(48, null, null, 48, null, null, null, null, 43, null, null, 43, null, null, null, null, 48, null, null, 48, 44, null, null, 43, 48, null, null, 48, 43, null, 43, 48))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CLASSICAL, "Satie · Gymnopédie 1", "GYMNOPÉD", 76f, makeSteps(listOf(null, null, 78, 81, 79, 78, 73, 71, 73, 74, null, null, 69, null, null, null, null, null, 78, 81, 79, 78, 73, 71, 73, 74, null, null, 69, null, 71, null), listOf(43, null, 54, 59, null, null, 38, null, 54, 57, null, null, 43, null, 54, 59, 38, null, 54, 57, null, null, 43, null, 54, 59, 38, null, 54, 57, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CLASSICAL, "Satie · Gnossienne 1", "GNOSSIEN", 82f, makeSteps(listOf(65, 68, 72, 71, 68, null, 65, 68, 72, 71, 68, null, 64, 67, 71, 69, 67, 65, 64, null, 65, 68, 72, 74, 72, 71, 68, 65, 64, 65, null, null), listOf(41, null, 53, 56, null, null, 41, null, 53, 56, null, null, 48, null, 52, 55, null, null, 48, null, 41, null, 53, 56, null, null, 48, null, 41, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CLASSICAL, "Chopin · Nocturne Eb", "NOCTURNE", 78f, makeSteps(listOf(58, 67, null, 65, 67, 65, 63, 58, 67, null, 72, 70, 68, 67, 65, 67, 62, 63, 60, 58, null, 63, 65, 67, 68, 67, 65, 63, 62, 63, null, null), listOf(39, null, 51, 55, null, null, 46, null, 51, 55, null, null, 44, null, 51, 56, 46, null, 50, 53, null, null, 39, null, 51, 55, 46, null, 50, 53, 39, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CLASSICAL, "Chopin · Prelude E Min", "PRELUDE", 74f, makeSteps(listOf(59, 71, null, null, null, null, 72, 71, null, null, 71, 70, 69, null, null, 69, 68, 67, null, null, 66, 67, 69, 67, 66, 64, 62, 64, 66, 64, null, null), listOf(40, null, 47, 52, null, null, 40, null, 47, 52, null, null, 38, null, 45, 50, 36, null, 43, 48, null, null, 35, null, 42, 47, 40, null, 47, 52, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CLASSICAL, "Scarlatti · Sonata K.141", "SONATA K", 138f, makeSteps(listOf(62, 69, 69, 69, 65, 69, 69, 69, 64, 69, 69, 69, 62, 69, 69, 69, 65, 70, 70, 70, 64, 69, 69, 69, 62, 67, 67, 67, 61, 69, 69, 69), listOf(38, null, null, null, 41, null, null, null, 40, null, null, null, 38, null, null, null, 46, null, null, null, 45, null, null, null, 43, null, null, null, 45, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CLASSICAL, "Paganini · Caprice 24", "CAPRICE", 128f, makeSteps(listOf(69, null, 69, 72, 71, 69, 76, null, 76, 77, 76, 74, 72, 71, 69, null, 69, null, 69, 72, 71, 69, 76, null, 76, 80, 76, 74, 72, 71, 69, null), listOf(45, null, null, null, 40, null, null, null, 45, null, null, null, 40, null, 45, null, 45, null, null, null, 40, null, null, null, 40, null, null, null, 40, null, 45, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CLASSICAL, "Pachelbel · Canon in D", "CANON IN", 96f, makeSteps(listOf(78, null, 76, null, 74, null, 73, null, 71, null, 69, null, 71, null, 73, null, 74, 78, 81, 79, 78, 74, 78, 76, 74, 71, 74, 73, 71, 69, 71, 73), listOf(50, null, null, null, 45, null, null, null, 47, null, null, null, 42, null, null, null, 43, null, null, null, 38, null, null, null, 43, null, null, null, 45, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CLASSICAL, "Vivaldi · Winter Allegro", "WINTER A", 136f, makeSteps(listOf(72, 72, 72, 72, 73, 73, 73, 73, 74, 74, 74, 74, 75, 75, 75, 75, 77, 75, 73, 72, 73, 72, 70, 68, 70, 68, 67, 65, 67, 65, 64, 65), listOf(41, null, 41, null, 41, null, 41, null, 41, null, 41, null, 41, null, 41, null, 41, null, 46, null, 48, null, 41, null, 46, null, 48, null, 48, null, 41, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CLASSICAL, "Debussy · Clair de Lune", "CLAIR DE", 76f, makeSteps(listOf(null, 77, 73, null, 70, 73, 70, 68, 70, 68, 66, 68, 66, 65, 66, 65, 63, 65, 63, 61, null, 66, 68, 70, 73, 70, 68, 66, 65, 63, 61, null), listOf(37, null, 49, 53, null, null, 37, null, 49, 53, null, null, 42, null, 49, 54, 44, null, 51, 56, null, null, 37, null, 49, 53, 44, null, 51, 56, 37, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.IDM, "Acid · 303 Squelch", "303 SQUE", 132f, makeSteps(listOf(48, null, 48, 60, 51, null, 55, 48, null, 58, 60, null, 55, 51, 48, 63, 48, null, 55, 60, 51, null, 48, 58, 60, null, 55, 51, 48, null, 46, 55), listOf(36, null, null, null, 36, null, null, null, 36, null, null, null, 36, null, null, null, 36, null, null, null, 36, null, null, null, 36, null, null, null, 36, null, 34, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.IDM, "Berlin · Warehouse 132", "WAREHOUS", 132f, makeSteps(listOf(57, null, 60, null, 64, 57, null, 67, 64, null, 60, 57, null, 62, 64, null, 57, null, 60, 64, 69, null, 67, 64, 60, null, 57, null, 64, 62, 60, 57), listOf(45, null, null, null, 45, null, null, null, 45, null, null, null, 43, null, null, null, 45, null, null, null, 45, null, null, null, 41, null, null, null, 43, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.IDM, "IDM · Broken Clock", "BROKEN C", 118f, makeSteps(listOf(72, null, 79, 74, null, 76, null, 69, 72, 74, null, 79, 81, null, 76, 74, 72, null, 67, 74, null, 76, 79, null, 74, 72, null, 69, 67, null, 72, null), listOf(48, null, null, null, null, null, 43, null, null, null, 45, null, null, null, null, null, 41, null, null, null, null, null, 43, null, null, null, 45, null, null, null, 48, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.IDM, "IDM · Glass Rain", "GLASS RA", 104f, makeSteps(listOf(76, 79, 83, null, 74, 79, 81, null, 72, 76, 79, null, 71, 74, 78, null, 76, 81, 83, null, 74, 79, 83, null, 72, 76, 81, null, 71, 74, 79, null), listOf(40, null, null, null, 43, null, null, null, 48, null, null, null, 47, null, null, null, 45, null, null, null, 43, null, null, null, 48, null, null, null, 47, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.IDM, "Electro · Robotic Walk", "ROBOTIC", 124f, makeSteps(listOf(50, null, 50, 62, null, 53, 57, null, 55, null, 50, 62, 60, 57, 53, null, 50, null, 50, 62, null, 57, 60, null, 62, null, 60, 57, 55, 53, 50, null), listOf(38, null, null, null, null, null, 38, null, 41, null, null, null, 43, null, null, null, 38, null, null, null, null, null, 38, null, 46, null, null, null, 45, null, 38, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.IDM, "Dub · Chord Echo", "CHORD EC", 114f, makeSteps(listOf(60, null, null, 63, null, null, 67, null, 70, null, null, 67, null, 63, null, null, 60, null, null, 65, null, null, 67, null, 72, null, null, 70, null, 67, 63, null), listOf(36, null, null, null, null, null, null, null, 41, null, null, null, null, null, null, null, 43, null, null, null, null, null, null, null, 36, null, null, null, null, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.IDM, "Detroit · Motor Arp", "MOTOR AR", 128f, makeSteps(listOf(62, 65, 69, 72, 74, 72, 69, 65, 60, 64, 67, 71, 72, 71, 67, 64, 58, 62, 65, 69, 70, 69, 65, 62, 57, 60, 64, 67, 69, 67, 64, 60), listOf(38, null, null, null, 38, null, null, null, 36, null, null, null, 36, null, null, null, 34, null, null, null, 34, null, null, null, 33, null, null, null, 33, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.IDM, "Minimal · Micro Pulse", "MICRO PU", 126f, makeSteps(listOf(60, null, null, 60, null, 67, null, null, 63, null, null, 60, null, null, 65, null, 60, null, 67, null, null, 63, null, 60, null, 70, null, null, 67, null, 63, null), listOf(48, null, null, null, null, null, null, null, 48, null, null, null, null, null, null, null, 48, null, null, null, null, null, null, null, 46, null, null, null, 48, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.IDM, "Ambient · Tape Drift", "TAPE DRI", 86f, makeSteps(listOf(64, null, 69, null, 71, null, 76, null, 74, null, 71, null, 69, null, 64, null, 67, null, 71, null, 74, null, 79, null, 76, null, 74, null, 71, null, 69, null), listOf(45, null, null, null, null, null, null, null, 43, null, null, null, null, null, null, null, 41, null, null, null, null, null, null, null, 40, null, null, null, null, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.IDM, "IDM · Polyrhythm 5/16", "POLYRHYT", 134f, makeSteps(listOf(67, 70, 74, null, 77, 67, 70, 74, null, 79, 67, 70, 74, null, 77, 65, 69, 72, null, 76, 65, 69, 72, null, 77, 65, 69, 72, null, 74, 70, 67), listOf(43, null, null, null, null, 43, null, null, null, null, 43, null, null, null, null, 41, null, null, null, null, 41, null, null, null, null, 41, null, null, null, null, 43, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.IDM, "Synth · Arpeggio 84", "ARPEGGIO", 120f, makeSteps(listOf(57, 60, 64, 69, 64, 60, 57, 64, 53, 57, 60, 65, 60, 57, 53, 60, 55, 59, 62, 67, 62, 59, 55, 62, 52, 55, 59, 64, 59, 55, 52, 59), listOf(45, null, null, null, 45, null, null, null, 41, null, null, null, 41, null, null, null, 43, null, null, null, 43, null, null, null, 40, null, null, null, 40, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.IDM, "Techno · Hypnotic 16", "HYPNOTIC", 136f, makeSteps(listOf(53, 53, 65, 56, 53, 60, 56, 53, 53, 65, 58, 56, 53, 60, 56, 53, 53, 53, 65, 56, 53, 63, 60, 56, 53, 65, 60, 58, 56, 53, 51, 53), listOf(41, null, null, null, 41, null, null, null, 41, null, null, null, 41, null, null, null, 41, null, null, null, 41, null, null, null, 41, null, null, null, 39, null, 41, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.IDM, "IDM · Toy Piano", "TOY PIAN", 98f, makeSteps(listOf(72, null, 76, 79, null, 74, 71, null, 72, 76, 81, null, 79, null, 76, 74, 72, null, 77, 81, null, 79, 76, null, 74, 71, 74, 79, 76, null, 72, null), listOf(48, null, null, null, 43, null, null, null, 45, null, null, null, 40, null, null, null, 41, null, null, null, 48, null, null, null, 43, null, null, null, 48, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.IDM, "Electro · Vocoder Line", "VOCODER", 122f, makeSteps(listOf(64, null, 64, 67, 69, null, 67, 64, 62, null, 62, 64, 67, null, 64, null, 60, null, 60, 64, 67, null, 64, 60, 59, null, 62, 64, 62, null, 60, null), listOf(45, null, null, null, 45, null, null, null, 43, null, null, null, 43, null, null, null, 41, null, null, null, 41, null, null, null, 40, null, null, null, 43, null, 45, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.IDM, "Acid · Silver Slide", "SILVER S", 130f, makeSteps(listOf(50, 62, 50, 53, 57, 62, 50, 55, 50, 60, 57, 53, 50, 62, 50, 53, 50, 65, 62, 57, 53, 50, 60, 57, 55, 53, 50, 62, 57, 53, 50, 48), listOf(38, null, null, null, 38, null, null, null, 38, null, null, null, 38, null, null, null, 38, null, null, null, 38, null, null, null, 41, null, null, null, 38, null, 36, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.IDM, "Ambient · Sub Horizon", "SUB HORI", 82f, makeSteps(listOf(60, null, null, 67, null, null, 72, null, 74, null, null, 72, null, 67, null, null, 65, null, null, 69, null, null, 72, null, 76, null, null, 74, null, 72, 67, null), listOf(36, null, null, null, null, null, null, null, 36, null, null, null, null, null, null, null, 41, null, null, null, null, null, null, null, 43, null, null, null, null, null, 36, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CHIP, "8-Bit · Overworld Run", "OVERWORL", 140f, makeSteps(listOf(72, 76, 79, null, 76, 79, 84, null, 81, 79, 76, 74, 72, null, 74, 76, 79, 76, 72, 74, 76, null, 79, 81, 83, 81, 79, 76, 74, 72, 74, null), listOf(48, null, 55, null, 48, null, 55, null, 41, null, 48, null, 43, null, 50, null, 48, null, 55, null, 45, null, 52, null, 43, null, 50, null, 43, null, 48, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CHIP, "8-Bit · Dungeon Crawl", "DUNGEON", 128f, makeSteps(listOf(60, 63, 66, 67, 66, 63, 60, null, 58, 61, 64, 65, 64, 61, 58, null, 60, 63, 67, 72, 70, 67, 63, null, 62, 65, 68, 71, 67, 65, 62, null), listOf(36, null, null, null, 36, null, null, null, 34, null, null, null, 34, null, null, null, 36, null, null, null, 43, null, null, null, 38, null, null, null, 43, null, 36, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CHIP, "8-Bit · Boss Phase", "BOSS PHA", 150f, makeSteps(listOf(64, 67, 71, 72, 71, 67, 64, 71, 65, 69, 72, 74, 72, 69, 65, 72, 64, 68, 71, 76, 74, 71, 68, 64, 69, 72, 76, 77, 76, 72, 71, 69), listOf(40, 40, null, 40, 40, null, 40, 40, 41, 41, null, 41, 41, null, 41, 41, 40, 40, null, 40, 40, null, 40, 40, 45, 45, null, 45, 43, null, 40, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CHIP, "8-Bit · Sky Castle", "SKY CAST", 132f, makeSteps(listOf(74, 78, 81, null, 86, 83, 81, 78, 79, 83, 86, null, 83, 81, 79, 76, 74, 78, 81, 86, 85, 81, 78, 74, 76, 79, 83, 81, 78, 76, 74, null), listOf(50, null, 57, null, 50, null, 57, null, 43, null, 50, null, 45, null, 52, null, 50, null, 57, null, 42, null, 49, null, 43, null, 45, null, 50, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CHIP, "8-Bit · Starlight Stage", "STARLIGH", 134f, makeSteps(listOf(69, 72, 76, 81, 79, 76, 72, 69, 65, 69, 72, 77, 76, 72, 69, 65, 67, 71, 74, 79, 77, 74, 71, 67, 64, 68, 71, 76, 74, 71, 68, 64), listOf(45, null, 52, null, 45, null, 52, null, 41, null, 48, null, 41, null, 48, null, 43, null, 50, null, 43, null, 50, null, 40, null, 47, null, 40, null, 47, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CHIP, "8-Bit · Warp Zone", "WARP ZON", 142f, makeSteps(listOf(72, 75, 79, 84, 79, 75, 72, 79, 70, 74, 77, 82, 77, 74, 70, 77, 68, 72, 75, 80, 75, 72, 68, 75, 67, 71, 74, 79, 74, 71, 67, 74), listOf(48, null, null, null, 48, null, null, null, 46, null, null, null, 46, null, null, null, 44, null, null, null, 44, null, null, null, 43, null, null, null, 43, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CHIP, "C64 · SID Arpeggio", "SID ARPE", 136f, makeSteps(listOf(57, 60, 64, 57, 60, 64, 57, 64, 53, 57, 60, 53, 57, 60, 53, 60, 55, 59, 62, 55, 59, 62, 55, 62, 52, 55, 59, 52, 55, 59, 52, 59), listOf(45, null, 45, null, 45, null, 45, null, 41, null, 41, null, 41, null, 41, null, 43, null, 43, null, 43, null, 43, null, 40, null, 40, null, 40, null, 40, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CHIP, "C64 · Shadow Alley", "SHADOW A", 124f, makeSteps(listOf(62, null, 65, 69, 67, 65, 62, null, 60, null, 64, 67, 65, 64, 60, null, 62, 65, 69, 74, 72, 69, 65, 62, 61, null, 64, 69, 67, 64, 61, null), listOf(38, null, null, null, 38, null, null, null, 36, null, null, null, 36, null, null, null, 38, null, null, null, 41, null, null, null, 45, null, null, null, 45, null, 38, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CHIP, "C64 · Pixel March", "PIXEL MA", 132f, makeSteps(listOf(67, 67, 70, 74, null, 70, 74, 79, 77, 74, 70, 72, 74, null, 67, null, 67, 67, 70, 74, null, 72, 75, 79, 77, 75, 74, 72, 70, 69, 67, null), listOf(43, null, 43, null, 43, null, 43, null, 46, null, 46, null, 50, null, 43, null, 43, null, 43, null, 48, null, 48, null, 46, null, 50, null, 43, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CHIP, "C64 · Cyber Runner", "CYBER RU", 138f, makeSteps(listOf(60, 67, 72, 67, 63, 67, 72, 67, 65, 68, 72, 68, 62, 67, 71, 67, 60, 67, 75, 72, 68, 67, 63, 60, 62, 65, 67, 71, 74, 71, 67, 62), listOf(48, null, 48, null, 48, null, 48, null, 44, null, 44, null, 43, null, 43, null, 48, null, 48, null, 44, null, 44, null, 43, null, 43, null, 43, null, 48, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CHIP, "Arcade · Maze Chase", "MAZE CHA", 136f, makeSteps(listOf(60, 72, 67, 64, 72, 67, 64, null, 62, 74, 69, 66, 74, 69, 66, null, 60, 72, 67, 64, 72, 67, 64, null, 64, 65, 66, 67, 68, 69, 71, 72), listOf(48, null, null, null, 48, null, null, null, 50, null, null, null, 50, null, null, null, 48, null, null, null, 48, null, null, null, 43, null, null, null, 43, null, 48, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CHIP, "Arcade · Lunar Patrol", "LUNAR PA", 126f, makeSteps(listOf(55, null, 55, 58, 60, null, 58, 55, 53, null, 53, 55, 58, null, 55, null, 55, null, 58, 62, 65, null, 62, 58, 60, null, 58, 55, 53, 55, 58, null), listOf(43, null, null, null, 43, null, null, null, 41, null, null, null, 43, null, null, null, 43, null, null, null, 46, null, null, null, 48, null, null, null, 43, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CHIP, "Arcade · Canyon Jump", "CANYON J", 132f, makeSteps(listOf(69, null, 72, 74, 76, null, 74, 72, 69, 72, 67, null, 64, 67, 69, null, 72, null, 74, 76, 79, null, 76, 74, 72, 74, 76, 72, 69, null, 67, null), listOf(45, null, null, null, 45, null, null, null, 43, null, null, null, 40, null, 45, null, 48, null, null, null, 48, null, null, null, 43, null, null, null, 45, null, 43, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CHIP, "Arcade · Neon Racer", "NEON RAC", 144f, makeSteps(listOf(64, 64, 67, 69, null, 67, 69, 71, 72, 71, 69, 67, 64, null, 62, 64, 67, 67, 71, 74, null, 71, 74, 76, 79, 76, 74, 71, 69, 67, 64, null), listOf(40, null, 40, null, 45, null, 45, null, 48, null, 48, null, 40, null, 43, null, 43, null, 43, null, 47, null, 47, null, 48, null, 43, null, 45, null, 40, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CHIP, "DOS · Heavy Riff", "HEAVY RI", 146f, makeSteps(listOf(52, 52, 64, 52, 52, 62, 52, 52, 60, 52, 52, 58, 52, 52, 59, 60, 52, 52, 64, 52, 52, 62, 52, 52, 60, 52, 52, 58, null, null, 55, 58), listOf(40, null, 40, null, 40, null, 40, null, 40, null, 40, null, 40, null, 40, null, 40, null, 40, null, 40, null, 40, null, 40, null, 40, null, null, null, 38, 40))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CHIP, "DOS · Mars Explorer", "MARS EXP", 128f, makeSteps(listOf(60, 64, 67, null, 69, 67, 64, 60, 62, 65, 69, null, 71, 69, 65, 62, 60, 64, 67, 72, 71, 69, 67, 64, 62, 67, 71, 74, 72, null, 67, null), listOf(48, null, null, null, 48, null, null, null, 50, null, null, null, 43, null, null, null, 48, null, null, null, 45, null, null, null, 43, null, null, null, 48, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CHIP, "DOS · Crystal Cavern", "CRYSTAL", 120f, makeSteps(listOf(69, 72, 76, 72, 69, 72, 76, 79, 77, 74, 71, 74, 77, 74, 71, 67, 69, 72, 76, 81, 79, 76, 72, 69, 68, 71, 76, 79, 76, 71, 68, 64), listOf(45, null, null, null, 45, null, null, null, 43, null, null, null, 43, null, null, null, 45, null, null, null, 41, null, null, null, 40, null, null, null, 40, null, 45, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CHIP, "DOS · Harbor Jig", "HARBOR J", 124f, makeSteps(listOf(67, null, 72, 74, 76, 74, 72, 71, 69, null, 72, 69, 67, null, 64, null, 65, 67, 69, 72, 71, 69, 67, 65, 64, 67, 72, 74, 72, null, null, null), listOf(48, null, null, null, 48, null, null, null, 45, null, null, null, 48, null, null, null, 41, null, null, null, 43, null, null, null, 48, null, 43, null, 48, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CHIP, "DOS · Sky Fortress", "SKY FORT", 136f, makeSteps(listOf(62, 66, 69, 74, null, 73, 71, 69, 67, 71, 74, 79, null, 78, 76, 74, 73, 69, 64, 69, 73, 76, 79, 76, 74, 71, 69, 66, 62, null, 69, null), listOf(38, null, 45, null, 38, null, 45, null, 43, null, 50, null, 43, null, 50, null, 45, null, 52, null, 45, null, 52, null, 50, null, 45, null, 38, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CHIP, "Folk · Korobeiniki (PD)", "KOROBEIN", 138f, makeSteps(listOf(76, null, 71, 72, 74, null, 72, 71, 69, null, 69, 72, 76, null, 74, 72, 71, null, 71, 72, 74, null, 76, null, 72, null, 69, null, 69, null, null, null), listOf(40, null, 47, null, 40, null, 47, null, 45, null, 52, null, 45, null, 52, null, 40, null, 47, null, 40, null, 47, null, 45, null, 52, null, 45, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CHIP, "Folk · Greensleeves (PD)", "GREENSLE", 98f, makeSteps(listOf(69, 72, null, 74, 76, 77, 76, 74, 71, null, 67, 69, 71, 72, 69, null, 69, 68, 69, 71, 68, null, 64, null, 69, 72, null, 74, 76, 74, 72, 69), listOf(45, null, null, null, 48, null, null, null, 43, null, null, null, 45, null, null, null, 45, null, null, null, 40, null, null, null, 45, null, null, null, 40, null, 45, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CHIP, "Grieg · Mountain King (PD)", "MOUNTAIN", 126f, makeSteps(listOf(59, 61, 62, 64, 66, 62, 66, null, 65, 61, 65, null, 64, 60, 64, null, 59, 61, 62, 64, 66, 62, 66, 71, 69, 66, 62, 66, 69, null, null, null), listOf(47, null, null, null, 47, null, null, null, 46, null, null, null, 45, null, null, null, 47, null, null, null, 47, null, null, null, 50, null, null, null, 50, null, 47, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CHIP, "Chip · Underwater Waltz", "UNDERWAT", 108f, makeSteps(listOf(64, 67, 72, 71, 69, 67, 65, 69, 74, 72, 71, 69, 67, 71, 76, 74, 72, 71, 69, 72, 76, 74, 72, 69, 67, 64, 60, 64, 67, 72, null, null), listOf(48, null, null, 48, null, null, 41, null, null, 41, null, null, 43, null, null, 43, null, null, 45, null, null, 41, null, null, 43, null, null, 48, null, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CHIP, "Chip · Victory Fanfare", "VICTORY", 136f, makeSteps(listOf(72, 72, 72, 72, null, 68, null, 70, 72, null, 70, 72, null, null, 79, null, 76, 79, 84, null, 81, 79, 76, 74, 72, 76, 79, 84, null, null, null, null), listOf(48, null, 48, null, null, 44, null, 46, 48, null, 46, 48, null, null, 43, null, 48, null, 48, null, 41, null, 43, null, 48, null, 43, 48, null, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CINEMA, "Noir · Pine Fog", "PINE FOG", 86f, makeSteps(listOf(65, null, 69, 72, 74, null, 72, 69, 65, null, 69, 72, 76, null, 74, 72, 67, null, 70, 74, 77, null, 74, 70, 65, null, 69, 72, 74, null, 72, 69), listOf(41, null, null, null, 41, null, null, null, 45, null, null, null, 45, null, null, null, 46, null, null, null, 43, null, null, null, 41, null, null, null, 41, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CINEMA, "Sci-Fi · Analog Pulse", "ANALOG P", 88f, makeSteps(listOf(60, 64, 67, 71, 72, 71, 67, 64, 60, 64, 67, 71, 72, 71, 67, 64, 57, 60, 64, 67, 69, 67, 64, 60, 57, 60, 64, 67, 69, 67, 64, 60), listOf(36, null, null, null, null, null, null, null, 36, null, null, null, null, null, null, null, 33, null, null, null, null, null, null, null, 33, null, null, null, null, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CINEMA, "Mystery · Midnight Signal", "MIDNIGHT", 116f, makeSteps(listOf(69, null, 76, 74, 76, 79, 76, null, 69, null, 76, 74, 76, 81, 76, null, 69, null, 76, 74, 76, 79, 76, 74, 72, 71, 69, null, 64, null, 69, null), listOf(45, null, null, null, 45, null, null, null, 41, null, null, null, 41, null, null, null, 43, null, null, null, 43, null, null, null, 40, null, null, null, 45, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CINEMA, "Time · Galloping Bass", "GALLOPIN", 124f, makeSteps(listOf(52, null, 52, 52, 55, null, 52, 52, 57, null, 52, 52, 59, 57, 55, 52, 64, null, 67, 71, 74, null, 71, 67, 64, null, 62, 64, 59, null, 52, null), listOf(40, null, 40, 40, 40, null, 40, 40, 40, null, 40, 40, 40, null, 40, 40, 40, null, 40, 40, 43, null, 43, 43, 45, null, 45, 45, 47, null, 40, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CINEMA, "Tension · Odd Meter", "ODD METE", 126f, makeSteps(listOf(60, 64, 66, 69, 67, 64, 60, 57, 54, 54, 54, 55, null, 54, 55, 57, 60, 64, 66, 69, 71, 69, 66, 64, 60, 57, 55, 57, 60, null, null, null), listOf(48, null, null, null, 43, null, null, null, 42, null, null, 43, null, null, null, null, 48, null, null, null, 45, null, null, null, 43, null, null, null, 48, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CINEMA, "Heist · Chromatic Sneak", "CHROMATI", 108f, makeSteps(listOf(63, 64, null, 66, 67, null, 63, 64, 66, 67, 72, 71, 64, 67, 71, 70, null, 69, 67, 64, 62, 64, null, null, 63, 64, 66, 67, 71, 70, 69, 67), listOf(40, null, null, null, 40, null, null, null, 40, null, null, null, 40, null, null, 46, null, 45, null, 40, null, 40, null, null, 40, null, null, null, 40, null, 47, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CINEMA, "Spy · 5/4 Pulse", "5/4 PULS", 132f, makeSteps(listOf(55, null, 55, null, 58, 60, 55, null, 55, null, 53, 54, 55, null, 55, null, 58, 60, 55, null, 55, null, 53, 54, 70, 67, 62, null, 70, 67, 61, null), listOf(43, null, null, null, 46, 48, 43, null, null, null, 41, 42, 43, null, null, null, 46, 48, 43, null, null, null, 41, 42, 43, null, 43, null, 43, null, 43, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CINEMA, "Synth · Highway Night", "HIGHWAY", 118f, makeSteps(listOf(64, 65, 64, 69, 64, 65, 64, 69, 64, 65, 64, 67, 65, 64, 62, 64, 64, 65, 64, 71, 64, 65, 64, 72, 71, 69, 67, 65, 64, 62, 64, null), listOf(40, 40, 40, 40, 40, 40, 40, 40, 41, 41, 41, 41, 43, 43, 43, 43, 40, 40, 40, 40, 45, 45, 45, 45, 43, 43, 43, 43, 40, 40, 40, 40))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CINEMA, "Drama · Minor Strings", "MINOR ST", 92f, makeSteps(listOf(72, null, 75, 79, 74, null, 77, 80, 75, null, 79, 84, 74, null, 77, 79, 72, null, 75, 79, 70, null, 74, 77, 68, null, 72, 75, 67, null, 71, 74), listOf(48, null, null, null, 43, null, null, null, 48, null, null, null, 43, null, null, null, 48, null, null, null, 46, null, null, null, 44, null, null, null, 43, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CINEMA, "Suspense · Music Box", "MUSIC BO", 90f, makeSteps(listOf(72, 79, 76, 72, 71, 79, 74, 71, 69, 76, 72, 69, 68, 76, 71, 68, 72, 81, 76, 72, 71, 79, 74, 71, 69, 77, 72, 69, 68, 76, 71, null), listOf(48, null, null, null, 47, null, null, null, 45, null, null, null, 44, null, null, null, 48, null, null, null, 47, null, null, null, 45, null, null, null, 40, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CINEMA, "Space · Deep Orbit", "DEEP ORB", 84f, makeSteps(listOf(62, null, 69, null, 74, null, 76, 74, 69, null, 65, null, 69, null, 72, 69, 62, null, 69, null, 77, null, 76, 74, 72, null, 69, null, 67, null, 69, null), listOf(38, null, null, null, null, null, null, null, 41, null, null, null, null, null, null, null, 46, null, null, null, null, null, null, null, 45, null, null, null, 38, null, null, null))))
+            out.add(KerfPatternPreset(idx++, KerfPatternCategory.CINEMA, "Noir · Rainy Alley", "RAINY AL", 94f, makeSteps(listOf(60, 63, 67, null, 70, 67, 63, 62, 60, 63, 67, null, 72, 70, 67, 63, 65, 68, 72, null, 70, 68, 65, 63, 62, 65, 67, 71, 74, 71, 67, null), listOf(36, null, null, null, 36, null, null, null, 48, null, null, null, 46, null, null, null, 41, null, null, null, 41, null, null, null, 43, null, null, null, 43, null, 36, null))))
+            return out
         }
     }
 }

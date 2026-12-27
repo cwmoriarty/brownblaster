@@ -624,7 +624,7 @@ struct KerfSynthView: View {
             // One-tap pattern buttons for the active category
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 4.5 * scale) {
+                    LazyHStack(spacing: 4.5 * scale) {
                         ForEach(categoryPresets) { preset in
                             let selected = preset == engine.kerfPattern
                             Button {
