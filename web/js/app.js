@@ -4,7 +4,8 @@ import {
   FX_DEFS,
   PATTERN_CATEGORIES,
   ARP_MODES,
-  PATTERNS
+  PATTERNS,
+  SOUND_PATCHES
 } from './data.js';
 import { BrownBlasterAudioEngine } from './audio-engine.js';
 import { parseMidiFile } from './midi-import.js';
@@ -64,6 +65,13 @@ const catTabs = document.getElementById('cat-tabs');
 const patternSelect = document.getElementById('pattern-select');
 const patPrevBtn = document.getElementById('pat-prev');
 const patNextBtn = document.getElementById('pat-next');
+const catalogBtn = document.getElementById('catalog-btn');
+const catalogDialog = document.getElementById('catalog-dialog');
+const catalogPatchesEl = document.getElementById('catalog-patches');
+const catalogSearchEl = document.getElementById('catalog-search');
+const catalogCountEl = document.getElementById('catalog-count');
+const catalogFiltersEl = document.getElementById('catalog-filters');
+const catalogListEl = document.getElementById('catalog-list');
 const midiImportBtn = document.getElementById('midi-import-btn');
 const midiFileInput = document.getElementById('midi-file-input');
 const arpBtn = document.getElementById('arp-btn');
@@ -826,6 +834,144 @@ patNextBtn.addEventListener('click', (e) => {
   }
 });
 
+// Catalog Search, Favorites & Curated Sound Patches Dialog
+let catalogFilter = 'all'; // 'all' | 'fav' | 0..4
+const favoriteIds = new Set();
+try {
+  const savedFavs = JSON.parse(localStorage.getItem('bb_favs_v1') || '[]');
+  if (Array.isArray(savedFavs)) savedFavs.forEach(id => { if (Number.isInteger(id)) favoriteIds.add(id); });
+} catch {}
+
+function saveFavorites() {
+  try { localStorage.setItem('bb_favs_v1', JSON.stringify([...favoriteIds])); } catch {}
+}
+
+function buildCatalogPatches() {
+  if (!catalogPatchesEl) return;
+  catalogPatchesEl.innerHTML = '';
+  for (const patch of SOUND_PATCHES) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'tactile-key patch-chip';
+    btn.textContent = patch.name;
+    btn.addEventListener('click', async () => {
+      engine.applySoundPatch(patch);
+      if (!engine.powerOn) await engine.setPower(true);
+      if (!engine.seqRunning) await engine.startSequencer();
+      updateAllUI();
+      catalogDialog.close();
+    });
+    catalogPatchesEl.appendChild(btn);
+  }
+}
+
+function buildCatalogFilters() {
+  if (!catalogFiltersEl) return;
+  const defs = [
+    { key: 'all', label: 'ALL' },
+    { key: 0, label: 'BACH' },
+    { key: 1, label: 'CLASS' },
+    { key: 2, label: 'IDM·TEC' },
+    { key: 3, label: 'CHIP' },
+    { key: 4, label: 'CINEMA' },
+    { key: 'fav', label: '★' }
+  ];
+  catalogFiltersEl.innerHTML = '';
+  for (const d of defs) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `tactile-key cat-tab${catalogFilter === d.key ? ' active' : ''}`;
+    btn.textContent = d.label;
+    btn.addEventListener('click', () => {
+      catalogFilter = d.key;
+      buildCatalogFilters();
+      renderCatalogList();
+    });
+    catalogFiltersEl.appendChild(btn);
+  }
+}
+
+function renderCatalogList() {
+  if (!catalogListEl) return;
+  const q = (catalogSearchEl?.value || '').trim().toLowerCase();
+  const matches = [];
+  for (let i = 0; i < PATTERNS.length; i++) {
+    const p = PATTERNS[i];
+    if (catalogFilter === 'fav' && !favoriteIds.has(p.id)) continue;
+    if (typeof catalogFilter === 'number' && p.cat !== catalogFilter) continue;
+    if (q) {
+      const numStr = String(p.id + 1).padStart(4, '0');
+      if (!p.name.toLowerCase().includes(q) && !numStr.includes(q)) continue;
+    }
+    matches.push(p);
+  }
+  if (catalogCountEl) catalogCountEl.textContent = matches.length.toLocaleString();
+  catalogListEl.innerHTML = '';
+  const frag = document.createDocumentFragment();
+  const limit = Math.min(matches.length, 140);
+  for (let i = 0; i < limit; i++) {
+    const p = matches[i];
+    const row = document.createElement('div');
+    row.className = `catalog-row${p.id === engine.patternIndex ? ' active' : ''}`;
+    row.setAttribute('role', 'option');
+    row.setAttribute('aria-selected', String(p.id === engine.patternIndex));
+
+    const num = document.createElement('span');
+    num.className = 'catalog-num';
+    num.textContent = String(p.id + 1).padStart(4, '0');
+
+    const name = document.createElement('span');
+    name.className = 'catalog-name';
+    name.textContent = p.name;
+
+    const bpm = document.createElement('span');
+    bpm.className = 'catalog-bpm';
+    bpm.textContent = `${p.bpm}`;
+
+    const fav = document.createElement('button');
+    fav.type = 'button';
+    const isFav = favoriteIds.has(p.id);
+    fav.className = `catalog-fav${isFav ? ' is-fav' : ''}`;
+    fav.textContent = isFav ? '★' : '☆';
+    fav.setAttribute('aria-label', isFav ? 'Remove favorite' : 'Add favorite');
+    fav.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      if (favoriteIds.has(p.id)) favoriteIds.delete(p.id);
+      else favoriteIds.add(p.id);
+      saveFavorites();
+      renderCatalogList();
+    });
+
+    row.addEventListener('click', async () => {
+      engine.selectPattern(p.id);
+      selectedCategory = p.cat;
+      syncCategoryTabs();
+      populatePatternSelect();
+      if (!engine.powerOn) await engine.setPower(true);
+      if (!engine.seqRunning) await engine.startSequencer();
+      catalogDialog.close();
+    });
+
+    row.append(num, name, bpm, fav);
+    frag.appendChild(row);
+  }
+  catalogListEl.appendChild(frag);
+}
+
+function openCatalogDialog() {
+  buildCatalogPatches();
+  buildCatalogFilters();
+  renderCatalogList();
+  catalogDialog.showModal();
+  catalogSearchEl?.focus();
+}
+
+catalogBtn?.addEventListener('click', openCatalogDialog);
+catalogSearchEl?.addEventListener('input', renderCatalogList);
+catalogDialog?.addEventListener('click', (e) => {
+  if (e.target === catalogDialog) catalogDialog.close();
+});
+
 // Arpeggiator & Octave buttons
 arpBtn.addEventListener('click', () => engine.cycleArpMode());
 arpHoldBtn.addEventListener('click', () => engine.toggleArpLatch());
@@ -1088,7 +1234,12 @@ window.addEventListener('keydown', (e) => {
     engine.setMode(engine.mode === 'brown' ? 'synth' : 'brown');
     return;
   }
-  if (fxDialog.open) return;
+  if (fxDialog.open || catalogDialog?.open) return;
+  if (e.key === '/' && engine.mode === 'synth' && !e.repeat) {
+    e.preventDefault();
+    openCatalogDialog();
+    return;
+  }
   // Space toggles SEQ in BP32 mode or Power in BrownBlaster32 mode (unless a button is focused)
   if (e.code === 'Space' && !e.repeat && e.target.tagName !== 'BUTTON') {
     e.preventDefault();
@@ -1413,8 +1564,9 @@ function updateModeChrome() {
   modeToggleBtn.classList.toggle('active', isSynth);
   modeToggleBtn.setAttribute(
     'aria-label',
-    isSynth ? 'Switch to BrownBlaster32 equalizer' : 'Switch to BP32 synthesizer'
+    isSynth ? 'EQ — Switch to BrownBlaster32 equalizer' : 'SYNTH — Switch to BP32 synthesizer'
   );
+  document.documentElement.classList.remove('init-synth');
 }
 
 function updateAllUI() {

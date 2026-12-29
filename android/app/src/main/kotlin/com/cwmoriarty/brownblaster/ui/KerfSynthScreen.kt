@@ -27,12 +27,17 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -1289,6 +1294,43 @@ private fun KerfSequencerViewport(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+
+            var showCatalogDialog by remember { mutableStateOf(false) }
+            BraunKeycap(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    showCatalogDialog = true
+                },
+                cornerRadius = (4.5f * scale).dp,
+                isActive = false,
+                modifier = Modifier
+                    .width((26f * scale).dp)
+                    .fillMaxHeight()
+                    .semantics {
+                        contentDescription = "Search 1,092 songs"
+                        role = Role.Button
+                    },
+            ) {
+                Text(
+                    text = "⌕",
+                    style = TextStyle(
+                        fontSize = (11f * scale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.charcoal.copy(alpha = 0.84f),
+                    ),
+                )
+            }
+
+            if (showCatalogDialog) {
+                KerfCatalogDialog(
+                    currentPattern = uiState.kerfPattern,
+                    onSelect = { preset ->
+                        actions.onSelectPattern(preset, true)
+                        showCatalogDialog = false
+                    },
+                    onDismiss = { showCatalogDialog = false },
+                )
             }
         }
 
@@ -3052,6 +3094,186 @@ fun BP32PortraitLightPreview() {
                 onOpenFXOutputSheet = {},
                 actions = KerfActions(),
             )
+        }
+    }
+}
+
+@Composable
+private fun KerfCatalogDialog(
+    currentPattern: KerfPatternPreset,
+    onSelect: (KerfPatternPreset) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val palette = LocalBraunColors.current
+    var query by remember { mutableStateOf("") }
+    var filterCat by remember { mutableStateOf<KerfPatternCategory?>(null) }
+
+    val filtered = remember(query, filterCat) {
+        val base = filterCat?.let { KerfPatternPreset.presetsIn(it) } ?: KerfPatternPreset.entries
+        val q = query.trim()
+        if (q.isEmpty()) base else base.filter {
+            it.displayName.contains(q, ignoreCase = true) ||
+                it.shortLabel.contains(q, ignoreCase = true) ||
+                String.format(java.util.Locale.US, "%04d", it.ordinal + 1).contains(q)
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .height(560.dp),
+            shape = RoundedCornerShape(14.dp),
+            color = palette.chassis,
+            border = androidx.compose.foundation.BorderStroke(1.dp, palette.border),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "CATALOG · ${filtered.size}",
+                        style = TextStyle(
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.2.sp,
+                            color = palette.charcoal,
+                        ),
+                    )
+                    BraunKeycap(
+                        onClick = onDismiss,
+                        cornerRadius = 6.dp,
+                        isActive = true,
+                        modifier = Modifier.height(30.dp),
+                    ) {
+                        Text(
+                            text = "DONE",
+                            style = TextStyle(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.orange,
+                            ),
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    placeholder = { Text("BWV, Goldberg, Fugue, Chorale…", fontSize = 13.sp) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    item(key = "ALL") {
+                        val active = filterCat == null
+                        BraunKeycap(
+                            onClick = { filterCat = null },
+                            cornerRadius = 5.dp,
+                            isActive = active,
+                            modifier = Modifier.height(28.dp),
+                        ) {
+                            Text(
+                                text = "ALL",
+                                style = TextStyle(
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (active) palette.orange else palette.charcoal,
+                                ),
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                            )
+                        }
+                    }
+                    items(KerfPatternCategory.entries, key = { it.name }) { cat ->
+                        val active = filterCat == cat
+                        BraunKeycap(
+                            onClick = { filterCat = cat },
+                            cornerRadius = 5.dp,
+                            isActive = active,
+                            modifier = Modifier.height(28.dp),
+                        ) {
+                            Text(
+                                text = cat.label,
+                                style = TextStyle(
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (active) palette.orange else palette.charcoal,
+                                ),
+                                modifier = Modifier.padding(horizontal = 10.dp),
+                            )
+                        }
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    items(filtered, key = { it.ordinal }) { preset ->
+                        val selected = preset == currentPattern
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(palette.panel)
+                                .border(
+                                    width = 1.dp,
+                                    color = if (selected) palette.orange else palette.border,
+                                    shape = RoundedCornerShape(7.dp),
+                                )
+                                .clickable { onSelect(preset) }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = String.format(java.util.Locale.US, "%04d", preset.ordinal + 1),
+                                style = TextStyle(
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFeatureSettings = "tnum",
+                                    color = if (selected) palette.orange else palette.mutedLabel,
+                                ),
+                            )
+                            Text(
+                                text = preset.displayName,
+                                style = TextStyle(
+                                    fontSize = 12.5.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) palette.orange else palette.charcoal,
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = "${preset.defaultBpm.toInt()}",
+                                style = TextStyle(
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFeatureSettings = "tnum",
+                                    color = palette.mutedLabel,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

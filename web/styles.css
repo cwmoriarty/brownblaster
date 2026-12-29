@@ -851,6 +851,7 @@ body {
   grid-template-columns: repeat(4, 1fr);
   gap: 10px;
   justify-items: center;
+  min-height: 104px;
 }
 
 .knob-cell {
@@ -936,6 +937,7 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+  min-height: 28px;
 }
 
 .cat-tab {
@@ -1377,6 +1379,10 @@ dialog::backdrop {
     height: 74px;
   }
 
+  .synth-knob-row {
+    min-height: 92px;
+  }
+
   .param-ticks .dial-tick {
     transform-origin: 50% 35px;
   }
@@ -1410,8 +1416,151 @@ dialog::backdrop {
   }
 }
 
+/* Zero-CLS initial synth deck reveal on bp32.* / ?mode=synth */
+html.init-synth #brown-deck,
+html.init-synth #reset-btn {
+  display: none !important;
+}
+
+html.init-synth #synth-deck {
+  display: flex !important;
+}
+
 .dialog-credits a {
   color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+/* Braun Catalog Search & Curated Sound Patches */
+.catalog-patches {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.patch-chip {
+  min-height: 30px;
+  padding: 5px 8px;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+}
+
+.catalog-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.catalog-search {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--well-recess);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.catalog-search:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 1px;
+}
+
+.catalog-count {
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  min-width: 42px;
+  text-align: right;
+}
+
+.catalog-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.catalog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.catalog-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  cursor: pointer;
+  text-align: left;
+  color: var(--ink);
+  font-family: inherit;
+}
+
+.catalog-row:hover {
+  border-color: var(--muted);
+}
+
+.catalog-row.active {
+  border-color: var(--orange);
+}
+
+.catalog-num {
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  width: 34px;
+  flex-shrink: 0;
+}
+
+.catalog-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.catalog-bpm {
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.catalog-fav {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+  padding: 2px 4px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.catalog-fav.is-fav {
+  color: var(--orange);
+}
+
+@media (max-width: 759px) {
+  .catalog-patches {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }

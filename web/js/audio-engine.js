@@ -104,6 +104,7 @@ export class BrownBlasterAudioEngine {
     this.listeners = new Set();
     this._persistTimer = null;
     this._wakeLock = null;
+    this._bgAudio = null;
     this._loadPersisted();
     this._rebuildScaleCache();
 
@@ -120,6 +121,106 @@ export class BrownBlasterAudioEngine {
         }
       });
     }
+    this._initMediaSessionHandlers();
+  }
+
+  // Generate an in-memory 0.5s silent WAV data URI so iOS Safari keeps Web Audio alive in background/silent mode
+  _syncBgAudioAnchor(wantActive) {
+    if (typeof document === 'undefined' || typeof Audio === 'undefined') return;
+    try {
+      if (wantActive) {
+        if (!this._bgAudio) {
+          // Minimal 8 kHz 8-bit unsigned mono PCM silent WAV (~0.5s = 4000 bytes of 0x80)
+          const samples = 4000;
+          const bytes = new Uint8Array(44 + samples);
+          const dv = new DataView(bytes.buffer);
+          const wr = (o, s) => { for (let i = 0; i < s.length; i++) bytes[o + i] = s.charCodeAt(i); };
+          wr(0, 'RIFF'); dv.setUint32(4, 36 + samples, true); wr(8, 'WAVE');
+          wr(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true);
+          dv.setUint16(22, 1, true); dv.setUint32(24, 8000, true); dv.setUint32(28, 8000, true);
+          dv.setUint16(32, 1, true); dv.setUint16(34, 8, true);
+          wr(36, 'data'); dv.setUint32(40, samples, true);
+          bytes.fill(0x80, 44);
+          let bin = '';
+          for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+          const el = new Audio('data:audio/wav;base64,' + btoa(bin));
+          el.loop = true;
+          el.setAttribute('playsinline', '');
+          el.volume = 0.01;
+          this._bgAudio = el;
+        }
+        if (this._bgAudio.paused) this._bgAudio.play().catch(() => {});
+      } else if (this._bgAudio && !this._bgAudio.paused) {
+        this._bgAudio.pause();
+      }
+    } catch { /* ignore */ }
+  }
+
+  _initMediaSessionHandlers() {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    try {
+      navigator.mediaSession.setActionHandler('play', () => {
+        if (this.mode === 'synth') this.startSequencer();
+        else this.setPower(true);
+      });
+      navigator.mediaSession.setActionHandler('pause', () => {
+        this.setPower(false);
+      });
+      navigator.mediaSession.setActionHandler('stop', () => {
+        this.setPower(false);
+      });
+      navigator.mediaSession.setActionHandler('previoustrack', () => {
+        if (this.mode === 'synth') this.selectPattern(this.patternIndex - 1);
+      });
+      navigator.mediaSession.setActionHandler('nexttrack', () => {
+        if (this.mode === 'synth') this.selectPattern(this.patternIndex + 1);
+      });
+    } catch { /* ignore unsupported action */ }
+  }
+
+  _syncMediaSession() {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    try {
+      const isSynth = this.mode === 'synth';
+      const pat = PATTERNS[this.patternIndex];
+      const title = isSynth ? (this.customPatternName || pat?.name || 'BP32') : '12-Band Brown Noise';
+      const artist = isSynth ? 'BP32 Synthesizer' : 'BrownBlaster32';
+      if (typeof MediaMetadata !== 'undefined') {
+        const iconUrl = typeof window !== 'undefined' ? new URL('./icon.png', window.location.href).href : './icon.png';
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title,
+          artist,
+          album: isSynth ? 'BP32 · 1,024 Bach BWV' : 'BrownBlaster32',
+          artwork: [{ src: iconUrl, sizes: '512x512', type: 'image/png' }]
+        });
+      }
+      navigator.mediaSession.playbackState = this.powerOn ? 'playing' : 'paused';
+    } catch { /* ignore */ }
+  }
+
+  applySoundPatch(patch) {
+    if (!patch) return;
+    this.synthMode = patch.synthMode || 'kerf';
+    if (Number.isInteger(patch.hairEngine)) this.hairEngine = patch.hairEngine;
+    if (Number.isInteger(patch.eightBitEngine)) this.eightBitEngine = patch.eightBitEngine;
+    if (Array.isArray(patch.p) && patch.p.length === 4) {
+      this.p1 = patch.p[0];
+      this.p2 = patch.p[1];
+      this.p3 = patch.p[2];
+      this.p4 = patch.p[3];
+    }
+    const fxMap = patch.fx || {};
+    for (const slot of this.fxChain) {
+      const cfg = fxMap[slot.id];
+      if (cfg) {
+        slot.enabled = !!cfg[0];
+        slot.p1 = cfg[1]; slot.p2 = cfg[2]; slot.p3 = cfg[3]; slot.p4 = cfg[4];
+      } else {
+        slot.enabled = false;
+      }
+    }
+    if (this.worklet) this._syncAllToWorklet();
+    this.emit('patch');
   }
 
   async _syncWakeLock(wantActive) {
@@ -540,6 +641,8 @@ export class BrownBlasterAudioEngine {
       this.worklet.port.postMessage({ type: 'volume', value: this.volume });
     }
     this._syncWakeLock(this.powerOn);
+    this._syncBgAudioAnchor(this.powerOn);
+    this._syncMediaSession();
     this.emit('power');
   }
 
@@ -1039,6 +1142,7 @@ export class BrownBlasterAudioEngine {
         resetStep: true
       });
     }
+    this._syncMediaSession();
     this.emit('pattern');
   }
 
@@ -1062,6 +1166,7 @@ export class BrownBlasterAudioEngine {
         resetStep: true
       });
     }
+    this._syncMediaSession();
     this.emit('pattern');
   }
 
@@ -1311,7 +1416,23 @@ export class BrownBlasterAudioEngine {
       this.noteOn(d1, d2 / 127, true);
     } else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) {
       this.noteOff(d1, true);
+    } else if (cmd === 0xE0) {
+      // 14-bit Pitch Bend (-1.0 .. +1.0 -> +/-2 semitones)
+      const val14 = ((d2 & 0x7F) << 7) | (d1 & 0x7F);
+      const bend = (val14 - 8192) / 8192;
+      if (this.worklet) this.worklet.port.postMessage({ type: 'pitchBend', value: bend });
     } else if (cmd === 0xB0) {
+      if (d1 === 64) {
+        // MIDI Sustain Pedal
+        if (this.worklet) this.worklet.port.postMessage({ type: 'sustain', down: d2 >= 64 });
+        return;
+      }
+      if (d1 === 123 || d1 === 120) {
+        // All Notes Off / All Sound Off
+        this.releaseAllManualNotes();
+        if (this.worklet) this.worklet.port.postMessage({ type: 'allNotesOff' });
+        return;
+      }
       const norm = d2 / 127;
       // MIDI Learn capture
       if (this.midiLearnArmed && this.midiLearnTarget) {

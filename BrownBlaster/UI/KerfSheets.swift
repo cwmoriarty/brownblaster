@@ -623,3 +623,100 @@ struct KerfBluetoothMIDISheet: View {
         }
     }
 }
+
+// MARK: - Searchable 1,092-Song Catalog Sheet (1,024 Bach BWV + 68 Classics/Original)
+
+struct KerfCatalogSheet: View {
+    @Bindable var engine: BrownNoiseEngine
+    @Environment(\.dismiss) private var dismiss
+    @State private var query: String = ""
+    @State private var filterCategory: KerfPatternCategory? = nil
+    @State private var feedback = UIImpactFeedbackGenerator(style: .light)
+
+    private var filtered: [KerfPatternPreset] {
+        let base = filterCategory.map { KerfPatternPreset.presets(in: $0) } ?? KerfPatternPreset.allCases
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return base }
+        return base.filter {
+            $0.name.localizedCaseInsensitiveContains(q)
+                || $0.shortLabel.localizedCaseInsensitiveContains(q)
+                || String(format: "%04d", $0.rawValue + 1).contains(q)
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            filterPill(label: "ALL", category: nil)
+                            ForEach(KerfPatternCategory.allCases) { cat in
+                                filterPill(label: cat.label, category: cat)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
+                }
+
+                Section("\(filtered.count) SONGS") {
+                    ForEach(filtered) { preset in
+                        let isSelected = preset == engine.kerfPattern
+                        Button {
+                            feedback.impactOccurred(intensity: 0.5)
+                            engine.selectKerfPattern(preset, applyDefaultTempo: true)
+                            dismiss()
+                        } label: {
+                            HStack(spacing: 10) {
+                                Text(String(format: "%04d", preset.rawValue + 1))
+                                    .font(BraunTypography.scaleLabel(size: 10, weight: .bold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(isSelected ? BraunPalette.orange : BraunPalette.mutedLabel)
+                                    .frame(width: 34, alignment: .leading)
+
+                                Text(preset.name)
+                                    .font(.system(size: 13.5, weight: isSelected ? .semibold : .regular))
+                                    .foregroundStyle(isSelected ? BraunPalette.orange : BraunPalette.charcoal)
+                                    .lineLimit(1)
+
+                                Spacer()
+
+                                Text("\(Int(preset.defaultBPM))")
+                                    .font(BraunTypography.scaleLabel(size: 10, weight: .semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(BraunPalette.mutedLabel)
+                            }
+                        }
+                    }
+                }
+            }
+            .searchable(text: $query, prompt: "BWV, Goldberg, Fugue, Chorale…")
+            .navigationTitle("Catalog · 1,092")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                        .fontWeight(.semibold)
+                        .foregroundStyle(BraunPalette.orange)
+                }
+            }
+        }
+        .presentationDetents([.large])
+    }
+
+    private func filterPill(label: String, category: KerfPatternCategory?) -> some View {
+        let active = filterCategory == category
+        return Button {
+            feedback.impactOccurred(intensity: 0.4)
+            filterCategory = category
+        } label: {
+            Text(label)
+                .font(BraunTypography.keycap(size: 10, weight: .bold))
+                .foregroundStyle(active ? BraunPalette.orange : BraunPalette.charcoal)
+                .padding(.horizontal, 10)
+                .frame(height: 28)
+        }
+        .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 6, isActive: active))
+    }
+}

@@ -45,6 +45,39 @@ const MODAL_RATIOS = [1.0, 2.756, 5.404, 8.933, 13.344, 18.64];
 const BLOOM_TAPS = [0.16, 0.30, 0.46, 0.62, 0.78, 0.94];
 const BLOOM_WEIGHTS = [0.08, 0.13, 0.19, 0.25, 0.31, 0.36];
 
+// Per-engine loudness calibration trims (brings all 27 synth engines within +/-1.5 dB of -20 dB RMS)
+const KERF_TRIM = 1.35;
+const HAIR_TRIMS = [
+  1.30, // 01 Virtual Analog
+  1.15, // 02 Waveshaper
+  1.02, // 03 2-Op FM
+  1.85, // 04 Grain Formant
+  2.25, // 05 Additive
+  2.55, // 06 Wavetable
+  1.55, // 07 Chord
+  2.65, // 08 Speech Formant
+  2.55, // 09 Swarm Saw
+  4.60, // 10 Filtered Noise
+  4.50, // 11 Particle Dust
+  4.80, // 12 String (Karplus-Strong)
+  2.40, // 13 Modal Bell
+  1.05, // 14 Analog Kick
+  2.85, // 15 Analog Snare
+  1.75  // 16 Metallic Hat
+];
+const EIGHTBIT_TRIMS = [
+  1.42, // 01 NES Pulse
+  1.32, // 02 SID PWM
+  1.68, // 03 Dual PWM
+  2.05, // 04 NES 4-Bit Tri
+  1.72, // 05 GB Wave Tri
+  3.60, // 06 SID Tri Ring
+  1.75, // 07 HPF Pulse
+  1.92, // 08 HPF Triangle
+  2.05, // 09 Atari Poly HPF
+  1.28  // 10 Chip Arp PWM
+];
+
 function nextPow2(n) {
   let p = 64;
   while (p < n) p <<= 1;
@@ -67,6 +100,7 @@ function fastTanh(x) {
 }
 
 function softLimit(x) {
+  if (!Number.isFinite(x)) return 0.0;
   const ax = x < 0 ? -x : x;
   if (ax <= 0.85) return x;
   const u = (ax - 0.85) * 7.692307692307692;
@@ -205,6 +239,10 @@ class BrownBlasterProcessor extends AudioWorkletProcessor {
     this.sP2 = 0.56;
     this.sP3 = 0.42;
     this.sP4 = 0.58;
+    // Expressive MIDI performance state (Pitch Bend +/-2 semitones & Sustain Pedal CC 64)
+    this.pitchBend = 0.0;
+    this.smoothBend = 0.0;
+    this.sustainPedal = false;
     this.noiseSeed = 0x5A17D3F1;
 
     // 6-voice polyphonic pool (includes Karplus-Strong string waveguide per voice!)
@@ -221,6 +259,7 @@ class BrownBlasterProcessor extends AudioWorkletProcessor {
         env: 0,
         attacking: false,
         gate: false,
+        sustained: false,
         gateSamplesLeft: -1,
         phase: 0,
         phase2: 0,
@@ -451,9 +490,28 @@ class BrownBlasterProcessor extends AudioWorkletProcessor {
       case 'noteOff':
         this._releaseNote(msg.note);
         break;
+      case 'pitchBend':
+        if (Number.isFinite(msg.value)) {
+          this.pitchBend = Math.min(1.0, Math.max(-1.0, msg.value));
+        }
+        break;
+      case 'sustain':
+        this.sustainPedal = !!msg.down;
+        if (!this.sustainPedal) {
+          for (let i = 0; i < 6; i++) {
+            const v = this.voices[i];
+            if (v.active && v.sustained) {
+              v.sustained = false;
+              v.gate = false;
+            }
+          }
+        }
+        break;
       case 'allNotesOff':
+        this.sustainPedal = false;
         for (let i = 0; i < 6; i++) {
           this.voices[i].gate = false;
+          this.voices[i].sustained = false;
           this.voices[i].gateSamplesLeft = -1;
         }
         break;
@@ -563,9 +621,12 @@ class BrownBlasterProcessor extends AudioWorkletProcessor {
   }
 
   _triggerNote(note, vel, gateSamples = -1) {
+    if (!Number.isFinite(note)) return;
+    const safeNote = Math.min(118, Math.max(12, Math.round(note)));
+    const safeVel = Number.isFinite(vel) ? Math.min(Math.max(vel, 0.05), 1.0) : 0.82;
     let v = null;
     for (let i = 0; i < 6; i++) {
-      if (this.voices[i].active && this.voices[i].note === note) { v = this.voices[i]; break; }
+      if (this.voices[i].active && this.voices[i].note === safeNote) { v = this.voices[i]; break; }
     }
     if (!v) {
       for (let i = 0; i < 6; i++) {
@@ -579,12 +640,13 @@ class BrownBlasterProcessor extends AudioWorkletProcessor {
 
     const wasActive = v.active && v.env > 0.005;
     v.active = true;
-    v.note = note;
-    v.freq = 440.0 * Math.pow(2.0, (note - 69 + v.driftCents * 0.01) / 12.0);
-    v.vel = Math.min(Math.max(vel, 0.05), 1.0);
+    v.note = safeNote;
+    v.freq = 440.0 * Math.pow(2.0, (safeNote - 69 + v.driftCents * 0.01) / 12.0);
+    v.vel = safeVel;
     v.age = 0;
     v.attacking = true;
     v.gate = true;
+    v.sustained = false;
     v.gateSamplesLeft = gateSamples;
 
     // Excite Karplus-Strong waveguide burst for Hair String (engine 11)
@@ -608,9 +670,17 @@ class BrownBlasterProcessor extends AudioWorkletProcessor {
   }
 
   _releaseNote(note) {
+    if (!Number.isFinite(note)) return;
+    const safeNote = Math.round(note);
     for (let i = 0; i < 6; i++) {
       const v = this.voices[i];
-      if (v.active && v.note === note && v.gateSamplesLeft < 0) v.gate = false;
+      if (v.active && v.note === safeNote && v.gateSamplesLeft < 0) {
+        if (this.sustainPedal) {
+          v.sustained = true;
+        } else {
+          v.gate = false;
+        }
+      }
     }
   }
 
@@ -770,20 +840,25 @@ class BrownBlasterProcessor extends AudioWorkletProcessor {
     this.smoothVol = sv;
   }
 
-  // Block-processed Voice Engine (zero switch per sample; LUT trig; physical modeling)
+  // Block-processed Voice Engine (zero switch per sample; LUT trig; physical modeling; unity-trimmed)
   _renderVoiceBlock(v, mixL, mixR, startFrame, endFrame, attackStep, sustainMul, releaseMul) {
-    const dt = v.freq * this.invSr;
+    const bendMul = Math.abs(this.smoothBend) > 1e-4 ? Math.pow(2.0, (this.smoothBend * 2.0) / 12.0) : 1.0;
+    const effFreq = v.freq * bendMul;
+    const dt = effFreq * this.invSr;
     const p1 = this.sP1, p2 = this.sP2, p3 = this.sP3, p4 = this.sP4;
-    const panL = v.panL * v.vel * 0.34;
-    const panR = v.panR * v.vel * 0.34;
+    const mode = this.synthMode;
+    const eng = mode === 'hair' ? this.hairEngine : this.eightBitEngine;
+    const trim = mode === 'kerf'
+      ? KERF_TRIM
+      : (mode === 'hair' ? (HAIR_TRIMS[eng] || 1.0) : (EIGHTBIT_TRIMS[eng] || 1.0));
+    const panL = v.panL * v.vel * 0.34 * trim;
+    const panR = v.panR * v.vel * 0.34 * trim;
     const sr = this.sr;
     const invSr = this.invSr;
 
     let ph = v.phase, ph2 = v.phase2, ph3 = v.phase3, ph4 = v.phase4, ph5 = v.phase5, sub = v.subPhase;
     let env = v.env, attacking = v.attacking, gate = v.gate, gateLeft = v.gateSamplesLeft, age = v.age;
     let lp = v.lp, bp = v.bp, hpIn = v.hpPrevIn, hpOut = v.hpPrevOut;
-    const mode = this.synthMode;
-    const eng = mode === 'hair' ? this.hairEngine : this.eightBitEngine;
 
     // Precompute per-voice block constants
     const strikeWin = sr * 0.015;
@@ -1499,11 +1574,12 @@ class BrownBlasterProcessor extends AudioWorkletProcessor {
     mixL.fill(0);
     mixR.fill(0);
 
-    // Smooth main synth parameters once per 128-sample block (~10 ms time constant)
+    // Smooth main synth parameters + pitch bend once per 128-sample block (~10 ms time constant)
     this.sP1 += (this.p1 - this.sP1) * 0.25;
     this.sP2 += (this.p2 - this.sP2) * 0.25;
     this.sP3 += (this.p3 - this.sP3) * 0.25;
     this.sP4 += (this.p4 - this.sP4) * 0.25;
+    this.smoothBend += (this.pitchBend - this.smoothBend) * 0.32;
 
     const isPerc = this.synthMode === 'hair' && this.hairEngine >= 13;
     const attackStep = 1.0 / (this.sr * (isPerc ? 0.0008 : 0.0024));

@@ -17,6 +17,7 @@ struct KerfSynthView: View {
     @State private var selectedCategory: KerfPatternCategory = .bach
     @State private var isShowingFXSheet = false
     @State private var isShowingMIDISheet = false
+    @State private var isShowingCatalogSheet = false
     @State private var feedback = UIImpactFeedbackGenerator(style: .light)
     @State private var heavyFeedback = UIImpactFeedbackGenerator(style: .medium)
     @State private var bpmDragStart: Float? = nil
@@ -48,6 +49,9 @@ struct KerfSynthView: View {
         }
         .sheet(isPresented: $isShowingMIDISheet) {
             KerfBluetoothMIDISheet(engine: engine)
+        }
+        .sheet(isPresented: $isShowingCatalogSheet) {
+            KerfCatalogSheet(engine: engine)
         }
     }
 
@@ -618,6 +622,18 @@ struct KerfSynthView: View {
                     .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 4.5 * scale, isActive: isSelected))
                     .accessibilityLabel("\(category.label) category")
                 }
+
+                Button {
+                    feedback.impactOccurred(intensity: 0.45)
+                    isShowingCatalogSheet = true
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 8.5 * scale, weight: .bold))
+                        .foregroundStyle(BraunPalette.charcoal.opacity(0.84))
+                        .frame(width: 24 * scale, height: tabH)
+                }
+                .buttonStyle(BraunKeycapButtonStyle(cornerRadius: 4.5 * scale))
+                .accessibilityLabel("Search 1,092 songs")
             }
             .frame(height: tabH)
 

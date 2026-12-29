@@ -114,7 +114,7 @@ def parse_midi_notes(path):
                     break
         pos = end
 
-    bpm = max(68, min(148, bpm))
+    bpm = max(84, min(138, bpm))
     return events, bpm
 
 # ---------- Minimal Zero-Dependency MusicXML (.mxl) Parser ----------
@@ -252,6 +252,17 @@ def quantize_32(events, step_beats=0.25, offset_beats=0.0):
     distinct = len({n for n in notes if n > 0})
     if distinct < 3:
         return None
+    # For solo violin/cello pieces with zero bass notes, add gentle baroque continuo root pedal on downbeats
+    if not any(bass):
+        for bar in range(0, 32, 8):
+            bar_notes = [n for n in notes[bar:bar+8] if n > 0]
+            if bar_notes:
+                root = min(bar_notes) - 12
+                while root > 55:
+                    root -= 12
+                while root < 36:
+                    root += 12
+                bass[bar] = root
     return notes, bass
 
 def choose_step_beats(events):
@@ -309,8 +320,8 @@ def format_mutopia_name(bwv_raw, sub, fname):
         display = f"Bach · {bwv_label} {clean}"
     else:
         display = f"Bach · {bwv_label}"
-    if len(display) > 46:
-        display = display[:45].rstrip() + "…"
+    if len(display) > 64:
+        display = display[:63].rsplit(" ", 1)[0].rstrip(",;:-") + "…"
     return bwv_label[:9], display
 
 def fingerprint(notes, bass):
@@ -320,27 +331,29 @@ def fingerprint(notes, bass):
 # ---------- Load Existing 32 Hand-Curated Bach Songs Verbatim ----------
 
 def load_curated_32():
-    with open(os.path.join(ROOT, "web/js/data.js"), "r", encoding="utf-8") as f:
-        text = f.read()
-    m = re.search(r"export const PATTERNS = (\[.*\]);", text)
-    if not m:
-        raise RuntimeError("Could not parse PATTERNS from web/js/data.js")
-    all_pats = json.loads(m.group(1))
+    bin_path = os.path.join(ROOT, "BrownBlaster/Resources/bach1024.bin")
+    with open(bin_path, "rb") as f:
+        data = f.read()
+    count = struct.unpack("<H", data[4:6])[0]
+    rec_end = 8 + count * 65
+    meta_len = struct.unpack("<I", data[rec_end:rec_end+4])[0]
+    lines = data[rec_end+4:rec_end+4+meta_len].decode("utf-8").split("\n")
     curated = []
-    for p in all_pats[:32]:
-        notes = [0 if x is None else int(x) for x in p["notes"][:32]]
-        bass = [0 if x is None else int(x) for x in p["bass"][:32]]
-        while len(notes) < 32: notes.append(0)
-        while len(bass) < 32: bass.append(0)
+    for i in range(32):
+        off = 8 + i * 65
+        bpm = data[off]
+        notes = list(data[off+1:off+33])
+        bass = list(data[off+33:off+65])
+        short, name = lines[i].split("\t", 1)
         curated.append({
-            "short": BACH_32_SHORT[p["id"]],
-            "name": p["name"],
-            "bpm": int(p["bpm"]),
+            "short": short,
+            "name": name,
+            "bpm": bpm,
             "notes": notes,
             "bass": bass,
             "source": "curated",
         })
-    return curated, all_pats[32:]
+    return curated, []
 
 # ---------- Main Extraction Pipeline ----------
 
@@ -426,13 +439,13 @@ def main():
             continue
         short = f"CHR {num_str}"
         display = f"Bach · Chorale {num_str} {title}"
-        if len(display) > 46:
-            display = display[:45].rstrip() + "…"
-        dcml_parsed.append((short, display, 84, events))
+        if len(display) > 64:
+            display = display[:63].rsplit(" ", 1)[0].rstrip(",;:-") + "…"
+        dcml_parsed.append((short, display, 86, events))
         q = quantize_32(events, step_beats=0.5, offset_beats=0.0)
         if q:
             notes, bass = q
-            if add_song(short, display, 84, notes, bass, "dcml"):
+            if add_song(short, display, 86, notes, bass, "dcml"):
                 dcml_count += 1
     print(f"3) DCMLab CC0 Chorales (Pass 1): +{dcml_count} (total {len(songs)})")
 
