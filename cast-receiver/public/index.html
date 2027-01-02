@@ -424,7 +424,7 @@
           const sr = audioCtx.sampleRate || 48000;
 
           const sumBus = audioCtx.createGain();
-          sumBus.gain.value = 0.25; // Matches 4x scaling inside makeTanhCurve
+          sumBus.gain.value = 0.25; // Matches 4x scaling inside makeSoftKneeCurve
 
           const limiter = audioCtx.createWaveShaper();
           limiter.curve = makeSoftKneeCurve(8192);
