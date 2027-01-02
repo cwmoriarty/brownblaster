@@ -16,29 +16,29 @@ EXPORT_PATH="$ROOT/dist/testflight"
 rm -rf "$ARCHIVE_PATH" "$EXPORT_PATH"
 mkdir -p "$ROOT/build" "$EXPORT_PATH"
 
+AUTH_ARGS=()
+if [[ -n "${APP_STORE_CONNECT_KEY_PATH:-}" && -f "${APP_STORE_CONNECT_KEY_PATH:-}" && -n "${APP_STORE_CONNECT_KEY_ID:-}" && -n "${APP_STORE_CONNECT_ISSUER_ID:-}" ]]; then
+  AUTH_ARGS=(
+    -authenticationKeyPath "$APP_STORE_CONNECT_KEY_PATH"
+    -authenticationKeyID "$APP_STORE_CONNECT_KEY_ID"
+    -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID"
+  )
+fi
+
 xcodebuild archive \
   -project "$ROOT/BrownBlaster.xcodeproj" \
   -scheme "BrownBlaster" \
   -configuration Release \
   -destination "generic/platform=iOS" \
   -archivePath "$ARCHIVE_PATH" \
-  -allowProvisioningUpdates
+  -allowProvisioningUpdates \
+  "${AUTH_ARGS[@]}"
 
-if ! xcodebuild -exportArchive \
+xcodebuild -exportArchive \
   -archivePath "$ARCHIVE_PATH" \
   -exportOptionsPlist "$ROOT/Config/ExportOptions.plist" \
   -exportPath "$EXPORT_PATH" \
-  -allowProvisioningUpdates; then
-  echo "Retrying export with App Store Connect API key..."
-  rm -rf "$EXPORT_PATH"
-  xcodebuild -exportArchive \
-    -archivePath "$ARCHIVE_PATH" \
-    -exportOptionsPlist "$ROOT/Config/ExportOptions.plist" \
-    -exportPath "$EXPORT_PATH" \
-    -allowProvisioningUpdates \
-    -authenticationKeyPath "$APP_STORE_CONNECT_KEY_PATH" \
-    -authenticationKeyID "$APP_STORE_CONNECT_KEY_ID" \
-    -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID"
-fi
+  -allowProvisioningUpdates \
+  "${AUTH_ARGS[@]}"
 
 echo "Uploaded BrownBlaster to TestFlight."
