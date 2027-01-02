@@ -1,10 +1,10 @@
 // Minimal zero-dependency Standard MIDI File (.mid Type 0 & Type 1) parser
 // Quantizes the first 32 or 64 sixteenth-note steps into { name, bpm, notes, bass } locally in the browser.
 
-function readVLQ(view, state) {
+function readVLQ(view, state, limit = view.byteLength) {
   let val = 0;
   for (let i = 0; i < 4; i++) {
-    if (state.off >= view.byteLength) return val;
+    if (state.off >= limit) return val;
     const b = view.getUint8(state.off++);
     val = (val << 7) | (b & 0x7F);
     if ((b & 0x80) === 0) break;
@@ -19,6 +19,9 @@ export function parseMidiFile(arrayBuffer, fileName = 'Imported MIDI') {
   if (magic !== 'MThd') throw new Error('Invalid MIDI header (missing MThd).');
 
   const headerLen = view.getUint32(4, false);
+  if (headerLen < 6 || 8 + headerLen > view.byteLength) {
+    throw new Error('Invalid MIDI header length.');
+  }
   const trackCount = view.getUint16(10, false);
   const division = view.getUint16(12, false);
   if (division & 0x8000) throw new Error('SMPTE timecode MIDI files are not supported.');
@@ -43,32 +46,37 @@ export function parseMidiFile(arrayBuffer, fileName = 'Imported MIDI') {
     let runningStatus = 0;
 
     while (st.off < trackEnd) {
-      tick += readVLQ(view, st);
+      tick += readVLQ(view, st, trackEnd);
       if (st.off >= trackEnd) break;
       let status = view.getUint8(st.off);
       if (status < 0x80) {
+        if (runningStatus === 0) {
+          st.off++;
+          continue;
+        }
         status = runningStatus;
       } else {
         st.off++;
-        if (status < 0xF0) runningStatus = status;
+        runningStatus = status < 0xF0 ? status : 0;
       }
 
       if (status === 0xFF) {
+        if (st.off >= trackEnd) break;
         const metaType = view.getUint8(st.off++);
-        const len = readVLQ(view, st);
+        const len = readVLQ(view, st, trackEnd);
         if (metaType === 0x51 && len === 3 && st.off + 3 <= trackEnd) {
           const usPerBeat = (view.getUint8(st.off) << 16) | (view.getUint8(st.off + 1) << 8) | view.getUint8(st.off + 2);
           if (usPerBeat > 0) bpm = Math.min(220, Math.max(40, Math.round(60000000 / usPerBeat)));
         }
         st.off = Math.min(trackEnd, st.off + len);
       } else if (status === 0xF0 || status === 0xF7) {
-        const len = readVLQ(view, st);
+        const len = readVLQ(view, st, trackEnd);
         st.off = Math.min(trackEnd, st.off + len);
       } else {
         const cmd = status & 0xF0;
         const ch = status & 0x0F;
         if (cmd === 0xC0 || cmd === 0xD0) {
-          st.off += 1;
+          st.off = Math.min(trackEnd, st.off + 1);
         } else {
           const d1 = st.off < trackEnd ? view.getUint8(st.off++) : 0;
           const d2 = st.off < trackEnd ? view.getUint8(st.off++) : 0;
